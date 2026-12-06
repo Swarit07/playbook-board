@@ -18,7 +18,14 @@ export class NoSessionReturnedError extends Error {
   }
 }
 
-const started = new WeakMap<SessionAuth, Promise<Session>>();
+const pending = new WeakMap<SessionAuth, Promise<Session>>();
+
+const LOCK_NAME = "playbook-guest-bootstrap";
+
+/** Runs the check-then-create under a Web Lock so two tabs on a first visit share one guest. */
+function exclusive(fn: () => Promise<Session>): Promise<Session> {
+  return "locks" in navigator ? navigator.locks.request(LOCK_NAME, fn) : fn();
+}
 
 async function getOrCreateSession(auth: SessionAuth): Promise<Session> {
   const existing = await auth.getSession();
@@ -33,17 +40,19 @@ async function getOrCreateSession(auth: SessionAuth): Promise<Session> {
 
 /**
  * Returns the guest session, creating one only when the stored lookup succeeded and found none.
- * Concurrent and repeated calls share one attempt, so StrictMode's second effect and later
- * remounts never create a second guest. A failed attempt is forgotten so Retry can run again.
+ * Concurrent calls share the pending attempt, so StrictMode's second effect never creates a
+ * second guest. A settled attempt is forgotten: the next call reads storage again, which finds
+ * the saved session after a success and lets Retry run after a failure.
  */
 export function ensureSession(auth: SessionAuth): Promise<Session> {
-  let attempt = started.get(auth);
-  if (!attempt) {
-    attempt = getOrCreateSession(auth);
-    started.set(auth, attempt);
-    attempt.catch(() => {
-      started.delete(auth);
-    });
-  }
+  const existing = pending.get(auth);
+  if (existing) return existing;
+
+  const attempt = exclusive(() => getOrCreateSession(auth));
+  pending.set(auth, attempt);
+  const forget = () => {
+    pending.delete(auth);
+  };
+  attempt.then(forget, forget);
   return attempt;
 }
