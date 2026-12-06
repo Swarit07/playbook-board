@@ -50,7 +50,7 @@ npm run typecheck
 npm run lint         # ESLint, Prettier in check mode, then the design-token check
 npm run format       # Prettier in write mode
 npm test             # unit tests (Vitest)
-npm run test:e2e     # end-to-end tests (Playwright; builds and serves the app itself)
+npm run test:e2e     # end-to-end tests (Playwright; builds with fake settings, mocks Supabase, no network)
 npm run db:types     # regenerate src/types/database.ts from the schema
 ```
 

@@ -109,6 +109,8 @@ Errors are never swallowed and never shown as raw database messages.
 | App | Playwright | First visit creates a session and shows the board, create, drag, refresh and the change persisted, keyboard move, a failed save rolls back, phone viewport |
 | Accessibility | axe via Playwright | No serious violations on the board and the drawer |
 
+The end-to-end suite needs no Supabase project and no network. Playwright builds the app with fake settings (a reserved `.test` domain and a fake publishable key), and `tests/e2e/fixtures.ts` answers the Supabase endpoints the tests use. Any request it does not answer fails the test.
+
 ## 9. Deployment
 
 Vercel builds the static app from `main`. The two environment variables are set in the Vercel project. A `vercel.json` rewrite sends every path to `index.html` so deep links work. Supabase pauses free projects after about a week without activity, so a scheduled GitHub Action calls the `public.ping()` function once a day to keep the demo awake. The URL and publishable key it needs are stored as repository secrets only to keep configuration in one place. Neither is confidential.
