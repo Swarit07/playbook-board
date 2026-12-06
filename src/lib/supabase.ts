@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import type { Database } from "../types/database";
 
 export type SupabaseEnvName = "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY";
 
@@ -50,5 +51,5 @@ const clientOptions = { auth: { detectSessionInUrl: false } };
 
 /** The client, or the configuration problems that kept it from being created. */
 export const supabase = config.ok
-  ? { ok: true as const, client: createClient(config.url, config.key, clientOptions) }
+  ? { ok: true as const, client: createClient<Database>(config.url, config.key, clientOptions) }
   : config;
