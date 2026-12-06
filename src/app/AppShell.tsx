@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation, useMatches } from "react-router";
+import { useMediaQuery } from "../components/useMediaQuery";
+import { isPageHandle } from "./pages";
+import { Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
+
+const PHONE = "(max-width: 767px)";
+
+/** The chrome around a page: skip link, sidebar, sticky top bar and the main landmark. */
+export function AppShell({ children }: { children: ReactNode }) {
+  const isPhone = useMediaQuery(PHONE);
+  const [collapsed, setCollapsed] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const title = useMatches()
+    .map((match) => match.handle)
+    .findLast(isPageHandle)?.title;
+
+  const drawerOpen = isPhone && navOpen;
+
+  const closeNav = () => {
+    setNavOpen(false);
+    menuButtonRef.current?.focus();
+  };
+
+  // After a client-side navigation, move focus to the new page so screen readers announce it.
+  const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    mainRef.current?.focus();
+  }, [pathname]);
+
+  return (
+    <div className="relative z-10 flex min-h-dvh">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-control bg-accent px-3 py-2 text-control font-(--weight-semibold) text-accent-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+
+      <Sidebar
+        isPhone={isPhone}
+        collapsed={collapsed}
+        onToggleCollapsed={() => {
+          setCollapsed((value) => !value);
+        }}
+        open={drawerOpen}
+        onClose={closeNav}
+      />
+
+      {drawerOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          onClick={closeNav}
+          className="fixed inset-0 z-25 cursor-pointer border-0 bg-scrim"
+        />
+      )}
+
+      <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
+        <TopBar
+          title={title}
+          isPhone={isPhone}
+          navOpen={drawerOpen}
+          onOpenNav={() => {
+            setNavOpen(true);
+          }}
+          menuButtonRef={menuButtonRef}
+        />
+        <main
+          id="main"
+          ref={mainRef}
+          tabIndex={-1}
+          className="mx-auto flex w-full max-w-(--grid-max-width) flex-col gap-4 px-6 pt-5.5 pb-10 max-md:px-3"
+        >
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

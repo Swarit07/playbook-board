@@ -1,10 +1,73 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { App } from "../../src/App";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RouteErrorBoundary } from "../../src/app/RouteErrorBoundary";
+import { routes } from "../../src/app/routes";
+import { stubCanvas, stubGlyphTokens, stubReducedMotion } from "./helpers/canvas";
 
-describe("App", () => {
-  it("renders the app name as the page heading", () => {
-    render(<App />);
-    expect(screen.getByRole("heading", { level: 1, name: "Playbook" })).toBeInTheDocument();
+beforeEach(() => {
+  stubCanvas();
+  stubGlyphTokens();
+  stubReducedMotion(true);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+describe("app shell", () => {
+  it("renders the board inside the chrome at /", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Board" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Board" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(nav).getByRole("link", { name: "Insights" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main");
+  });
+
+  it("moves between routes from the nav without leaving the app", async () => {
+    const router = renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "Board" });
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    fireEvent.click(within(nav).getByRole("link", { name: "Insights" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Insights" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/insights");
+    expect(within(nav).getByRole("link", { name: "Insights" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("renders the sign-in route", async () => {
+    renderAt("/sign-in");
+    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+  });
+
+  it("sends an unknown path to the board", async () => {
+    const router = renderAt("/no-such-page");
+    expect(await screen.findByRole("heading", { level: 1, name: "Board" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("gives every page route its own error boundary", () => {
+    const flatten = (list: RouteObject[]): RouteObject[] =>
+      list.flatMap((route) => [route, ...flatten(route.children ?? [])]);
+    const pages = flatten(routes).filter((route) => route.lazy);
+    expect(pages).toHaveLength(3);
+    for (const page of pages) expect(page.ErrorBoundary).toBe(RouteErrorBoundary);
   });
 });

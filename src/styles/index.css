@@ -2,8 +2,124 @@
 @import "./fonts.css";
 @import "./tokens.css";
 
+/*
+ * Tailwind reads the design tokens. Its default colors, radii, shadows, fonts,
+ * type sizes and easings are removed so only tokens can be used.
+ * `reference` keeps the values in tokens.css as the single definition.
+ */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --ease-*: initial;
+}
+
+@theme inline reference {
+  --color-canvas: var(--canvas);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-float: var(--float);
+  --color-well: var(--well);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-fg-1: var(--text-1);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-fg-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-tint: var(--accent-tint);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-control-hover: var(--control-hover);
+  --color-scrim: var(--scrim);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --text-page-title: var(--text-page-title);
+  --text-page-title--line-height: var(--leading-page-title);
+  --text-page-title--letter-spacing: var(--tracking-page-title);
+  --text-pane-title: var(--text-pane-title);
+  --text-body: var(--text-body);
+  --text-control: var(--text-control);
+  --text-meta: var(--text-meta);
+  --text-key: var(--text-key);
+
+  --radius-pane: var(--radius-pane);
+  --radius-float: var(--radius-float);
+  --radius-well: var(--radius-well);
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
+
+  --shadow-pane: var(--shadow-pane);
+
+  --ease-out: var(--ease-out);
+  --ease-entrance: var(--ease-entrance);
+}
+
 @layer base {
+  html {
+    background-color: var(--canvas);
+    color: var(--text-1);
+  }
+
   body {
+    margin: 0;
     font-family: var(--font-sans);
+    font-size: var(--text-body);
+  }
+
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  /* Keep focused elements clear of the sticky top bar. */
+  html {
+    scroll-padding-top: calc(var(--topbar-height) + var(--focus-ring-offset));
+  }
+}
+
+@layer components {
+  /* Translucent surfaces (design system section 2), with solid fallbacks. */
+  .surface-pane {
+    background: var(--pane);
+    backdrop-filter: var(--pane-backdrop);
+    box-shadow: var(--shadow-pane);
+  }
+
+  .surface-header {
+    background: var(--header);
+    backdrop-filter: var(--header-backdrop);
+    box-shadow: var(--header-edge);
+  }
+
+  @supports not (backdrop-filter: blur(1px)) {
+    .surface-pane {
+      background: var(--pane-fallback);
+    }
+
+    .surface-header {
+      background: var(--header-fallback);
+    }
+  }
+
+  /* Hover and press feedback for chrome controls (design system section 6). */
+  .control {
+    transition-property: background-color, color, transform;
+    transition-duration: var(--duration-press);
+
+    &:hover {
+      background-color: var(--control-hover);
+      color: var(--text-1);
+    }
+
+    &:active {
+      transform: scale(var(--press-scale));
+    }
   }
 }
