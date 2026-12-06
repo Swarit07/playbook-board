@@ -18,6 +18,12 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run build && npm run preview",
+    // Obviously fake values: the auth backend is mocked in tests/e2e/fixtures.ts and no
+    // request leaves the machine. playbook-e2e.test is a reserved domain that never resolves.
+    env: {
+      VITE_SUPABASE_URL: "https://playbook-e2e.test",
+      VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e_fake",
+    },
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,

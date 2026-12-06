@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
 
 /** Tokens as the browser resolved them from tokens.css. */
 let tokens: Record<string, string> = {};

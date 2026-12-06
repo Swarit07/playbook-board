@@ -1,0 +1,117 @@
+import { test as base, expect, type Route } from "@playwright/test";
+
+/** The fake backend the e2e build points at. Reserved test domain: it never resolves. */
+export const AUTH_ORIGIN = "https://playbook-e2e.test";
+/** Where supabase-js keeps the session: sb-<first label of the host>-auth-token. */
+export const STORAGE_KEY = "sb-playbook-e2e-auth-token";
+
+const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/** A week: far past any test, so supabase-js never tries to refresh it. */
+const LIFETIME_S = 7 * 24 * 60 * 60;
+
+/**
+ * An unsigned, JWT-shaped token assembled at run time. Not a credential: its payload says it is an
+ * end-to-end fixture, and its "signature" is plain text that nothing verifies.
+ */
+function fakeAccessToken(userId: string): string {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64url({ alg: "none", typ: "JWT" });
+  const payload = base64url({
+    fixture: "playbook e2e fake guest token, not a credential",
+    sub: userId,
+    role: "authenticated",
+    is_anonymous: true,
+    iat: now,
+    exp: now + LIFETIME_S,
+  });
+  return [header, payload, "not-signed"].join(".");
+}
+
+function fakeSession(userId: string) {
+  return {
+    access_token: fakeAccessToken(userId),
+    token_type: "bearer",
+    expires_in: LIFETIME_S,
+    expires_at: Math.floor(Date.now() / 1000) + LIFETIME_S,
+    refresh_token: ["e2e", "fake", "refresh", userId].join("-"),
+    user: {
+      id: userId,
+      aud: "authenticated",
+      role: "authenticated",
+      is_anonymous: true,
+      app_metadata: {},
+      user_metadata: {},
+      created_at: new Date().toISOString(),
+    },
+  };
+}
+
+type SignupReply = "session" | "disabled";
+
+export interface AuthBackend {
+  /** Anonymous sign-ins answered so far. */
+  signups: number;
+  /** How the next sign-ups are answered. */
+  reply: SignupReply;
+  /**
+   * Requests that would have left the machine without a mock, /auth/v1/token refreshes included.
+   * Must stay empty.
+   */
+  unmocked: string[];
+  /** Every request the page made, with its Authorization header, for leak checks. */
+  requests: string[];
+}
+
+let guestNumber = 0;
+
+export const test = base.extend<{ auth: AuthBackend }>({
+  auth: [
+    async ({ context }, use) => {
+      const auth: AuthBackend = { signups: 0, reply: "session", unmocked: [], requests: [] };
+      context.on("request", (request) => {
+        const { authorization = "" } = request.headers() as Partial<Record<string, string>>;
+        auth.requests.push(`${request.method()} ${request.url()} ${authorization}`);
+      });
+
+      await context.route(
+        (url) => !["localhost", "127.0.0.1"].includes(url.hostname),
+        async (route: Route) => {
+          const request = route.request();
+          const url = new URL(request.url());
+          if (
+            url.origin === AUTH_ORIGIN &&
+            url.pathname === "/auth/v1/signup" &&
+            request.method() === "POST"
+          ) {
+            auth.signups += 1;
+            if (auth.reply === "disabled") {
+              // Like Supabase Auth: the exposed version header tells supabase-js to read `code`.
+              await route.fulfill({
+                status: 422,
+                headers: {
+                  "x-supabase-api-version": "2024-01-01",
+                  "access-control-expose-headers": "X-Supabase-Api-Version",
+                },
+                json: { code: "anonymous_provider_disabled", msg: "raw server message" },
+              });
+              return;
+            }
+            guestNumber += 1;
+            const id = `00000000-0000-4000-8000-${String(guestNumber).padStart(12, "0")}`;
+            await route.fulfill({ status: 200, json: fakeSession(id) });
+            return;
+          }
+          auth.unmocked.push(`${request.method()} ${request.url()}`);
+          await route.abort("blockedbyclient");
+        },
+      );
+
+      await use(auth);
+      expect(auth.unmocked, "requests that left the machine").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
