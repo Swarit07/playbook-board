@@ -50,8 +50,7 @@
 
   /* 2. Pane depth: one shadow recipe */
   --shadow-pane:
-    0 40px 80px -40px rgba(0, 0, 0, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 40px 80px -40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.11),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 
   /* 3. Labels: the six values stored in labels.color */
@@ -88,8 +87,8 @@
   --due-done: var(--text-3);
 
   /* 4. Type */
-  --font-sans: 'Geist', system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
 
   --weight-regular: 400;
   --weight-medium: 500;
