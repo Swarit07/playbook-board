@@ -89,6 +89,7 @@ Supabase
 | UI | React 19 | |
 | Build | Vite | The app is entirely client-side, so there is nothing for a server to render |
 | Styling | Tailwind CSS 4, with design tokens as CSS variables | One source for every color, radius, and duration |
+| Routing | React Router (data mode) | Code-split pages, each with its own error boundary |
 | Primitives | Base UI | Accessible dialogs, menus, and popovers with no visual defaults to fight |
 | Drag and drop | dnd kit | Sortable lists across containers, with keyboard and touch support built in |
 | Server state | TanStack Query | Caching, loading and error states, and optimistic updates with rollback |

@@ -34,6 +34,12 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Decision.** Dialogs, menus, popovers, and tooltips come from Base UI for focus management and semantics. Every visual is written for this design.
 **Cost.** More styling work than a pre-styled kit, which is the point: the interface should not look like a kit.
 
+### D21. React Router in data mode
+
+**Context.** Three routes, all rendered in the browser (D2). Each page should load as its own chunk and fail on its own without taking the chrome down.
+**Decision.** React Router with `createBrowserRouter` and `RouterProvider` (data mode). Route `lazy` splits each page into its own chunk, and a route `ErrorBoundary` gives every page its own error card with Reload. Framework mode was rejected because it brings server rendering and file-based routes the app does not use. Declarative mode was rejected because it has neither route-level lazy loading nor error boundaries. TanStack Router was rejected: its typed routes and search params are attractive, but for three routes it adds a second router API to learn. Wouter was rejected for having no lazy routes or error boundaries.
+**Cost.** Search params are untyped strings, so the filter code parses and validates them itself.
+
 ## Data
 
 ### D6. The activity log is written by database triggers
@@ -117,6 +123,12 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Decision.** Rely on Supabase's rate limit for anonymous sign-ins.
 **Cost.** A script could create guests up to that limit. CAPTCHA (Turnstile) and per-guest row limits are next steps.
 
+### D22. Unknown paths go to the board
+
+**Context.** The app has three routes and nothing worth a "not found" page.
+**Decision.** Any other path redirects to `/`, replacing the history entry so Back does not return to it.
+**Cost.** A mistyped link loses its path without saying so.
+
 ## Departures from the mockup
 
 The mockup in `design/` decides how the app looks. In these places the app intentionally behaves differently.
@@ -137,5 +149,6 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | "Ask Playbook" with a thinking animation | "Quick answers", shown immediately (D16) | Does not imply an AI model |
 | Sample tasks always present | Empty start with "Load sample board" (D15) | Each guest's board is really theirs |
 | A "Boards" list | One row naming the current board, no "new board" | One board per guest |
+| Insights has its own top bar with pill links | Insights uses the same sidebar and top bar as the board | One navigation model on every page, and the same drawer on phones |
 
 The sample board's task wording in the mockup is placeholder text. The shipped sample board uses neutral product-team tasks.

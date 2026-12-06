@@ -111,11 +111,11 @@ Under 768 px every pane stacks to full width and the four columns scroll sideway
 | Skeleton | 1.2 s linear shimmer between `#16181B` and `#1F2226` |
 | Insights entrance | 500 ms `cubic-bezier(.22,1,.36,1)`, 8 px rise, 40 ms stagger. Bars grow over 900 ms |
 
-**Reduced motion.** With `prefers-reduced-motion: reduce`, every item above becomes a plain fade or is removed, and the glyph field draws one static frame.
+**Reduced motion.** With `prefers-reduced-motion: reduce`, every item above becomes a plain fade or is removed, and the glyph field draws one static frame of resting glyphs.
 
 ## 7. The glyph field
 
-A full-page canvas behind the interface: a 15 px grid of dim mono characters at 3 to 6% opacity, lit by three slowly drifting glows, a trail behind the cursor, a ripple on click, and occasional sparkles, at about 30 frames per second. One shared component on every route. Resting glyphs sit at 3 to 6% opacity. Lit glyphs are capped by `--glyph-lit-max` (0.55), which keeps a page title on the bare canvas at 3:1 even over the brightest glyph. Under reduced motion the single static frame shows the resting field only. It has `pointer-events: none` and `aria-hidden`, pauses when the tab is hidden, and must never cost the board its 60 frames per second while dragging.
+A full-page canvas behind the interface: a 15 px grid of dim mono characters at 3 to 6% opacity, lit by three slowly drifting glows, a trail behind the cursor, a ripple on click, and occasional sparkles, at about 30 frames per second. One shared component on every route. Lit glyphs are capped by `--glyph-lit-max` (0.55), which keeps a page title on the bare canvas at 3:1 even over the brightest glyph. Under reduced motion the single static frame shows the resting field only. It has `pointer-events: none` and `aria-hidden`, pauses when the tab is hidden, and must never cost the board its 60 frames per second while dragging.
 
 ## 8. Components
 
