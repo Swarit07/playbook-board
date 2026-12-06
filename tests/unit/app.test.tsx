@@ -1,9 +1,24 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RouteErrorBoundary } from "../../src/app/RouteErrorBoundary";
-import { routes } from "../../src/app/routes";
 import { stubCanvas, stubGlyphTokens, stubReducedMotion } from "./helpers/canvas";
+
+/** A configured client whose guest session already exists. */
+vi.mock("../../src/lib/supabase", () => ({
+  supabase: {
+    ok: true,
+    client: {
+      auth: {
+        getSession: () =>
+          Promise.resolve({ data: { session: { user: { id: "guest-1" } } }, error: null }),
+        signInAnonymously: () => Promise.reject(new Error("a stored session exists")),
+      },
+    },
+  },
+}));
+
+const { RouteErrorBoundary } = await import("../../src/app/RouteErrorBoundary");
+const { routes } = await import("../../src/app/routes");
 
 beforeEach(() => {
   stubCanvas();
