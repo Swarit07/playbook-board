@@ -54,6 +54,23 @@ describe("startGlyphField", () => {
     expect(base?.fillText).toHaveBeenCalled();
     expect(visible?.drawImage).toHaveBeenCalledTimes(1);
     expect(requestAnimationFrame).not.toHaveBeenCalled();
+    expect(visible?.fillText).not.toHaveBeenCalled();
+    expect(Math.min(...(base?.alphas ?? []))).toBeGreaterThanOrEqual(0.03);
+    expect(Math.max(...(base?.alphas ?? []))).toBeLessThanOrEqual(0.06);
+    stop();
+  });
+
+  it("never lights a glyph above the cap, even where lights overlap", () => {
+    const stop = startGlyphField(attachedCanvas(), { reducedMotion: false });
+    for (let press = 0; press < 5; press++) {
+      window.dispatchEvent(new PointerEvent("pointerdown", { clientX: 300, clientY: 200 }));
+    }
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 300, clientY: 200 }));
+    for (let time = 1000; time < 2000; time += 40) runFrame(time);
+
+    const [visible] = contexts;
+    expect(visible?.alphas.length).toBeGreaterThan(0);
+    expect(Math.max(...(visible?.alphas ?? []))).toBeLessThanOrEqual(0.55);
     stop();
   });
 

@@ -201,7 +201,7 @@
   --glyph-cell: 15px;
   --glyph-opacity-min: 0.03;
   --glyph-opacity-max: 0.06;
-  --glyph-lit-max: 0.75; /* brightest a glow, trail or ripple may light a glyph */
+  --glyph-lit-max: 0.55; /* brightest a lit glyph may get: keeps a page title on the bare canvas at 3:1 */
   --glyph-size: 10px;
   --glyph-fps: 30;
   --glyph-ink: rgb(190 205 225);

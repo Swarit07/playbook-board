@@ -2,6 +2,8 @@ import { vi } from "vitest";
 
 export interface FakeContext {
   fillText: ReturnType<typeof vi.fn>;
+  /** The globalAlpha in effect at each fillText call. */
+  alphas: number[];
   drawImage: ReturnType<typeof vi.fn>;
   clearRect: ReturnType<typeof vi.fn>;
   setTransform: ReturnType<typeof vi.fn>;
@@ -16,7 +18,10 @@ export function stubCanvas(): FakeContext[] {
   const contexts: FakeContext[] = [];
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => {
     const context: FakeContext = {
-      fillText: vi.fn(),
+      fillText: vi.fn(() => {
+        context.alphas.push(context.globalAlpha);
+      }),
+      alphas: [],
       drawImage: vi.fn(),
       clearRect: vi.fn(),
       setTransform: vi.fn(),
@@ -52,7 +57,7 @@ export function stubGlyphTokens(): void {
   root.setProperty("--glyph-fps", "30");
   root.setProperty("--glyph-opacity-min", "0.03");
   root.setProperty("--glyph-opacity-max", "0.06");
-  root.setProperty("--glyph-lit-max", "0.75");
+  root.setProperty("--glyph-lit-max", "0.55");
   root.setProperty("--glyph-ink", "rgb(190 205 225)");
   root.setProperty("--glyph-lit", "rgb(200 222 255)");
   root.setProperty("--glyph-spark", "rgb(235 244 255)");

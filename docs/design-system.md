@@ -8,7 +8,7 @@ Playbook's look is "liquid chrome": a near-black canvas, smoked-glass panes, one
 2. **One accent.** Ice blue marks the primary action, focus, selection, and the drop target. Nothing else competes with it.
 3. **Mono for facts.** Numbers, task keys, dates, and tags use Geist Mono with tabular figures. Everything else is Geist.
 4. **Shape carries meaning, color supports it.** A status is a small square, a label is a solid tag, a date is mono text with an icon when urgent. Two hues are shared between roles (section 3), so shapes must stay exact.
-5. **Motion explains.** Things move to show where they came from or where they went. Nothing moves to decorate, apart from the background, which stays under 6% opacity.
+5. **Motion explains.** Things move to show where they came from or where they went. Nothing moves to decorate, apart from the background. Its resting field stays under 6% opacity; glyphs lit by a glow, the pointer trail, or a ripple may be brighter, briefly.
 
 ## 2. Color
 
@@ -115,7 +115,7 @@ Under 768 px every pane stacks to full width and the four columns scroll sideway
 
 ## 7. The glyph field
 
-A full-page canvas behind the interface: a 15 px grid of dim mono characters at 3 to 6% opacity, lit by three slowly drifting glows, a trail behind the cursor, a ripple on click, and occasional sparkles, at about 30 frames per second. One shared component on every route. It has `pointer-events: none` and `aria-hidden`, pauses when the tab is hidden, and must never cost the board its 60 frames per second while dragging.
+A full-page canvas behind the interface: a 15 px grid of dim mono characters at 3 to 6% opacity, lit by three slowly drifting glows, a trail behind the cursor, a ripple on click, and occasional sparkles, at about 30 frames per second. One shared component on every route. Resting glyphs sit at 3 to 6% opacity. Lit glyphs are capped by `--glyph-lit-max` (0.55), which keeps a page title on the bare canvas at 3:1 even over the brightest glyph. Under reduced motion the single static frame shows the resting field only. It has `pointer-events: none` and `aria-hidden`, pauses when the tab is hidden, and must never cost the board its 60 frames per second while dragging.
 
 ## 8. Components
 
