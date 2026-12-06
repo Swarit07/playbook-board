@@ -40,14 +40,18 @@ Playbook is a Kanban task board: React and TypeScript on Vite, Supabase for Post
 
 ## Commands
 
-Defined when the app is scaffolded in Milestone 0. Keep this list current.
+Node 22 or newer (`.nvmrc`). Keep this list current.
 
 ```bash
 npm run dev          # local dev server
 npm run build        # type-check and production build
+npm run preview      # serve the production build on port 4173
 npm run typecheck
-npm run lint
+npm run lint         # ESLint, then Prettier in check mode
+npm run format       # Prettier in write mode
 npm test             # unit tests (Vitest)
-npm run test:e2e     # end-to-end tests (Playwright)
+npm run test:e2e     # end-to-end tests (Playwright; builds and serves the app itself)
 npm run db:types     # regenerate src/types/database.ts from the schema
 ```
+
+`npm run db:types` needs the Supabase CLI on the path, logged in (`supabase login`), and `SUPABASE_PROJECT_ID` set to the project ref. Before the first `npm run test:e2e` on a machine, run `npx playwright install chromium`.
