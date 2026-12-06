@@ -23,6 +23,7 @@
   --header: rgba(6, 7, 8, 0.5);
   --header-backdrop: blur(12px) saturate(140%);
   --header-fallback: #0b0c0e;
+  --header-edge: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 
   --well: rgba(4, 5, 6, 0.55);
   --well-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -47,6 +48,9 @@
   --success: #5fd08f;
   --warning: #ffb800;
   --danger: #f2777a;
+
+  --control-hover: rgba(255, 255, 255, 0.08);
+  --scrim: rgba(0, 0, 0, 0.5);
 
   /* 2. Pane depth: one shadow recipe */
   --shadow-pane:
@@ -149,6 +153,7 @@
   --avatar-size: 20px;
   --sidebar-width: 216px;
   --sidebar-width-collapsed: 56px;
+  --sidebar-width-phone: 256px;
   --topbar-height: 52px;
   --drawer-width: 420px;
   --drawer-inset: 10px;
@@ -196,6 +201,13 @@
   --glyph-cell: 15px;
   --glyph-opacity-min: 0.03;
   --glyph-opacity-max: 0.06;
+  --glyph-lit-max: 0.75; /* brightest a glow, trail or ripple may light a glyph */
+  --glyph-size: 10px;
+  --glyph-fps: 30;
+  --glyph-ink: rgb(190 205 225);
+  --glyph-lit: rgb(200 222 255);
+  --glyph-spark: rgb(235 244 255);
+  --glyph-vignette: radial-gradient(80% 60% at 50% 0%, transparent 40%, rgba(6, 7, 8, 0.55) 100%);
 
   /* 8. Drag state */
   --drag-source-opacity: 0.4;
