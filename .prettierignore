@@ -10,3 +10,4 @@ supabase
 *.md
 .claude
 briefs
+src/types/database.ts

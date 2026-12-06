@@ -16,6 +16,7 @@ export default defineConfig([
     "design",
     ".claude",
     "briefs",
+    "src/types/database.ts",
   ]),
   {
     files: ["**/*.{ts,tsx}"],
