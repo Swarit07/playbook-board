@@ -35,7 +35,9 @@ export function readSupabaseConfig(env: Partial<Record<SupabaseEnvName, string>>
     problems.push({ name: "VITE_SUPABASE_PUBLISHABLE_KEY", reason: "not_publishable" });
   }
 
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, url, key };
+  if (problems.length > 0) return { ok: false, problems };
+  // The client accepts only "scheme://host"; spellings such as "https:host" pass new URL() but not it.
+  return { ok: true, url: new URL(url).origin, key };
 }
 
 const config = readSupabaseConfig(import.meta.env);
