@@ -1,0 +1,20 @@
+/*
+ * Geist and Geist Mono, self-hosted variable fonts (SIL Open Font License 1.1,
+ * licence text in public/fonts/OFL.txt). Weights 100 to 900 in one file each.
+ */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
