@@ -1,0 +1,228 @@
+/*
+ * Design tokens. The only place raw colors, sizes, radii and durations live.
+ * Source of truth: docs/design-system.md. Section numbers below refer to it.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* 2. Color: surfaces */
+  --canvas: #060708;
+
+  --sidebar: rgba(9, 10, 12, 0.86);
+  --sidebar-border: rgba(255, 255, 255, 0.05);
+
+  --pane: linear-gradient(180deg, rgba(30, 33, 38, 0.56), rgba(14, 16, 19, 0.52));
+  --pane-backdrop: blur(14px) saturate(150%);
+  --pane-fallback: #14171a;
+
+  --float: rgba(22, 25, 29, 0.66);
+  --float-backdrop: blur(16px) saturate(160%);
+  --float-fallback: #1c1f24;
+
+  --header: rgba(6, 7, 8, 0.5);
+  --header-backdrop: blur(12px) saturate(140%);
+  --header-fallback: #0b0c0e;
+
+  --well: rgba(4, 5, 6, 0.55);
+  --well-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+
+  --card: #181b1f;
+  --card-hover: #22262c;
+
+  /* 2. Color: text */
+  --text-1: #f0f2f4;
+  --text-2: #a7afba;
+  --text-3: #8c95a1;
+  --text-faint: #4b525c; /* decorative only, never for readable text */
+
+  /* 2. Color: accent and feedback */
+  --accent: #91c4ff;
+  --accent-ink: #0b1520;
+  --accent-tint: rgba(145, 196, 255, 0.12);
+  --accent-tint-ring: rgba(145, 196, 255, 0.35);
+  --accent-drop: rgba(145, 196, 255, 0.06);
+  --accent-drop-ring: rgba(145, 196, 255, 0.45);
+
+  --success: #5fd08f;
+  --warning: #ffb800;
+  --danger: #f2777a;
+
+  /* 2. Pane depth: one shadow recipe */
+  --shadow-pane:
+    0 40px 80px -40px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+  /* 3. Labels: the six values stored in labels.color */
+  --label-violet: #8b3dff;
+  --label-violet-ink: #ffffff;
+  --label-gray: #b8b8b8;
+  --label-gray-ink: #0a0b0c;
+  --label-orange: #ff5a1f;
+  --label-orange-ink: #0a0b0c;
+  --label-green: #7cfc5a;
+  --label-green-ink: #0a0b0c;
+  --label-amber: var(--warning);
+  --label-amber-ink: #0a0b0c;
+  --label-blue: var(--accent);
+  --label-blue-ink: #0a0b0c;
+
+  /* 3. Status: shared hues reference their owners */
+  --status-todo: var(--text-3);
+  --status-in-progress: var(--warning);
+  --status-in-review: var(--label-violet);
+  --status-done: var(--success);
+  --status-size: 8px;
+  --status-radius: 2px;
+
+  /* 3. Priority meter */
+  --priority-bar: var(--text-2);
+  --priority-urgent: var(--danger);
+
+  /* 3. Due dates */
+  --due-overdue: var(--danger);
+  --due-today: var(--warning);
+  --due-soon: var(--warning);
+  --due-later: var(--text-2);
+  --due-done: var(--text-3);
+
+  /* 4. Type */
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --text-page-title: 28px;
+  --leading-page-title: 1.15;
+  --tracking-page-title: -0.02em;
+
+  --text-kpi: 44px;
+  --text-kpi-insights: 56px;
+  --tracking-kpi: -0.04em;
+
+  --text-pane-title: 17px;
+
+  --text-drawer-title: 20px;
+  --leading-drawer-title: 1.3;
+  --tracking-drawer-title: -0.01em;
+
+  --text-card-title: 14px;
+  --leading-card-title: 1.4;
+
+  --text-body: 14px;
+  --text-control: 13px;
+  --text-meta: 12px;
+  --text-meta-lg: 12.5px;
+
+  --text-label: 10px;
+  --tracking-label: 0.02em;
+  --label-height: 18px;
+  --label-radius: 5px;
+
+  --text-key: 11px;
+
+  /* 5. Radii */
+  --radius-pane: 26px;
+  --radius-float: 18px; /* drawer, command menu, columns */
+  --radius-well: 14px;
+  --radius-well-lg: 16px;
+  --radius-card: 12px; /* cards, toasts, menus */
+  --radius-control: 8px; /* buttons and inputs */
+
+  /* 5. Spacing */
+  --pane-padding: 18px;
+  --pane-padding-lg: 22px;
+  --column-padding: 6px;
+  --column-min-height: 380px;
+  --card-padding-y: 11px;
+  --card-padding-x: 12px;
+  --card-gap: 6px;
+  --grid-gap: 14px;
+  --grid-columns: 12;
+  --grid-max-width: 1400px;
+
+  /* 5. Sizes */
+  --control-height: 32px;
+  --control-height-sm: 28px;
+  --avatar-size: 20px;
+  --sidebar-width: 216px;
+  --sidebar-width-collapsed: 56px;
+  --topbar-height: 52px;
+  --drawer-width: 420px;
+  --drawer-inset: 10px;
+  --drawer-top: 60px;
+  --drawer-inset-phone: 10px; /* full width minus 20 px */
+  --command-width: 600px;
+  --command-top: 14vh;
+  --target-min: 24px;
+  --target-touch: 44px;
+  --breakpoint-phone: 768px; /* reference only: custom properties cannot be used in media queries */
+
+  /* 6. Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --duration-press: 120ms;
+  --press-scale: 0.97;
+
+  --duration-popover: 180ms;
+  --rise-popover: 6px;
+
+  --duration-drawer: 240ms;
+  --slide-drawer: 16px;
+
+  --duration-sidebar: 200ms;
+  --duration-drop: 200ms;
+  --duration-rim: 1s;
+
+  --edge-light: rgba(160, 205, 255, 0.55);
+  --edge-light-radius: 220px;
+  --duration-edge-light: 140ms;
+
+  --skeleton-from: #16181b;
+  --skeleton-to: #1f2226;
+  --duration-skeleton: 1.2s;
+
+  --duration-entrance: 500ms;
+  --rise-entrance: 8px;
+  --stagger-entrance: 40ms;
+  --duration-bars: 900ms;
+
+  --duration-toast: 4.5s;
+
+  /* 7. Glyph field */
+  --glyph-cell: 15px;
+  --glyph-opacity-min: 0.03;
+  --glyph-opacity-max: 0.06;
+
+  /* 8. Drag state */
+  --drag-source-opacity: 0.4;
+  --drop-line: 2px;
+
+  /* 9. Focus */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: var(--accent);
+}
+
+/*
+ * 6. Reduced motion: movement becomes a plain fade or is removed.
+ * Distances and scales collapse; fades keep their duration.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press-scale: 1;
+    --rise-popover: 0px;
+    --slide-drawer: 0px;
+    --rise-entrance: 0px;
+    --stagger-entrance: 0ms;
+    --duration-sidebar: 0ms;
+    --duration-drop: 0ms;
+    --duration-rim: 0ms;
+    --duration-skeleton: 0ms;
+    --duration-bars: 0ms;
+  }
+}
