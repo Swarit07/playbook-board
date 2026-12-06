@@ -1,0 +1,10 @@
+dist
+build
+coverage
+playwright-report
+test-results
+package-lock.json
+design
+docs
+supabase
+*.md
