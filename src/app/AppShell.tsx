@@ -20,10 +20,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const drawerOpen = isPhone && navOpen;
 
-  const closeNav = () => {
+  // Focus can only return to the menu button once the page behind the drawer is no longer inert.
+  const restoreFocusToMenu = useRef(false);
+  const closeNav = (returnFocus: boolean) => {
+    restoreFocusToMenu.current = returnFocus;
     setNavOpen(false);
-    menuButtonRef.current?.focus();
   };
+  useEffect(() => {
+    if (drawerOpen || !restoreFocusToMenu.current) return;
+    restoreFocusToMenu.current = false;
+    menuButtonRef.current?.focus();
+  }, [drawerOpen]);
 
   // After a client-side navigation, move focus to the new page so screen readers announce it.
   const { pathname } = useLocation();
@@ -57,7 +64,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           aria-label="Close navigation"
-          onClick={closeNav}
+          onClick={() => {
+            closeNav(true);
+          }}
           className="fixed inset-0 z-25 cursor-pointer border-0 bg-scrim"
         />
       )}

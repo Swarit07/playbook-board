@@ -20,7 +20,8 @@ interface SidebarProps {
   onToggleCollapsed: () => void;
   /** Phone only: whether the drawer is open. */
   open: boolean;
-  onClose: () => void;
+  /** Closes the drawer. `returnFocus` sends focus back to the button that opened it. */
+  onClose: (returnFocus: boolean) => void;
 }
 
 export function Sidebar({ isPhone, collapsed, onToggleCollapsed, open, onClose }: SidebarProps) {
@@ -38,7 +39,7 @@ export function Sidebar({ isPhone, collapsed, onToggleCollapsed, open, onClose }
       aria-label="Sidebar"
       inert={hidden}
       onKeyDown={(event) => {
-        if (isPhone && event.key === "Escape") onClose();
+        if (isPhone && event.key === "Escape") onClose(true);
       }}
       className={[
         "z-30 flex flex-none flex-col gap-4 overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-2.5",
@@ -76,7 +77,13 @@ export function Sidebar({ isPhone, collapsed, onToggleCollapsed, open, onClose }
             end
             ref={index === 0 ? firstLinkRef : undefined}
             title={showLabels ? undefined : label}
-            onClick={isPhone ? onClose : undefined}
+            onClick={
+              isPhone
+                ? () => {
+                    onClose(false);
+                  }
+                : undefined
+            }
             className="control group flex h-(--control-height) items-center gap-2.5 rounded-control px-2.25 text-fg-2 aria-[current=page]:bg-accent-tint aria-[current=page]:text-fg-1"
           >
             <Icon className="flex-none group-aria-[current=page]:text-accent" />
