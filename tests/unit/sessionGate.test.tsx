@@ -12,8 +12,10 @@ import type { SupabaseConfigProblem } from "../../src/lib/supabase";
 type AuthResult = { data: { session: Session | null }; error: AuthError | null };
 
 const ACCESS_TOKEN = "test-access-token-do-not-render";
-const PUBLISHABLE_KEY = "sb_publishable_test_do_not_render";
-const RAW_MESSAGE = `raw server message with ${PUBLISHABLE_KEY}`;
+const RAW_MESSAGE = "raw server message that must not be rendered";
+const PUBLISHABLE_KEY = "sb_publishable_config_value_do_not_render";
+const SECRET_KEY = "sb_secret_config_value_do_not_render";
+const NEVER_SHOWN = [ACCESS_TOKEN, RAW_MESSAGE, PUBLISHABLE_KEY, SECRET_KEY];
 
 const session = {
   access_token: ACCESS_TOKEN,
@@ -26,11 +28,19 @@ const failed = (error: AuthError): AuthResult => ({ data: { session: null }, err
 
 const state: { setup: unknown } = vi.hoisted(() => ({ setup: null }));
 
-vi.mock("../../src/lib/supabase", () => ({
+vi.mock("@supabase/supabase-js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@supabase/supabase-js")>()),
+  createClient: vi.fn(() => ({})),
+}));
+
+vi.mock("../../src/lib/supabase", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/supabase")>()),
   get supabase() {
     return state.setup;
   },
 }));
+
+const { readSupabaseConfig } = await import("../../src/lib/supabase");
 
 const { SessionGate } = await import("../../src/features/auth/SessionGate");
 
@@ -71,10 +81,11 @@ beforeEach(() => {
 
 afterEach(() => {
   const printed = consoleCalls.flatMap((calls) => calls().flat().map(String)).join("\n");
-  expect(printed).not.toContain(ACCESS_TOKEN);
-  expect(printed).not.toContain(PUBLISHABLE_KEY);
-  expect(document.body.textContent).not.toContain(ACCESS_TOKEN);
-  expect(document.body.textContent).not.toContain(PUBLISHABLE_KEY);
+  const rendered = document.body.innerHTML;
+  for (const value of NEVER_SHOWN) {
+    expect(printed).not.toContain(value);
+    expect(rendered).not.toContain(value);
+  }
   consoleCalls.length = 0;
   vi.restoreAllMocks();
 });
@@ -116,7 +127,7 @@ describe("SessionGate with a configured client", () => {
 
   it("does not sign in again after a remount", async () => {
     const auth = makeAuth();
-    auth.getSession.mockResolvedValue(ok(null));
+    auth.getSession.mockResolvedValueOnce(ok(null)).mockResolvedValue(ok(session));
     auth.signInAnonymously.mockResolvedValue(ok(session));
     useClient(auth);
 
@@ -222,13 +233,47 @@ describe("SessionGate without configuration", () => {
     },
   );
 
+  it.each([
+    [
+      "a secret key",
+      { VITE_SUPABASE_URL: "https://ref.supabase.co", VITE_SUPABASE_PUBLISHABLE_KEY: SECRET_KEY },
+    ],
+    [
+      "an http URL for a remote host",
+      {
+        VITE_SUPABASE_URL: "http://ref.supabase.co",
+        VITE_SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY,
+      },
+    ],
+  ])("explains %s without showing the configured key", (_label, env) => {
+    const config = readSupabaseConfig(env);
+    expect(config.ok).toBe(false);
+    state.setup = config;
+
+    renderGate();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Playbook is not configured");
+  });
+
+  it("says a publishable key is required", () => {
+    useMissing([{ name: "VITE_SUPABASE_PUBLISHABLE_KEY", reason: "not_publishable" }]);
+
+    renderGate();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      "VITE_SUPABASE_PUBLISHABLE_KEY must be the publishable key (sb_publishable_…)",
+    );
+    expect(alert).toHaveTextContent("Never use a secret key");
+  });
+
   it("says when the URL is not valid", () => {
     useMissing([{ name: "VITE_SUPABASE_URL", reason: "invalid" }]);
 
     renderGate();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "VITE_SUPABASE_URL is not a valid http or https URL",
+      "VITE_SUPABASE_URL is not a valid https URL",
     );
   });
 });

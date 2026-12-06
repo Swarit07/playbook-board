@@ -4,16 +4,19 @@ export type SupabaseEnvName = "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_K
 
 export interface SupabaseConfigProblem {
   name: SupabaseEnvName;
-  reason: "missing" | "invalid";
+  reason: "missing" | "invalid" | "not_publishable";
 }
 
 export type SupabaseConfig =
   { ok: true; url: string; key: string } | { ok: false; problems: SupabaseConfigProblem[] };
 
-function isHttpUrl(value: string): boolean {
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** https anywhere; plain http only for a Supabase stack on this machine. */
+function isAllowedUrl(value: string): boolean {
   try {
-    const { protocol } = new URL(value);
-    return protocol === "https:" || protocol === "http:";
+    const { protocol, hostname } = new URL(value);
+    return protocol === "https:" || (protocol === "http:" && LOCAL_HOSTS.has(hostname));
   } catch {
     return false;
   }
@@ -26,15 +29,24 @@ export function readSupabaseConfig(env: Partial<Record<SupabaseEnvName, string>>
   const problems: SupabaseConfigProblem[] = [];
 
   if (!url) problems.push({ name: "VITE_SUPABASE_URL", reason: "missing" });
-  else if (!isHttpUrl(url)) problems.push({ name: "VITE_SUPABASE_URL", reason: "invalid" });
+  else if (!isAllowedUrl(url)) problems.push({ name: "VITE_SUPABASE_URL", reason: "invalid" });
   if (!key) problems.push({ name: "VITE_SUPABASE_PUBLISHABLE_KEY", reason: "missing" });
+  else if (!key.startsWith("sb_publishable_")) {
+    problems.push({ name: "VITE_SUPABASE_PUBLISHABLE_KEY", reason: "not_publishable" });
+  }
 
   return problems.length > 0 ? { ok: false, problems } : { ok: true, url, key };
 }
 
 const config = readSupabaseConfig(import.meta.env);
 
+/**
+ * Sessions come only from anonymous sign-in. Reading one from the URL would let a crafted link
+ * replace a visitor's guest session with someone else's.
+ */
+const clientOptions = { auth: { detectSessionInUrl: false } };
+
 /** The client, or the configuration problems that kept it from being created. */
 export const supabase = config.ok
-  ? { ok: true as const, client: createClient(config.url, config.key) }
+  ? { ok: true as const, client: createClient(config.url, config.key, clientOptions) }
   : config;

@@ -3,7 +3,8 @@ import { FullPageCard } from "./FullPageCard";
 
 const reasonText: Record<SupabaseConfigProblem["reason"], string> = {
   missing: "is missing",
-  invalid: "is not a valid http or https URL",
+  invalid: "is not a valid https URL",
+  not_publishable: "must be the publishable key (sb_publishable_…). Never use a secret key",
 };
 
 export function ConfigMissingCard({ problems }: { problems: SupabaseConfigProblem[] }) {
