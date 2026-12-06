@@ -8,3 +8,5 @@ design
 docs
 supabase
 *.md
+.claude
+briefs
