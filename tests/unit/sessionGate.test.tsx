@@ -80,14 +80,19 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  const printed = consoleCalls.flatMap((calls) => calls().flat().map(String)).join("\n");
-  const rendered = document.body.innerHTML;
-  for (const value of NEVER_SHOWN) {
-    expect(printed).not.toContain(value);
-    expect(rendered).not.toContain(value);
+  try {
+    const printed = consoleCalls.flatMap((calls) => calls().flat().map(String)).join("\n");
+    const rendered = document.body.innerHTML;
+    for (const value of NEVER_SHOWN) {
+      expect(printed).not.toContain(value);
+      expect(rendered).not.toContain(value);
+    }
+  } finally {
+    consoleCalls.length = 0;
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    Reflect.deleteProperty(navigator, "locks");
   }
-  consoleCalls.length = 0;
-  vi.restoreAllMocks();
 });
 
 describe("SessionGate with a configured client", () => {
@@ -203,6 +208,24 @@ describe("SessionGate with a configured client", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
+  it("shows the failure card, without signing in, when the lock wait times out", async () => {
+    const auth = makeAuth();
+    useClient(auth);
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: () => Promise.reject(new DOMException("Lock wait timed out", "TimeoutError")),
+      },
+    });
+
+    renderGate();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Playbook could not start");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(auth.getSession).not.toHaveBeenCalled();
+    expect(auth.signInAnonymously).not.toHaveBeenCalled();
+  });
+
   it("shows the rate-limit reason", async () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValue(ok(null));
@@ -218,6 +241,11 @@ describe("SessionGate with a configured client", () => {
 });
 
 describe("SessionGate without configuration", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_SUPABASE_URL", "https://ref.supabase.co");
+    vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", SECRET_KEY);
+  });
+
   it.each(["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"] as const)(
     "names %s and points to .env.example",
     (name) => {
