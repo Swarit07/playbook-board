@@ -21,10 +21,40 @@ export class NoSessionReturnedError extends Error {
 const pending = new WeakMap<SessionAuth, Promise<Session>>();
 
 const LOCK_NAME = "playbook-guest-bootstrap";
+const LOCK_WAIT_MS = 15_000;
 
-/** Runs the check-then-create under a Web Lock so two tabs on a first visit share one guest. */
+function isAbort(error: unknown): boolean {
+  return (
+    error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")
+  );
+}
+
+/**
+ * Runs the check-then-create under a Web Lock so two tabs on a first visit share one guest.
+ * If the browser refuses the lock, the attempt runs without it. A wait that times out, or an
+ * attempt that fails inside the lock, is a failure: running again without the lock could create
+ * a second guest.
+ */
 function exclusive(fn: () => Promise<Session>): Promise<Session> {
-  return "locks" in navigator ? navigator.locks.request(LOCK_NAME, fn) : fn();
+  const locks = (navigator as { locks?: Partial<LockManager> }).locks;
+  if (typeof locks?.request !== "function") return fn();
+
+  let ran = false;
+  const wait = new AbortController();
+  const timer = setTimeout(() => {
+    wait.abort(new DOMException("Timed out waiting for the session lock", "TimeoutError"));
+  }, LOCK_WAIT_MS);
+  return locks
+    .request(LOCK_NAME, { signal: wait.signal }, () => {
+      ran = true;
+      clearTimeout(timer);
+      return fn();
+    })
+    .catch((error: unknown) => {
+      clearTimeout(timer);
+      if (ran || isAbort(error)) throw error;
+      return fn();
+    });
 }
 
 async function getOrCreateSession(auth: SessionAuth): Promise<Session> {
