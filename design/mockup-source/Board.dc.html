@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playbook — Board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#060708}*{box-sizing:border-box}a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid #91C4FF;outline-offset:2px}.mono{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.pane-g{background:linear-gradient(180deg,rgba(30,33,38,.56),rgba(14,16,19,.52));-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);box-shadow:0 40px 80px -40px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.11),inset 0 0 0 1px rgba(255,255,255,.06)}
+.glass{background:rgba(22,25,29,.66);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);box-shadow:0 24px 60px -16px rgba(0,0,0,.75),0 2px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07)}
+.glass-lite{background:rgba(6,7,8,.5);-webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%);box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.pane-g{background:#14171A}.glass{background:#1C1F24}.glass-lite{background:#0B0C0E}}
+.well{background:rgba(4,5,6,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05),inset 0 1px 0 rgba(0,0,0,.4)}
+.edge{position:relative}.edge::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,-80%),rgba(160,205,255,.55),transparent 70%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0;transition:opacity .14s;pointer-events:none;z-index:2}.edge:hover::before{opacity:1}
+.rim{position:relative;overflow:hidden}.rim::after{content:"";position:absolute;top:0;left:-45%;width:45%;height:1px;background:linear-gradient(90deg,transparent,rgba(210,232,255,.95),transparent);animation:sweep 1s cubic-bezier(.2,.7,.2,1) .14s both;pointer-events:none}@keyframes sweep{to{left:100%;opacity:.2}}
+.pop{animation:pop .18s cubic-bezier(.2,.8,.2,1) both}@keyframes pop{from{opacity:0;transform:translateY(6px)}}.fade{animation:fade .16s ease-out both}@keyframes fade{from{opacity:0}}
+.drawer{animation:drawer .24s cubic-bezier(.2,.8,.2,1) both}@keyframes drawer{from{opacity:0;transform:translateX(16px)}}
+.btn{transition:background-color .12s,color .12s,transform .12s,filter .12s}.btn:hover{background-color:rgba(255,255,255,.08)!important;color:#F0F2F4!important}.btn:active{transform:scale(.97)}
+.card{cursor:grab;transition:background-color .12s}.card:hover{background-color:#22262C!important}
+.acts{opacity:0;transition:opacity .12s}.card:hover .acts,.card:focus-within .acts{opacity:1}@media (hover:none){.acts{opacity:1}}
+.tile{transition:transform .14s cubic-bezier(.2,.8,.2,1),opacity .14s,filter .14s}.tile:hover{filter:brightness(1.08)}.tile:active{transform:scale(.98)}
+.row:hover{background:rgba(255,255,255,.04)}.sk{background:linear-gradient(90deg,#16181B 0%,#1F2226 50%,#16181B 100%);background-size:200% 100%;animation:sk 1.2s linear infinite}@keyframes sk{to{background-position:-200% 0}}
+.orb{animation:orb 6s linear infinite}@keyframes orb{to{transform:rotate(360deg)}}.shimmer{background:linear-gradient(100deg,#8C95A1 40%,#F0F2F4 50%,#8C95A1 60%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 2s linear infinite}@keyframes shim{from{background-position:120% 0}to{background-position:-120% 0}}
+.field{border:1px solid transparent;transition:border-color .12s,background-color .12s}.field:hover{background-color:rgba(255,255,255,.04)}.field:focus{border-color:rgba(145,196,255,.5);background-color:rgba(255,255,255,.04);outline:0}input::placeholder,textarea::placeholder{color:#8C95A1}
+.side{transition:width .2s cubic-bezier(.2,.8,.2,1)}
+@media (max-width:767px){.side{position:fixed;z-index:40;top:0;bottom:0;left:0;width:256px!important;transform:translateX(-105%);transition:transform .24s cubic-bezier(.2,.8,.2,1)}.side.open{transform:none}.menu-btn{display:grid!important}.hide-sm{display:none!important}.span{grid-column:1/-1!important}}
+@media (prefers-reduced-motion:reduce){.pop,.drawer{animation-name:fade!important}.rim::after,.orb,.sk,.shimmer{animation:none!important}.side{transition:none!important}}
+</style>
+</helmet>
+<div onKeyDown="{{onRootKey}}" onMouseMove="{{onRootMove}}" onPointerDown="{{onRootDown}}" style="position: relative; min-height: 100vh; display: flex; background: #060708; color: #F0F2F4; font-family: Geist, Inter, system-ui, sans-serif; font-size: 14px; overflow: hidden">
+  <!-- ASCII glyph field -->
+  <canvas ref="{{setCanvas}}" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: radial-gradient(80% 60% at 50% 0%, transparent 40%, rgba(6,7,8,.55) 100%); pointer-events: none"></div>
+
+  <!-- Sidebar -->
+  <aside class="{{sideClass}}" aria-label="Sidebar" style="position: relative; z-index: 3; flex: none; width: {{sideW}}; min-height: 100vh; background: rgba(9,10,12,.86); border-right: 1px solid rgba(255,255,255,.05); padding: 10px 8px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+    <div style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F0F2F4" stroke-width="2" aria-hidden="true" style="flex: none"><path d="M4 7c4-3 12-3 16 0M4 12c4-3 12-3 16 0M4 17c4-3 12-3 16 0"/></svg>
+      <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; font-weight: 600; white-space: nowrap">Playbook</span></sc-if>
+      <button class="btn hide-sm" onClick="{{toggleSide}}" aria-label="{{sideToggleLabel}}" aria-expanded="{{expandedStr}}" style="margin-left: auto; width: 28px; height: 28px; flex: none; border-radius: 8px; border: 0; background: transparent; color: #A7AFBA; display: grid; place-items: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+    </div>
+    <nav aria-label="Main" style="display: flex; flex-direction: column; gap: 2px; font-size: 13px">
+      <a class="btn" href="#" aria-current="page" aria-label="Board" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 9px; border-radius: 8px; background: rgba(145,196,255,.1); color: #F0F2F4"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#91C4FF" stroke-width="1.8" aria-hidden="true" style="flex: none"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/></svg><sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>Board</span></sc-if></a>
+      <a class="btn" href="Insights.dc.html" aria-label="Insights" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 9px; border-radius: 8px; color: #A7AFBA"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>Insights</span></sc-if></a>
+      <button class="btn" onClick="{{openPalette}}" aria-label="Search" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 9px; border-radius: 8px; border: 0; background: transparent; color: #A7AFBA; font: inherit; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>Search</span><span class="mono" style="margin-left: auto; font-size: 11px; color: #8C95A1">⌘K</span></sc-if></button>
+    </nav>
+    <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 2px; font-size: 13px">
+        <span style="padding: 0 9px 4px; font-size: 12px; color: #8C95A1">Boards</span>
+        <a class="btn" href="#" style="display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 9px; border-radius: 8px; color: #F0F2F4"><span style="width: 8px; height: 8px; border-radius: 2px; background: #91C4FF"></span>Take-home sprint<span class="mono" style="margin-left: auto; font-size: 12px; color: #8C95A1">{{openCount}}</span></a>
+      </div>
+    </sc-if>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px">
+      <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+        <p style="margin: 0; padding: 10px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 12px; line-height: 1.5; color: #A7AFBA">Demo data. Guest sessions are private: row-level security limits every task to this session.</p>
+      </sc-if>
+      <a class="btn" href="SignIn.dc.html" aria-label="Guest session, sign out" style="display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 6px; border-radius: 8px; color: #A7AFBA; font-size: 13px"><span style="width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #F0F2F4; background: #23272D">G</span><sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>Guest</span><span style="margin-left: auto; font-size: 12px">Sign out</span></sc-if></a>
+    </div>
+  </aside>
+  <sc-if value="{{navOpen}}" hint-placeholder-val="{{ false }}"><button class="fade" onClick="{{closeNav}}" aria-label="Close navigation" style="position: fixed; inset: 0; z-index: 35; border: 0; background: rgba(0,0,0,.5)"></button></sc-if>
+
+  <div style="position: relative; z-index: 2; flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <!-- Utility bar -->
+    <header class="glass-lite" style="position: sticky; top: 0; z-index: 20; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 24px">
+      <button class="btn menu-btn" onClick="{{openNav}}" aria-label="Open navigation" style="display: none; width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: #F0F2F4; place-items: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <span class="hide-sm" style="font-size: 13px; color: #A7AFBA; white-space: nowrap">Take-home sprint <span style="color: #4B525C">/</span> <span style="color: #F0F2F4">Board</span></span>
+      <button class="btn" onClick="{{openPalette}}" aria-haspopup="dialog" style="flex: 0 1 360px; min-width: 0; margin: 0 auto; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); color: #A7AFBA; font: inherit; font-size: 13px; cursor: pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span style="flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Search tasks or run a command</span>
+        <kbd class="mono" style="font-size: 11px; color: #A7AFBA; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.07)">⌘K</kbd>
+      </button>
+      <span class="hide-sm" style="font-size: 12px; color: #A7AFBA; padding: 3px 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08)">Demo data</span>
+      <button class="btn" onClick="{{addBacklog}}" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: #91C4FF; color: #0B1520; font: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New task</button>
+    </header>
+
+    <main style="padding: 22px 24px 40px; display: flex; flex-direction: column; gap: 16px; max-width: 1400px; width: 100%">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 0 4px">
+        <h1 style="margin: 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em">Take-home sprint</h1>
+        <span class="mono" style="font-size: 12.5px; color: #A7AFBA">{{total}} tasks · {{done}} done · {{attention}} need attention</span>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px">
+        <!-- KPI: open work -->
+        <section class="pane-g edge span" onMouseMove="{{edge}}" aria-label="Open work" style="grid-column: span 5; border-radius: 26px; padding: 22px; display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch">
+          <div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 13px; color: #A7AFBA">Open tasks</span>
+            <div style="display: flex; align-items: baseline; gap: 10px"><span class="mono" style="font-size: 44px; font-weight: 500; letter-spacing: -0.04em; line-height: 1">{{openCount}}</span><span class="mono" style="font-size: 13px; color: #5FD08F">↑ {{done}} done</span></div>
+            <span style="font-size: 13px; color: #A7AFBA">of <span class="mono" style="color: #F0F2F4">{{total}}</span> · {{pct}}% complete</span>
+          </div>
+          <div class="well" style="flex: 1 1 220px; border-radius: 16px; padding: 12px 12px 8px; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; color: #A7AFBA">Tasks on the board, Dec 1–5</span>
+            <svg viewBox="0 0 240 90" preserveAspectRatio="none" role="img" aria-label="{{lineLabel}}" style="width: 100%; height: 90px; overflow: visible">
+              <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#91C4FF" stop-opacity=".35"></stop><stop offset="1" stop-color="#91C4FF" stop-opacity="0"></stop></linearGradient></defs>
+              <path d="M0 22H240M0 52H240M0 82H240" stroke="rgba(255,255,255,.06)" stroke-width="1" fill="none"></path>
+              <path d="{{areaD}}" fill="url(#lg)"></path>
+              <path d="{{lineD}}" fill="none" stroke="#91C4FF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>
+              <circle cx="{{endX}}" cy="{{endY}}" r="3.5" fill="#91C4FF" style="filter: drop-shadow(0 0 6px #91C4FF)"></circle>
+            </svg>
+            <div class="mono" style="display: flex; justify-content: space-between; font-size: 10.5px; color: #8C95A1"><span>Dec 1</span><span>Dec 3</span><span>Dec 5</span></div>
+          </div>
+        </section>
+
+        <!-- KPI: due ahead -->
+        <section class="pane-g edge span" onMouseMove="{{edge}}" aria-label="Due ahead" style="grid-column: span 7; border-radius: 26px; padding: 22px; display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch">
+          <div style="flex: 1 1 170px; display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 13px; color: #A7AFBA">Due in the next two weeks</span>
+            <div style="display: flex; align-items: baseline; gap: 10px"><span class="mono" style="font-size: 44px; font-weight: 500; letter-spacing: -0.04em; line-height: 1">{{dueCount}}</span><span class="mono" style="font-size: 13px; color: #E8B04B">{{dueSoonLabel}}</span></div>
+            <span style="font-size: 13px; color: #A7AFBA">Next: <span style="color: #F0F2F4">{{nextDue}}</span></span>
+          </div>
+          <div class="well" style="flex: 2 1 300px; border-radius: 16px; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; gap: 14px; font-size: 12px; color: #A7AFBA"><span>Dec 5 → Dec 20</span><span style="display: flex; align-items: center; gap: 5px"><span style="width: 8px; height: 2px; background: #F2777A"></span>Urgent</span><span style="display: flex; align-items: center; gap: 5px"><span style="width: 8px; height: 2px; background: #F0F2F4"></span>High</span><span style="display: flex; align-items: center; gap: 5px"><span style="width: 8px; height: 2px; background: #8C95A1"></span>Other</span></div>
+            <div style="position: relative; height: 74px">
+              <div style="position: absolute; left: 0; right: 0; bottom: 18px; height: 1px; background: rgba(255,255,255,.1)"></div>
+              <div style="position: absolute; left: 0; top: 0; bottom: 18px; width: 1px; background: #91C4FF; box-shadow: 0 0 8px #91C4FF"></div>
+              <sc-for list="{{dueMarks}}" as="m" hint-placeholder-count="5">
+                <button class="btn" onClick="{{m.open}}" aria-label="{{m.aria}}" title="{{m.aria}}" style="position: absolute; left: {{m.left}}; bottom: {{m.bottom}}; transform: translateX(-50%); height: 20px; padding: 0 7px; border-radius: 6px; border: 0; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px {{m.color}}; color: #F0F2F4; font: 500 11px 'Geist Mono', monospace; white-space: nowrap; cursor: pointer">{{m.key}}</button>
+              </sc-for>
+              <div class="mono" style="position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; font-size: 10.5px; color: #8C95A1"><span>Today</span><span>Dec 10</span><span>Dec 15</span><span>Dec 20</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Board (primary) -->
+        <section class="pane-g span" aria-labelledby="board-h" style="grid-column: span 12; border-radius: 26px; padding: 18px 18px 18px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 0 4px">
+            <h2 id="board-h" style="margin: 0; font-size: 17px; font-weight: 600">Board</h2>
+            <div class="hide-sm" style="display: flex; gap: 12px; font-size: 12.5px; color: #A7AFBA"><sc-for list="{{legend}}" as="l" hint-placeholder-count="4"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{l.color}}"></span>{{l.name}}</span></sc-for></div>
+            <div role="toolbar" aria-label="Filters" style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+              <sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+                <button class="btn" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="height: 28px; padding: 0 10px; border-radius: 8px; border: 0; background: {{f.bg}}; box-shadow: inset 0 0 0 1px {{f.ring}}; color: {{f.color}}; font: inherit; font-size: 13px; display: flex; align-items: center; gap: 6px; cursor: pointer">{{f.label}}<span class="mono" style="font-size: 11.5px; color: #8C95A1">{{f.n}}</span></button>
+              </sc-for>
+              <sc-if value="{{tagFilterOn}}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{clearTag}}" aria-label="Remove label filter {{tagFilter}}" style="height: 28px; padding: 0 8px 0 10px; border-radius: 8px; border: 0; background: rgba(145,196,255,.12); box-shadow: inset 0 0 0 1px rgba(145,196,255,.35); color: #F0F2F4; font: inherit; font-size: 13px; display: flex; align-items: center; gap: 6px; cursor: pointer">Label: {{tagFilter}} ×</button></sc-if>
+              <label style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08)">
+                <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Filter by title</span>
+                <input value="{{query}}" onChange="{{onQuery}}" placeholder="Filter by title" style="width: 130px; border: 0; outline: 0; background: transparent; color: #F0F2F4; font: inherit; font-size: 13px">
+              </label>
+              <sc-if value="{{filtered}}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{clearFilters}}" style="height: 28px; padding: 0 8px; border-radius: 8px; border: 0; background: transparent; color: #91C4FF; font: inherit; font-size: 13px; cursor: pointer">Clear</button></sc-if>
+            </div>
+          </div>
+
+          <div style="overflow-x: auto; margin: 0 -2px; padding: 0 2px 2px">
+            <div style="display: grid; grid-template-columns: repeat(4, minmax(250px, 1fr)); gap: 10px; align-items: start">
+              <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                <sc-for list="{{skCols}}" as="k" hint-placeholder-count="4">
+                  <div aria-hidden="true" class="well" style="border-radius: 18px; padding: 8px; min-height: 380px; display: flex; flex-direction: column; gap: 6px">
+                    <div class="sk" style="height: 14px; width: 40%; margin: 8px 6px 10px; border-radius: 4px"></div>
+                    <div class="sk" style="height: 96px; border-radius: 12px"></div><div class="sk" style="height: 96px; border-radius: 12px"></div><div class="sk" style="height: 76px; border-radius: 12px"></div>
+                  </div>
+                </sc-for>
+              </sc-if>
+              <sc-for list="{{columns}}" as="col" hint-placeholder-count="4">
+                <div class="well" onDragOver="{{col.onDragOver}}" onDrop="{{col.onDrop}}" style="border-radius: 18px; padding: 6px; min-height: 380px; display: flex; flex-direction: column; gap: 6px; background-color: {{col.bg}}; box-shadow: inset 0 0 0 1px {{col.ring}}; transition: background-color .12s, box-shadow .12s">
+                  <div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 8px">
+                    <span style="width: 8px; height: 8px; border-radius: 2px; background: {{col.color}}"></span>
+                    <h3 style="margin: 0; font-size: 13px; font-weight: 600">{{col.name}}</h3>
+                    <span class="mono" style="font-size: 12px; color: #8C95A1">{{col.count}}</span>
+                    <button class="btn" onClick="{{col.add}}" aria-label="Add task to {{col.name}}" style="margin-left: auto; width: 26px; height: 26px; border-radius: 8px; border: 0; background: transparent; color: #A7AFBA; display: grid; place-items: center; cursor: pointer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                  </div>
+                  <sc-for list="{{col.items}}" as="t" hint-placeholder-count="3">
+                    <sc-if value="{{t.dropLine}}" hint-placeholder-val="{{ false }}"><div style="height: 2px; margin: 0 6px; border-radius: 2px; background: #91C4FF; box-shadow: 0 0 8px #91C4FF"></div></sc-if>
+                    <article class="card edge" draggable="true" onClick="{{t.open}}" onMouseMove="{{edge}}" onDragStart="{{t.onDragStart}}" onDragEnd="{{t.onDragEnd}}" onDragOver="{{t.onDragOver}}" style="border-radius: 12px; padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; background-color: {{t.bg}}; box-shadow: 0 2px 6px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05), inset 0 0 0 1px {{t.ring}}; opacity: {{t.opacity}}">
+                      <div style="display: flex; align-items: center; gap: 6px">
+                        <span style="display: flex; align-items: center; gap: 5px; height: 18px; padding: 0 6px; border-radius: 5px; background: {{t.tagColor}}; color: {{t.tagInk}}; font: 600 10px 'Geist Mono', monospace; text-transform: uppercase; letter-spacing: .02em">{{t.tag}}</span>
+                        <span class="mono" style="font-size: 11px; color: #8C95A1">{{t.key}}</span>
+                        <div class="acts" style="margin-left: auto; display: flex; gap: 2px">
+                          <sc-if value="{{t.canLeft}}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{t.left}}" aria-label="Move {{t.key}} to {{t.leftName}}" style="width: 24px; height: 22px; border-radius: 6px; border: 0; background: rgba(255,255,255,.06); color: #A7AFBA; display: grid; place-items: center; cursor: pointer"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></sc-if>
+                          <sc-if value="{{t.canRight}}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{t.right}}" aria-label="Move {{t.key}} to {{t.rightName}}" style="width: 24px; height: 22px; border-radius: 6px; border: 0; background: rgba(255,255,255,.06); color: #A7AFBA; display: grid; place-items: center; cursor: pointer"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></sc-if>
+                        </div>
+                      </div>
+                      <h4 style="margin: 0; font-size: 14px; line-height: 1.4; font-weight: 500"><button style="all: unset; cursor: pointer; color: {{t.titleColor}}">{{t.title}}</button></h4>
+                      <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #A7AFBA">
+                        <span role="img" aria-label="Priority {{t.prio}}" style="display: flex; align-items: flex-end; gap: 2px; height: 11px"><span style="width: 3px; height: 4px; border-radius: 1px; background: {{t.b1}}"></span><span style="width: 3px; height: 7px; border-radius: 1px; background: {{t.b2}}"></span><span style="width: 3px; height: 11px; border-radius: 1px; background: {{t.b3}}"></span></span>
+                        <span>{{t.prio}}</span>
+                        <sc-if value="{{t.due}}" hint-placeholder-val="{{ true }}"><span class="mono" style="color: {{t.dueColor}}">{{t.due}}</span></sc-if>
+                        <sc-if value="{{t.hasSubs}}" hint-placeholder-val="{{ false }}"><span class="mono" style="margin-left: auto">{{t.subLabel}}</span></sc-if>
+                      </div>
+                    </article>
+                  </sc-for>
+                  <sc-if value="{{col.emptyAll}}" hint-placeholder-val="{{ false }}">
+                    <div style="flex: 1; min-height: 120px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); display: grid; place-items: center; text-align: center; font-size: 13px; line-height: 1.5; color: #A7AFBA; padding: 16px">Nothing here yet.<br>Drag a card in or press +.</div>
+                  </sc-if>
+                  <sc-if value="{{col.emptyFiltered}}" hint-placeholder-val="{{ false }}">
+                    <div style="padding: 14px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; color: #A7AFBA">No tasks match these filters.<button class="btn" onClick="{{clearFilters}}" style="height: 26px; padding: 0 8px; border-radius: 8px; border: 0; background: rgba(255,255,255,.06); color: #F0F2F4; font: inherit; font-size: 12.5px; cursor: pointer">Clear filters</button></div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </section>
+
+        <!-- Treemap by label -->
+        <section class="pane-g edge span" onMouseMove="{{edge}}" aria-labelledby="lbl-h" style="grid-column: span 7; border-radius: 26px; padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; align-items: baseline; gap: 10px">
+            <h2 id="lbl-h" style="margin: 0; font-size: 17px; font-weight: 600">Work by label</h2>
+            <span style="font-size: 12.5px; color: #A7AFBA">Select a tile to filter the board</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px; height: 260px">
+            <sc-for list="{{treeRows}}" as="r" hint-placeholder-count="2">
+              <div style="flex: {{r.grow}} 1 0; display: flex; gap: 6px; min-height: 0">
+                <sc-for list="{{r.tiles}}" as="tl" hint-placeholder-count="3">
+                  <button class="tile" onClick="{{tl.pick}}" aria-pressed="{{tl.pressed}}" aria-label="{{tl.aria}}" style="flex: {{tl.grow}} 1 0; min-width: 0; border: 0; border-radius: 14px; padding: 11px 12px; background: {{tl.color}}; color: {{tl.ink}}; opacity: {{tl.opacity}}; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 0 0 {{tl.ringW}} #F0F2F4; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; text-align: left; cursor: pointer; font: inherit">
+                    <span style="display: flex; align-items: center; gap: 6px; font: 600 10.5px 'Geist Mono', monospace; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="width: 10px; height: 10px; flex: none; border-radius: 3px; background: rgba(0,0,0,.75)"></span>{{tl.name}}</span>
+                    <span style="display: flex; align-items: flex-end; justify-content: space-between; gap: 6px"><span class="mono" style="font-size: 30px; font-weight: 500; letter-spacing: -0.04em; line-height: 1">{{tl.n}}</span><span class="mono" style="font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 6px; background: #0A0B0C; color: #F0F2F4">{{tl.pct}}</span></span>
+                  </button>
+                </sc-for>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+
+        <!-- Next up table -->
+        <section class="pane-g edge span" onMouseMove="{{edge}}" aria-labelledby="next-h" style="grid-column: span 5; border-radius: 26px; padding: 20px 22px 14px; display: flex; flex-direction: column; gap: 10px">
+          <h2 id="next-h" style="margin: 0; font-size: 17px; font-weight: 600">Next up</h2>
+          <div role="table" aria-label="Next up" style="display: flex; flex-direction: column">
+            <div role="row" style="display: grid; grid-template-columns: minmax(0, 1fr) 64px 70px; gap: 10px; padding: 6px 8px; font-size: 12px; color: #8C95A1; border-bottom: 1px solid rgba(255,255,255,.07)"><span role="columnheader">Task</span><span role="columnheader">Due</span><span role="columnheader" style="text-align: right">Priority</span></div>
+            <sc-for list="{{nextUp}}" as="u" hint-placeholder-count="5">
+              <button class="row" role="row" onClick="{{u.open}}" style="display: grid; grid-template-columns: minmax(0, 1fr) 64px 70px; gap: 10px; align-items: center; min-height: 44px; padding: 0 8px; border: 0; border-bottom: 1px solid rgba(255,255,255,.05); border-radius: 0; background: transparent; color: #F0F2F4; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; transition: background .12s">
+                <span role="cell" style="display: flex; align-items: center; gap: 8px; min-width: 0"><span style="width: 7px; height: 7px; flex: none; border-radius: 2px; background: {{u.colColor}}"></span><span style="overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{u.title}}</span></span>
+                <span role="cell" class="mono" style="font-size: 12.5px; color: {{u.dueColor}}">{{u.dueText}}</span>
+                <span role="cell" class="mono" style="font-size: 12.5px; text-align: right; color: {{u.prioColor}}">{{u.prio}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Detail drawer (smoked glass) -->
+  <sc-if value="{{hasSel}}" hint-placeholder-val="{{ false }}">
+    <aside class="glass drawer" role="dialog" aria-modal="false" aria-labelledby="task-title" onKeyDown="{{onPaneKey}}" style="position: fixed; z-index: 30; top: 60px; right: 10px; bottom: 10px; width: min(420px, calc(100% - 20px)); border-radius: 18px; overflow-y: auto; background-color: rgba(20,23,27,.8)">
+      <div style="position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 6px; height: 50px; padding: 0 8px 0 18px; background: rgba(20,23,27,.9); border-bottom: 1px solid rgba(255,255,255,.06)">
+        <span class="mono" style="font-size: 12px; color: #A7AFBA">{{sel.key}}</span>
+        <span style="font-size: 12px; color: #8C95A1">· {{sel.colName}}</span>
+        <button class="btn" onClick="{{del}}" aria-label="Delete {{sel.key}}" style="margin-left: auto; width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: #A7AFBA; display: grid; place-items: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+        <button class="btn" onClick="{{close}}" aria-label="Close details" style="width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: #F0F2F4; display: grid; place-items: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div style="padding: 14px 18px 24px; display: flex; flex-direction: column; gap: 18px">
+        <label style="display: flex; flex-direction: column">
+          <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Title</span>
+          <textarea id="task-title" class="field" rows="2" value="{{sel.title}}" onChange="{{onTitle}}" style="resize: none; margin: 0 -8px; padding: 4px 8px; border-radius: 8px; background: transparent; color: #F0F2F4; font: inherit; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em"></textarea>
+        </label>
+        <div class="well" style="border-radius: 14px; padding: 8px 10px; display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; row-gap: 4px; column-gap: 8px; font-size: 13px">
+          <span style="color: #A7AFBA">Status</span>
+          <div style="position: relative; justify-self: start">
+            <button class="btn" onClick="{{toggleStatusMenu}}" aria-haspopup="menu" aria-expanded="{{statusMenuStr}}" style="height: 30px; padding: 0 10px 0 8px; border-radius: 8px; border: 0; background: rgba(255,255,255,.06); color: #F0F2F4; font: inherit; font-size: 13px; display: flex; align-items: center; gap: 8px; cursor: pointer"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{sel.colColor}}"></span>{{sel.colName}}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#A7AFBA" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <sc-if value="{{statusMenu}}" hint-placeholder-val="{{ false }}">
+              <div class="glass pop rim" role="menu" aria-label="Set status" onKeyDown="{{onMenuKey}}" style="position: absolute; z-index: 5; top: 36px; left: 0; width: 200px; padding: 4px; border-radius: 12px; display: flex; flex-direction: column">
+                <sc-for list="{{statusOpts}}" as="o" hint-placeholder-count="4">
+                  <button class="btn" role="menuitemradio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 0; background: transparent; color: #F0F2F4; font: inherit; font-size: 13px; display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{o.color}}"></span>{{o.name}}<sc-if value="{{o.isOn}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#91C4FF" stroke-width="2.4" aria-hidden="true" style="margin-left: auto"><path d="m5 12 5 5 9-10"/></svg></sc-if></button>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+          <span style="color: #A7AFBA">Priority</span>
+          <div role="group" aria-label="Priority" style="justify-self: start; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,.04)">
+            <sc-for list="{{prioOpts}}" as="p" hint-placeholder-count="4"><button class="btn" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: {{p.bg}}; color: {{p.color}}; font: inherit; font-size: 12.5px; cursor: pointer">{{p.name}}</button></sc-for>
+          </div>
+          <label for="f-due" style="color: #A7AFBA">Due</label>
+          <input id="f-due" class="field mono" value="{{sel.due}}" onChange="{{onDue}}" placeholder="Add a date" style="justify-self: start; width: 150px; height: 30px; padding: 0 8px; border-radius: 8px; background: transparent; color: #F0F2F4; font-size: 13px">
+          <span style="color: #A7AFBA">Label</span>
+          <span style="justify-self: start; margin-left: 8px; height: 20px; padding: 0 7px; border-radius: 5px; display: flex; align-items: center; background: {{sel.tagColor}}; color: {{sel.tagInk}}; font: 600 10.5px 'Geist Mono', monospace; text-transform: uppercase">{{sel.tag}}</span>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 600; color: #A7AFBA">Description</span>
+          <textarea class="field" rows="4" value="{{sel.desc}}" onChange="{{onDesc}}" placeholder="Add context or acceptance criteria" style="resize: vertical; padding: 10px 12px; border-radius: 10px; background: rgba(4,5,6,.5); color: #E2E6EA; font: inherit; font-size: 14px; line-height: 1.55"></textarea>
+        </label>
+        <section aria-label="Subtasks" style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="font-size: 12px; font-weight: 600; color: #A7AFBA">Subtasks</span>
+            <span class="mono" style="font-size: 12px; color: #8C95A1">{{subDone}}/{{subTotal}}</span>
+            <div style="flex: 1; height: 3px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden"><div style="width: {{subW}}; height: 100%; background: #5FD08F; transition: width .2s ease-out"></div></div>
+          </div>
+          <sc-for list="{{subs}}" as="s" hint-placeholder-count="4">
+            <label style="display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 6px; margin: 0 -6px; border-radius: 8px; font-size: 14px; color: {{s.color}}; cursor: pointer"><input type="checkbox" checked="{{s.done}}" onChange="{{s.toggle}}" style="width: 15px; height: 15px; margin: 0; accent-color: #91C4FF; cursor: pointer"><span style="text-decoration: {{s.deco}}">{{s.text}}</span></label>
+          </sc-for>
+          <form onSubmit="{{onAddSub}}" style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8C95A1" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">New subtask</span>
+            <input value="{{subDraft}}" onChange="{{onSubDraft}}" placeholder="Add subtask, press Enter" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #F0F2F4; font: inherit; font-size: 13px">
+          </form>
+        </section>
+        <section aria-label="Activity" style="display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.06)">
+          <span style="font-size: 12px; font-weight: 600; color: #A7AFBA">Activity</span>
+          <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+            <sc-for list="{{activity}}" as="a" hint-placeholder-count="3"><li style="display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: #A7AFBA"><span style="width: 5px; height: 5px; flex: none; border-radius: 50%; background: {{a.dot}}; transform: translateY(-2px)"></span><span style="flex: 1"><span style="color: #F0F2F4">Guest</span> {{a.text}}</span><span class="mono" style="font-size: 11.5px; color: #8C95A1">{{a.when}}</span></li></sc-for>
+          </ol>
+        </section>
+      </div>
+    </aside>
+  </sc-if>
+
+  <!-- Toast -->
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div class="glass pop" role="status" style="position: fixed; z-index: 50; left: 50%; bottom: 20px; margin-left: -170px; width: 340px; height: 44px; padding: 0 6px 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 10px; font-size: 13px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5FD08F" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+      <span style="flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{toastText}}</span>
+      <sc-if value="{{toastUndo}}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{undo}}" style="height: 30px; padding: 0 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.07); color: #91C4FF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Undo</button></sc-if>
+    </div>
+  </sc-if>
+
+  <!-- Command palette -->
+  <sc-if value="{{palette}}" hint-placeholder-val="{{ false }}">
+    <button class="fade" tabindex="-1" onClick="{{closePalette}}" aria-label="Close command menu" style="position: fixed; inset: 0; z-index: 60; border: 0; background: rgba(4,5,6,.4); cursor: default"></button>
+    <div class="glass pop rim" role="dialog" aria-modal="true" aria-label="Command menu" style="position: fixed; z-index: 61; top: 14vh; left: 50%; margin-left: -300px; width: 600px; max-width: calc(100% - 24px); border-radius: 18px; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 16px; border-bottom: 1px solid rgba(255,255,255,.07)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A7AFBA" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input autoFocus="{{true}}" role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-activedescendant="{{activeId}}" aria-label="Search tasks or run a command" value="{{pq}}" onChange="{{onPq}}" onKeyDown="{{onPKey}}" placeholder="Search tasks or run a command" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #F0F2F4; font: inherit; font-size: 15px">
+        <kbd class="mono" style="font-size: 11px; color: #A7AFBA; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.08)">esc</kbd>
+      </div>
+      <sc-if value="{{pAnswerMode}}" hint-placeholder-val="{{ false }}">
+        <div class="well" style="margin: 8px 8px 0; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: center; gap: 10px">
+            <svg class="orb" width="20" height="20" viewBox="-20 -20 40 40" aria-hidden="true"><sc-for list="{{orbDots}}" as="d" hint-placeholder-count="40"><circle cx="{{d.x}}" cy="{{d.y}}" r="{{d.r}}" fill="#91C4FF" opacity="{{d.o}}"></circle></sc-for></svg>
+            <sc-if value="{{thinking}}" hint-placeholder-val="{{ false }}"><span class="shimmer" style="font-size: 13px">Reading the board…</span></sc-if>
+            <sc-if value="{{answered}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #A7AFBA">{{askLabel}}</span></sc-if>
+          </div>
+          <sc-if value="{{answered}}" hint-placeholder-val="{{ false }}"><ul role="status" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.5"><sc-for list="{{answer}}" as="l" hint-placeholder-count="3"><li class="fade">{{l.text}}</li></sc-for></ul></sc-if>
+        </div>
+      </sc-if>
+      <div id="cmd-list" role="listbox" aria-label="Results" style="max-height: 360px; overflow-y: auto; padding: 6px">
+        <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+          <div role="presentation" style="padding: 8px 10px 4px; font-size: 12px; color: #8C95A1">{{g.name}}</div>
+          <sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+            <sc-if value="{{it.isLink}}" hint-placeholder-val="{{ false }}"><a id="{{it.id}}" href="{{it.href}}" role="option" aria-selected="{{it.sel}}" tabindex="-1" onMouseEnter="{{it.hover}}" style="display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; background: {{it.bg}}; color: #F0F2F4; font-size: 14px"><span style="width: 16px; color: #A7AFBA">→</span>{{it.label}}<span style="margin-left: auto; font-size: 12px; color: #8C95A1">{{it.hint}}</span></a></sc-if>
+            <sc-if value="{{it.isAct}}" hint-placeholder-val="{{ true }}"><button id="{{it.id}}" role="option" aria-selected="{{it.sel}}" tabindex="-1" onClick="{{it.run}}" onMouseEnter="{{it.hover}}" style="width: 100%; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; border: 0; background: {{it.bg}}; color: #F0F2F4; font: inherit; font-size: 14px; text-align: left; cursor: pointer"><span style="width: 16px; color: {{it.iconColor}}">{{it.icon}}</span><span style="flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">{{it.label}}</span><span class="mono" style="font-size: 11.5px; color: #8C95A1">{{it.hint}}</span></button></sc-if>
+          </sc-for>
+        </sc-for>
+        <sc-if value="{{noResults}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 18px 10px; font-size: 13px; color: #A7AFBA">No tasks or commands match “{{pq}}”.</p></sc-if>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 16px; border-top: 1px solid rgba(255,255,255,.07); font-size: 12px; color: #8C95A1"><span>↑↓ to move</span><span>↵ to run</span><span>esc to close</span></div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"openOnLoad":{"editor":"boolean","default":false},"glyphs":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":1260}}'>
+const COLS = [
+  { id: 'backlog', name: 'Backlog', color: '#8C95A1' },
+  { id: 'progress', name: 'In Progress', color: '#FFB800' },
+  { id: 'review', name: 'In Review', color: '#8B3DFF' },
+  { id: 'done', name: 'Done', color: '#5FD08F' }
+];
+const TAGS = {
+  Feature: { c: '#8B3DFF', ink: '#FFFFFF' }, Infra: { c: '#B8B8B8', ink: '#0A0B0C' }, Security: { c: '#FF5A1F', ink: '#0A0B0C' },
+  Design: { c: '#7CFC5A', ink: '#0A0B0C' }, Docs: { c: '#FFB800', ink: '#0A0B0C' }, Content: { c: '#91C4FF', ink: '#0A0B0C' }
+};
+const PRIO = { Low: 1, Medium: 2, High: 3, Urgent: 3 };
+const RANK = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
+const made = (when) => [{ text: 'created this task', when }];
+const SEED = [
+  { id: 1, key: 'PB-14', col: 'backlog', title: 'Keyboard shortcuts for moving cards', tag: 'Feature', prio: 'Medium', due: '', desc: 'Arrow keys move a focused card between columns; screen readers announce the new column.', subtasks: [], activity: made('Dec 4') },
+  { id: 2, key: 'PB-15', col: 'backlog', title: 'README: setup, schema and RLS notes', tag: 'Docs', prio: 'Low', due: 'Dec 20', desc: '', subtasks: [{ text: 'Local setup steps', done: false }, { text: 'Explain the RLS policies', done: false }], activity: made('Dec 4') },
+  { id: 3, key: 'PB-16', col: 'backlog', title: 'Record the 3-minute intro video', tag: 'Content', prio: 'High', due: 'Dec 18', desc: 'Intro, technical strengths, and a connection to sports.', subtasks: [{ text: 'Outline', done: true }, { text: 'Record', done: false }, { text: 'Upload unlisted', done: false }], activity: made('Dec 3') },
+  { id: 4, key: 'PB-09', col: 'progress', title: 'Drag and drop between columns', tag: 'Feature', prio: 'Urgent', due: 'Dec 8', desc: 'Cards move between columns with mouse, touch or the arrow buttons. Order is stored in a position column so it survives a refresh, and a drop line shows where the card will land.', subtasks: [{ text: 'Move between columns', done: true }, { text: 'Reorder inside a column', done: true }, { text: 'Drop indicator', done: true }, { text: 'Persist position after refresh', done: false }, { text: 'Touch support', done: false }], activity: [{ text: 'created this task', when: 'Dec 2' }, { text: 'moved it to In Progress', when: 'Dec 3' }, { text: 'checked “Drop indicator”', when: 'Dec 4' }] },
+  { id: 5, key: 'PB-11', col: 'progress', title: 'Empty states for every column', tag: 'Design', prio: 'Medium', due: 'Dec 10', desc: '', subtasks: [], activity: made('Dec 3') },
+  { id: 6, key: 'PB-07', col: 'review', title: 'RLS: tasks visible only to auth.uid()', tag: 'Security', prio: 'High', due: 'Dec 9', desc: 'Select, insert, update and delete policies all check user_id = auth.uid(). Test with two browser sessions.', subtasks: [{ text: 'Policies written', done: true }, { text: 'Two-session test', done: false }], activity: made('Dec 2') },
+  { id: 7, key: 'PB-10', col: 'review', title: 'Optimistic updates with rollback on error', tag: 'Feature', prio: 'Medium', due: '', desc: '', subtasks: [], activity: made('Dec 3') },
+  { id: 8, key: 'PB-02', col: 'done', title: 'Supabase anonymous sign-in', tag: 'Infra', prio: 'High', due: '', desc: '', subtasks: [], activity: made('Dec 1') },
+  { id: 9, key: 'PB-03', col: 'done', title: 'Schema: tasks with column and position', tag: 'Infra', prio: 'Medium', due: '', desc: '', subtasks: [], activity: made('Dec 1') },
+  { id: 10, key: 'PB-05', col: 'done', title: 'Deploy preview to Vercel', tag: 'Infra', prio: 'Low', due: '', desc: '', subtasks: [], activity: made('Dec 2') }
+];
+const colOf = (id) => COLS.find((c) => c.id === id);
+const tagOf = (t) => TAGS[t] || { c: '#B8B8B8', ink: '#0A0B0C' };
+const dueNum = (d) => (d ? parseInt(d.replace(/\D+/g, ''), 10) || 99 : 99);
+const TODAY = 5;
+const isHot = (t) => t.col !== 'done' && (t.prio === 'High' || t.prio === 'Urgent');
+const isWeek = (t) => t.col !== 'done' && dueNum(t.due) <= 11;
+const ORB = (() => {
+  const pts = []; const n = 40; const g = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (i / (n - 1)) * 2; const r = Math.sqrt(1 - y * y); const th = g * i;
+    const x = Math.cos(th) * r; const z = Math.sin(th) * r;
+    pts.push({ x: (x * 16).toFixed(2), y: (y * 16).toFixed(2), r: (1 + (z + 1) * 0.5).toFixed(2), o: (0.2 + (z + 1) * 0.4).toFixed(2) });
+  }
+  return pts;
+})();
+const GLYPHS = '.·:;-=+*%#@/\\|<>[]{}()01xo░▒';
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const open = !!(props && props.openOnLoad);
+    this.state = { tasks: SEED, loading: true, dragId: null, overCol: null, overTask: null, selectedId: open ? 4 : null, subDraft: '', query: '', filter: 'all', tagFilter: '', collapsed: false, navOpen: false, statusMenu: false, palette: false, pq: '', pIndex: 0, ask: null, askKind: '', askLabel: '', toast: null, next: 17 };
+    this.mouse = { x: -999, y: -999 }; this.trail = []; this.ripples = [];
+    this.setCanvas = (el) => { if (el && el !== this.cv) { this.cv = el; cancelAnimationFrame(this.raf); if (this.ro) this.ro.disconnect(); this.startGlyphs(); } };
+  }
+  componentDidMount() { this.loadTimer = setTimeout(() => this.setState({ loading: false }), 650); }
+  componentWillUnmount() { clearTimeout(this.loadTimer); clearTimeout(this.toastTimer); clearTimeout(this.askTimer); cancelAnimationFrame(this.raf); if (this.ro) this.ro.disconnect(); }
+  componentDidUpdate(_, prev) {
+    if (this.state.palette && prev.pIndex !== this.state.pIndex) { const el = document.getElementById('cmd-' + this.state.pIndex); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+  }
+  // ASCII glyph field: random characters lit by drifting glows, a cursor trail, click ripples and sparkles.
+  startGlyphs() {
+    const cv = this.cv; if (!cv || this.props.glyphs === false) return;
+    const ctx = cv.getContext('2d'); if (!ctx) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const CELL = 15; let W = 0, H = 0, cols = 0, rows = 0, grid = [], base = null, sparks = [];
+    const resize = () => {
+      const r = cv.parentElement.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cols = Math.ceil(W / CELL); rows = Math.ceil(H / CELL);
+      grid = Array.from({ length: cols * rows }, () => (Math.random() * GLYPHS.length) | 0);
+      base = document.createElement('canvas'); base.width = cv.width; base.height = cv.height; paintBase(dpr);
+    };
+    const paintBase = (dpr) => {
+      const b = base.getContext('2d'); b.setTransform(dpr, 0, 0, dpr, 0, 0); b.clearRect(0, 0, W, H);
+      b.font = '500 10px "Geist Mono", monospace'; b.textBaseline = 'top';
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const k = j * cols + i; const a = 0.028 + ((k * 9301 + 49297) % 233280) / 233280 * 0.03;
+        b.fillStyle = 'rgba(190,205,225,' + a.toFixed(3) + ')'; b.fillText(GLYPHS[grid[k]], i * CELL + 3, j * CELL + 2);
+      }
+    };
+    resize();
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(() => resize()); this.ro.observe(cv.parentElement); }
+    let last = 0, lastBase = 0;
+    const frame = (now) => {
+      this.raf = requestAnimationFrame(frame);
+      if (now - last < 33) return; last = now;
+      const t = now / 1000; const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (now - lastBase > 900) { for (let n = 0; n < 60; n++) grid[(Math.random() * grid.length) | 0] = (Math.random() * GLYPHS.length) | 0; paintBase(dpr); lastBase = now; }
+      ctx.clearRect(0, 0, W, H); ctx.drawImage(base, 0, 0, W, H);
+      ctx.font = '500 10px "Geist Mono", monospace'; ctx.textBaseline = 'top';
+      const glows = [
+        { x: W * (0.25 + 0.18 * Math.sin(t * 0.13)), y: H * (0.22 + 0.12 * Math.cos(t * 0.11)), r: 260, a: 0.2 },
+        { x: W * (0.72 + 0.15 * Math.cos(t * 0.09)), y: H * (0.55 + 0.2 * Math.sin(t * 0.07)), r: 320, a: 0.16 },
+        { x: W * (0.5 + 0.3 * Math.sin(t * 0.05 + 2)), y: H * (0.85 + 0.1 * Math.cos(t * 0.12)), r: 240, a: 0.12 }
+      ];
+      const m = this.mouse; this.trail.push({ x: m.x, y: m.y, t }); while (this.trail.length > 14) this.trail.shift();
+      this.ripples = this.ripples.filter((rp) => t - rp.t < 1.4);
+      const lit = (x, y) => {
+        let v = 0;
+        for (const g of glows) { const dx = x - g.x, dy = y - g.y; v += g.a * Math.exp(-(dx * dx + dy * dy) / (2 * g.r * g.r * 0.25)); }
+        for (let q = 0; q < this.trail.length; q += 2) { const p = this.trail[q]; const dx = x - p.x, dy = y - p.y; const d2 = dx * dx + dy * dy; if (d2 < 9000) v += 0.35 * (q / this.trail.length) * Math.exp(-d2 / 1800); }
+        for (const rp of this.ripples) { const age = t - rp.t; const rad = age * 520; const d = Math.hypot(x - rp.x, y - rp.y); const w = Math.abs(d - rad); if (w < 26) v += 0.5 * (1 - age / 1.4) * (1 - w / 26); }
+        return v;
+      };
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const x = i * CELL + 3, y = j * CELL + 2; const v = lit(x, y);
+        if (v < 0.04) continue;
+        ctx.fillStyle = 'rgba(200,222,255,' + Math.min(0.75, v).toFixed(3) + ')'; ctx.fillText(GLYPHS[grid[j * cols + i]], x, y);
+      }
+      for (let n = 0; n < 5; n++) sparks.push({ i: (Math.random() * grid.length) | 0, life: 1 });
+      sparks = sparks.filter((s) => (s.life -= 0.06) > 0);
+      for (const s of sparks) { const i = s.i % cols, j = (s.i / cols) | 0; ctx.fillStyle = 'rgba(235,244,255,' + (s.life * 0.55).toFixed(3) + ')'; ctx.fillText(GLYPHS[grid[s.i]], i * CELL + 3, j * CELL + 2); }
+    };
+    if (reduce) { ctx.clearRect(0, 0, W, H); ctx.drawImage(base, 0, 0, W, H); } else this.raf = requestAnimationFrame(frame);
+  }
+  log(t, text) { return [...t.activity, { text, when: 'Just now' }]; }
+  patch(id, fn) { this.setState({ tasks: this.state.tasks.map((t) => (t.id === id ? fn(t) : t)) }); }
+  toast(text, prevTasks) { clearTimeout(this.toastTimer); this.setState({ toast: { text, prev: prevTasks || null } }); this.toastTimer = setTimeout(() => this.setState({ toast: null }), 4500); }
+  moveTo(id, colId) {
+    const prev = this.state.tasks; const t = prev.find((x) => x.id === id);
+    if (!t || t.col === colId) return;
+    this.setState({ tasks: prev.map((x) => (x.id === id ? { ...x, col: colId, activity: this.log(x, 'moved it to ' + colOf(colId).name) } : x)) });
+    this.toast('Moved ' + t.key + ' to ' + colOf(colId).name, prev);
+  }
+  drop(colId) {
+    const { tasks, dragId, overTask } = this.state;
+    if (dragId == null) return;
+    const dragged = tasks.find((t) => t.id === dragId); const rest = tasks.filter((t) => t.id !== dragId);
+    const changed = dragged.col !== colId;
+    const moved = { ...dragged, col: colId, activity: changed ? this.log(dragged, 'moved it to ' + colOf(colId).name) : dragged.activity };
+    let idx = rest.findIndex((t) => t.id === overTask && t.col === colId);
+    if (idx < 0) { const last = rest.map((t) => t.col).lastIndexOf(colId); idx = last < 0 ? rest.length : last + 1; }
+    rest.splice(idx, 0, moved);
+    this.setState({ tasks: rest, dragId: null, overCol: null, overTask: null });
+    if (changed) this.toast('Moved ' + dragged.key + ' to ' + colOf(colId).name, tasks);
+  }
+  add(colId) {
+    const n = this.state.next;
+    const t = { id: n * 1000, key: 'PB-' + n, col: colId, title: 'Untitled task', tag: 'Feature', prio: 'Medium', due: '', desc: '', subtasks: [], activity: [{ text: 'created this task', when: 'Just now' }] };
+    this.setState({ tasks: [t, ...this.state.tasks], next: n + 1, selectedId: t.id, subDraft: '', filter: 'all', query: '', tagFilter: '' });
+    this.toast('Created ' + t.key + ' in ' + colOf(colId).name, null);
+  }
+  openPalette() { this.lastFocus = document.activeElement; this.setState({ palette: true, pq: '', pIndex: 0, ask: null, navOpen: false }); }
+  closePalette() { clearTimeout(this.askTimer); this.setState({ palette: false, ask: null }, () => { const el = this.lastFocus; if (el && el.focus) el.focus(); }); }
+  runAsk(kind, label) { clearTimeout(this.askTimer); this.setState({ ask: 'thinking', askKind: kind, askLabel: label }); this.askTimer = setTimeout(() => this.setState({ ask: 'answer' }), 1100); }
+  answerFor(kind) {
+    const { tasks } = this.state;
+    const n = (c) => tasks.filter((t) => t.col === c).length;
+    const byUrgency = (a, b) => RANK[a.prio] - RANK[b.prio] || dueNum(a.due) - dueNum(b.due);
+    const line = (t) => t.key + '  ' + t.title + ' · ' + t.prio + (t.due ? ' · due ' + t.due : '');
+    if (kind === 'review') { const r = tasks.filter((t) => t.col === 'review'); return r.length ? r.map(line) : ['Nothing is waiting on review.']; }
+    if (kind === 'next') { const o = tasks.filter((t) => t.col === 'backlog' || t.col === 'progress').sort(byUrgency).slice(0, 3); return o.length ? o.map((t, i) => i + 1 + '.  ' + line(t)) : ['Everything is in review or done.']; }
+    const total = tasks.length; const done = n('done'); const top = tasks.filter((t) => t.col !== 'done').sort(byUrgency)[0];
+    const out = [total + ' tasks: ' + n('backlog') + ' backlog, ' + n('progress') + ' in progress, ' + n('review') + ' in review, ' + done + ' done (' + (total ? Math.round((done / total) * 100) : 0) + '%).'];
+    if (top) out.push('Most pressing: ' + line(top) + '.');
+    return out;
+  }
+  renderVals() {
+    const st = this.state;
+    const { tasks, dragId, overCol, overTask, selectedId, subDraft, query, filter, tagFilter, collapsed, navOpen, statusMenu, palette, pq, pIndex, ask, askKind, askLabel, toast, loading } = st;
+    const q = query.trim().toLowerCase();
+    const passes = (t) => (filter === 'hot' ? isHot(t) : filter === 'week' ? isWeek(t) : true) && (!tagFilter || t.tag === tagFilter) && (!q || t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q));
+    const filtered = filter !== 'all' || !!q || !!tagFilter;
+    const total = tasks.length; const done = tasks.filter((t) => t.col === 'done').length;
+    const openTasks = tasks.filter((t) => t.col !== 'done');
+    const edge = (e) => { const el = e.currentTarget; const r = el.getBoundingClientRect(); el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px'); };
+    const openTask = (id) => () => this.setState({ selectedId: id, subDraft: '', statusMenu: false });
+
+    // KPI line: tasks on the board by creation day (Dec 1..5)
+    const created = (t) => { const a = t.activity[0]; return a.when === 'Just now' ? TODAY : dueNum(a.when); };
+    const days = [1, 2, 3, 4, 5].map((d) => tasks.filter((t) => created(t) <= d).length);
+    const maxD = Math.max(...days, 1);
+    const pts = days.map((v, i) => [i * 60, 82 - (v / maxD) * 66]);
+    const lineD = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1].toFixed(1)).join(' ');
+    const areaD = lineD + ' L240 90 L0 90 Z';
+
+    // Due timeline
+    const dueOpen = openTasks.filter((t) => t.due && dueNum(t.due) <= 20).sort((a, b) => dueNum(a.due) - dueNum(b.due));
+    const stack = {};
+    const dueMarks = dueOpen.map((t) => {
+      const d = dueNum(t.due); const k = Math.round(d / 2); stack[k] = (stack[k] || 0) + 1;
+      return { key: t.key, left: ((d - TODAY) / 15) * 92 + 4 + '%', bottom: 24 + (stack[k] - 1) * 24 + 'px', color: t.prio === 'Urgent' ? '#F2777A' : t.prio === 'High' ? '#F0F2F4' : '#5B636E', aria: t.key + ' ' + t.title + ', due ' + t.due, open: openTask(t.id) };
+    });
+    const firstDue = dueOpen[0];
+    const soon = dueOpen.filter((t) => dueNum(t.due) <= 11).length;
+
+    const columns = loading ? [] : COLS.map((c, ci) => {
+      const inCol = tasks.filter((t) => t.col === c.id);
+      const items = inCol.filter(passes).map((t) => {
+        const lvl = PRIO[t.prio]; const on = t.prio === 'Urgent' ? '#F2777A' : '#F0F2F4';
+        const sub = t.subtasks.filter((s) => s.done).length; const left = COLS[ci - 1]; const right = COLS[ci + 1];
+        return {
+          ...t,
+          bg: selectedId === t.id ? '#22262C' : '#181B1F',
+          ring: selectedId === t.id ? 'rgba(145,196,255,.6)' : 'rgba(255,255,255,.06)',
+          titleColor: c.id === 'done' ? '#A7AFBA' : '#F0F2F4',
+          tagColor: tagOf(t.tag).c, tagInk: tagOf(t.tag).ink,
+          dueColor: c.id !== 'done' && dueNum(t.due) <= 9 ? '#FFB800' : '#A7AFBA',
+          b1: on, b2: lvl >= 2 ? on : '#3A4048', b3: lvl >= 3 ? on : '#3A4048',
+          hasSubs: t.subtasks.length > 0, subLabel: sub + '/' + t.subtasks.length,
+          opacity: dragId === t.id ? 0.4 : 1,
+          dropLine: dragId != null && dragId !== t.id && overTask === t.id,
+          canLeft: !!left, canRight: !!right, leftName: left ? left.name : '', rightName: right ? right.name : '',
+          left: (e) => { e.stopPropagation(); if (left) this.moveTo(t.id, left.id); },
+          right: (e) => { e.stopPropagation(); if (right) this.moveTo(t.id, right.id); },
+          open: openTask(t.id),
+          onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)); this.setState({ dragId: t.id }); },
+          onDragEnd: () => this.setState({ dragId: null, overCol: null, overTask: null }),
+          onDragOver: (e) => { e.preventDefault(); if (overTask !== t.id || overCol !== c.id) this.setState({ overTask: t.id, overCol: c.id }); }
+        };
+      });
+      const over = dragId != null && overCol === c.id;
+      return {
+        ...c, items, count: items.length, emptyAll: inCol.length === 0, emptyFiltered: inCol.length > 0 && items.length === 0,
+        bg: over ? 'rgba(145,196,255,.06)' : 'rgba(4,5,6,.55)', ring: over ? 'rgba(145,196,255,.45)' : 'rgba(255,255,255,.05)',
+        add: () => this.add(c.id),
+        onDragOver: (e) => { e.preventDefault(); if (overCol !== c.id) this.setState({ overCol: c.id, overTask: null }); },
+        onDrop: (e) => { e.preventDefault(); this.drop(c.id); }
+      };
+    });
+
+    const FILTERS = [['all', 'All', total], ['hot', 'Urgent & high', tasks.filter(isHot).length], ['week', 'Due by Dec 11', tasks.filter(isWeek).length]];
+    const filters = FILTERS.map(([id, label, n]) => { const on = filter === id; return { label, n, pressed: on ? 'true' : 'false', bg: on ? 'rgba(145,196,255,.12)' : 'transparent', ring: on ? 'rgba(145,196,255,.35)' : 'rgba(255,255,255,.08)', color: on ? '#F0F2F4' : '#A7AFBA', pick: () => this.setState({ filter: id }) }; });
+
+    // Treemap: tasks per label, two rows balanced by count
+    const counts = Object.keys(TAGS).map((name) => ({ name, n: tasks.filter((t) => t.tag === name).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+    const rowsT = [[], []]; const sums = [0, 0];
+    counts.forEach((x) => { const r = sums[0] <= sums[1] ? 0 : 1; rowsT[r].push(x); sums[r] += x.n; });
+    const treeRows = rowsT.filter((r) => r.length).map((r, ri) => ({ grow: sums[ri] || 1, tiles: r.map((x) => {
+      const on = tagFilter === x.name; const dim = tagFilter && !on;
+      return { ...x, grow: x.n, color: tagOf(x.name).c, ink: tagOf(x.name).ink, pct: Math.round((x.n / Math.max(total, 1)) * 100) + '%', opacity: dim ? 0.45 : 1, ringW: on ? '2px' : '0px', pressed: on ? 'true' : 'false', aria: x.name + ', ' + x.n + ' tasks' + (on ? ', filtering board' : ''), pick: () => this.setState({ tagFilter: on ? '' : x.name }) };
+    }) }));
+
+    const nextUp = openTasks.slice().sort((a, b) => RANK[a.prio] - RANK[b.prio] || dueNum(a.due) - dueNum(b.due)).slice(0, 5).map((t) => ({
+      ...t, colColor: colOf(t.col).color, dueText: t.due || '—', dueColor: dueNum(t.due) <= 9 ? '#FFB800' : '#A7AFBA',
+      prioColor: t.prio === 'Urgent' ? '#F2777A' : t.prio === 'High' ? '#F0F2F4' : '#A7AFBA', open: openTask(t.id)
+    }));
+
+    // Detail
+    const s = tasks.find((t) => t.id === selectedId); const id = s ? s.id : null;
+    const subs = s ? s.subtasks : []; const subDone = subs.filter((x) => x.done).length;
+    const close = () => this.setState({ selectedId: null, statusMenu: false });
+    const detail = {
+      hasSel: !!s,
+      sel: s ? { ...s, colName: colOf(s.col).name, colColor: colOf(s.col).color, tagColor: tagOf(s.tag).c, tagInk: tagOf(s.tag).ink } : {},
+      statusMenu, statusMenuStr: statusMenu ? 'true' : 'false',
+      toggleStatusMenu: () => this.setState({ statusMenu: !statusMenu }),
+      onMenuKey: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.setState({ statusMenu: false }); } },
+      statusOpts: COLS.map((c) => ({ ...c, isOn: !!s && s.col === c.id, checked: s && s.col === c.id ? 'true' : 'false', pick: () => { this.setState({ statusMenu: false }); this.moveTo(id, c.id); } })),
+      prioOpts: ['Low', 'Medium', 'High', 'Urgent'].map((name) => { const on = !!s && s.prio === name; return { name, pressed: on ? 'true' : 'false', bg: on ? '#2E333A' : 'transparent', color: on ? '#F0F2F4' : '#A7AFBA', pick: () => this.patch(id, (t) => ({ ...t, prio: name, activity: t.prio === name ? t.activity : this.log(t, 'set priority to ' + name) })) }; }),
+      subs: subs.map((x, i) => ({ ...x, color: x.done ? '#8C95A1' : '#F0F2F4', deco: x.done ? 'line-through' : 'none', toggle: () => this.patch(id, (t) => ({ ...t, subtasks: t.subtasks.map((y, j) => (j === i ? { ...y, done: !y.done } : y)), activity: this.log(t, (x.done ? 'unchecked “' : 'checked “') + x.text + '”') })) })),
+      subDone, subTotal: subs.length, subW: subs.length ? (subDone / subs.length) * 100 + '%' : '0%',
+      activity: s ? s.activity.slice().reverse().map((a) => ({ ...a, dot: a.when === 'Just now' ? '#91C4FF' : '#4B525C' })) : [],
+      subDraft, close,
+      onPaneKey: (e) => { if (e.key === 'Escape' && !st.palette) close(); },
+      del: () => { const prev = tasks; this.setState({ tasks: tasks.filter((t) => t.id !== id), selectedId: null }); this.toast('Deleted ' + s.key, prev); },
+      onTitle: (e) => { const v = e.target.value; this.patch(id, (t) => ({ ...t, title: v })); },
+      onDesc: (e) => { const v = e.target.value; this.patch(id, (t) => ({ ...t, desc: v })); },
+      onDue: (e) => { const v = e.target.value; this.patch(id, (t) => ({ ...t, due: v })); },
+      onSubDraft: (e) => this.setState({ subDraft: e.target.value }),
+      onAddSub: (e) => { e.preventDefault(); const text = subDraft.trim(); if (!text) return; this.setState({ subDraft: '', tasks: tasks.map((t) => (t.id === id ? { ...t, subtasks: [...t.subtasks, { text, done: false }], activity: this.log(t, 'added “' + text + '”') } : t)) }); }
+    };
+
+    // Palette
+    const pql = pq.trim().toLowerCase();
+    const match = (x) => !pql || (x.label + ' ' + (x.hint || '')).toLowerCase().includes(pql);
+    const closeP = () => this.closePalette();
+    const raw = [
+      ['Actions', [
+        { icon: '+', label: 'Create task in Backlog', hint: 'N', run: () => { closeP(); this.add('backlog'); } },
+        { icon: '◧', label: collapsed ? 'Expand sidebar' : 'Collapse sidebar', run: () => { this.setState({ collapsed: !collapsed }); closeP(); } },
+        { icon: '!', label: 'Show urgent and high tasks', run: () => { this.setState({ filter: 'hot' }); closeP(); } },
+        { icon: '×', label: 'Clear filters', run: () => { this.setState({ filter: 'all', query: '', tagFilter: '' }); closeP(); } }
+      ]],
+      ['Ask Playbook', [
+        { icon: '✦', label: 'Summarize the board', run: () => this.runAsk('summary', 'Summarize the board') },
+        { icon: '✦', label: 'What is waiting on review?', run: () => this.runAsk('review', 'What is waiting on review?') },
+        { icon: '✦', label: 'Plan my next 3 tasks', run: () => this.runAsk('next', 'Plan my next 3 tasks') }
+      ]],
+      ['Tasks', tasks.filter((t) => !pql || (t.title + ' ' + t.key).toLowerCase().includes(pql)).slice(0, 6).map((t) => ({ icon: '■', iconColor: colOf(t.col).color, label: t.title, hint: t.key, keep: true, run: () => { this.setState({ selectedId: t.id, statusMenu: false }); closeP(); } }))],
+      ['Go to', [{ label: 'Insights', hint: 'Page', href: 'Insights.dc.html' }, { label: 'Sign-in screen', hint: 'Page', href: 'SignIn.dc.html' }]]
+    ];
+    const flat = []; const groups = [];
+    raw.forEach(([name, items]) => {
+      const its = items.filter((x) => x.keep || match(x)); if (!its.length) return;
+      const start = flat.length; its.forEach((x, j) => flat.push({ ...x, id: 'cmd-' + (start + j) }));
+      groups.push({ name, items: its.map((x, j) => ({ ...x, idx: start + j })) });
+    });
+    const n = flat.length; const cur = Math.min(pIndex, Math.max(0, n - 1));
+    groups.forEach((g) => { g.items = g.items.map((x) => { const on = x.idx === cur; return { ...x, id: 'cmd-' + x.idx, isLink: !!x.href, isAct: !x.href, iconColor: x.iconColor || '#A7AFBA', sel: on ? 'true' : 'false', bg: on ? 'rgba(145,196,255,.15)' : 'transparent', hover: () => { if (this.state.pIndex !== x.idx) this.setState({ pIndex: x.idx }); } }; }); });
+    const paletteVals = {
+      palette, pq, groups, noResults: palette && n === 0, activeId: n ? 'cmd-' + cur : '',
+      pAnswerMode: !!ask, thinking: ask === 'thinking', answered: ask === 'answer', askLabel,
+      answer: ask === 'answer' ? this.answerFor(askKind).map((text) => ({ text })) : [], orbDots: ORB,
+      openPalette: () => this.openPalette(), closePalette: closeP,
+      onPq: (e) => this.setState({ pq: e.target.value, pIndex: 0, ask: null }),
+      onPKey: (e) => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (n) this.setState({ pIndex: (cur + 1) % n }); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) this.setState({ pIndex: (cur - 1 + n) % n }); }
+        else if (e.key === 'Enter') { e.preventDefault(); const it = flat[cur]; if (!it) return; if (it.href) { const el = document.getElementById(it.id); if (el) el.click(); } else it.run(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeP(); }
+        else if (e.key === 'Tab') { e.preventDefault(); }
+      }
+    };
+
+    return {
+      ...detail, ...paletteVals,
+      setCanvas: this.setCanvas,
+      loading, skCols: [1, 2, 3, 4], columns, filters, filtered, query, total, done, edge,
+      legend: COLS, treeRows, nextUp, tagFilter, tagFilterOn: !!tagFilter, clearTag: () => this.setState({ tagFilter: '' }),
+      lineD, areaD, endX: pts[4][0], endY: pts[4][1].toFixed(1), lineLabel: 'Tasks on the board grew from ' + days[0] + ' on Dec 1 to ' + days[4] + ' on Dec 5',
+      dueMarks, dueCount: dueOpen.length, dueSoonLabel: soon + ' by Dec 11', nextDue: firstDue ? firstDue.key + ' · ' + firstDue.due : 'Nothing scheduled',
+      pct: total ? Math.round((done / total) * 100) : 0,
+      attention: tasks.filter((t) => isHot(t) || isWeek(t)).length,
+      openCount: total - done,
+      expanded: !collapsed, expandedStr: collapsed ? 'false' : 'true', sideW: collapsed ? '56px' : '216px',
+      sideToggleLabel: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+      sideClass: 'side' + (navOpen ? ' open' : ''), navOpen,
+      toggleSide: () => this.setState({ collapsed: !collapsed }),
+      openNav: () => this.setState({ navOpen: true, collapsed: false }), closeNav: () => this.setState({ navOpen: false }),
+      onQuery: (e) => this.setState({ query: e.target.value }),
+      clearFilters: () => this.setState({ filter: 'all', query: '', tagFilter: '' }),
+      addBacklog: () => this.add('backlog'),
+      hasToast: !!toast, toastText: toast ? toast.text : '', toastUndo: !!(toast && toast.prev),
+      undo: () => { if (toast && toast.prev) { this.setState({ tasks: toast.prev }); this.toast('Change undone', null); } },
+      onRootMove: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; },
+      onRootDown: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.ripples.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() / 1000 }); },
+      onRootKey: (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (palette) this.closePalette(); else this.openPalette(); } }
+    };
+  }
+}
+</script>
+</body>
+</html>

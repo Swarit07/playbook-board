@@ -1,0 +1,141 @@
+# Decisions
+
+Each entry gives the context, the decision, and what it costs. Add a new entry whenever a choice is made that a reviewer might question.
+
+<!-- FINALIZE: add entries for decisions made during the build, and correct any entry the build proved wrong. -->
+
+## Architecture
+
+### D1. The browser talks to Supabase directly
+
+**Context.** A task board is create, read, update, and delete on rows a single user owns.
+**Decision.** No custom API. The client uses supabase-js, and Postgres Row Level Security decides access.
+**Cost.** Rules that must not be trusted to the client cannot live in application code. They are in policies, constraints, and triggers, which are harder to unit test than a function. The isolation test exists for that reason.
+
+### D2. A client-only Vite app
+
+**Context.** The session lives in the browser. Nothing can be rendered for a guest before the browser has signed in.
+**Decision.** Vite with React, deployed as static files.
+**Cost.** No server rendering and a brief skeleton on first load. Acceptable for an app behind a session.
+
+### D3. TanStack Query owns server data
+
+**Decision.** All remote data is read and written through TanStack Query, with one optimistic-update pattern. Local UI state (open menus, drag state) stays in React state. Filters live in the URL.
+**Cost.** Optimistic code is written per mutation. The shared pattern keeps that small.
+
+### D4. dnd kit classic packages
+
+**Context.** Drag and drop must work with pointer, touch, and keyboard, and animate neighbors.
+**Decision.** `@dnd-kit/core` and `@dnd-kit/sortable`. The newer `@dnd-kit/react` was pre-1.0 when this was built.
+**Cost.** A migration later if the newer package becomes the standard.
+
+### D5. Base UI primitives with custom styling
+
+**Decision.** Dialogs, menus, popovers, and tooltips come from Base UI for focus management and semantics. Every visual is written for this design.
+**Cost.** More styling work than a pre-styled kit, which is the point: the interface should not look like a kit.
+
+## Data
+
+### D6. The activity log is written by database triggers
+
+**Context.** A history is only useful if it is complete and cannot be faked.
+**Decision.** Triggers on `tasks` and its child tables write `task_activity`. The client has `select` only.
+**Cost.** More SQL, and `security definer` functions that must be written carefully (empty `search_path`, execute revoked).
+
+### D7. Many assignees per task
+
+**Decision.** A `task_assignees` join table rather than one `assignee_id` column.
+**Cost.** One more table, set of policies, and query.
+
+### D8. Composite foreign keys as a second lock
+
+**Decision.** Child rows reference `(task_id, user_id)` together, so cross-guest links are impossible even if a policy were wrong.
+**Cost.** `user_id` is repeated on every child row.
+
+### D9. Fractional positions
+
+**Decision.** `position` is a float. A dropped card takes the midpoint of its neighbors.
+**Cost.** After many moves into the same gap the column needs re-spacing. The client does this in one batch when a gap gets too small.
+
+### D10. Four priorities, stored as `low`, `normal`, `high`, `urgent`
+
+**Context.** The design uses a fourth level, Urgent, and shows the second as "Medium".
+**Decision.** Store `normal` and display "Medium". Add `urgent`.
+**Cost.** A stored value and its label differ by one word. The mapping is in one place.
+
+### D11. Per-guest task numbers
+
+**Decision.** A trigger assigns `number` under a per-guest advisory lock, giving keys such as PB-14.
+**Cost.** A lock per insert, scoped to one guest, so it never blocks anyone else. Numbers are not reused after a delete.
+
+### D12. Load the whole board, filter in the browser
+
+**Context.** One guest's board is tens or hundreds of tasks.
+**Decision.** Fetch all tasks once. Search and filters run locally and feel instant.
+**Cost.** This would not scale to very large boards. Pagination or server-side search would be the change.
+
+## Product
+
+### D13. No sign-in gate
+
+**Decision.** The first visit creates a guest session automatically and opens the board. The Sign in screen appears only after a guest ends their session.
+**Cost.** A guest who clears their browser data loses access to their board. Linking an email is the first next step.
+
+### D14. "Start a new guest session" instead of "Sign out"
+
+**Context.** Signing out of an anonymous account abandons its data for good.
+**Decision.** Name the action for what it does and confirm it.
+
+### D15. Start empty, offer a sample board
+
+**Decision.** A new guest sees an empty board with "Add your first task" and "Load sample board". A "Demo data" tag is shown only while sample tasks are present.
+**Cost.** The first impression depends on one click. The empty state is designed to make that click obvious.
+
+### D16. Quick answers are computed locally
+
+**Context.** The command menu can answer questions such as "What is overdue?".
+**Decision.** Answers are computed from the board data in the browser. There is no AI model, no API key, and no cost. The interface does not suggest otherwise.
+**Cost.** Only a fixed set of questions can be answered.
+
+### D17. Subtasks and an Insights page beyond the core board
+
+**Decision.** Both are built because the design depends on them: subtask progress is on every card, and Insights gives the summary numbers room. Insights widget order is saved in `localStorage`, not the database.
+**Cost.** More surface to finish. They are scheduled after the core board and the team, label, comment, and activity features.
+
+### D18. Dark theme only
+
+**Decision.** One finished theme.
+**Cost.** No light option for people who prefer it. Contrast is checked against WCAG AA so the dark theme is readable for everyone.
+
+### D19. Delete without a confirmation dialog
+
+**Decision.** Deleting a task removes it at once and shows a toast with Undo. The delete request is sent when the toast expires.
+**Cost.** Closing the tab before the toast expires leaves the task in place, which is the safe direction.
+
+### D20. No CAPTCHA and no quotas
+
+**Decision.** Rely on Supabase's rate limit for anonymous sign-ins.
+**Cost.** A script could create guests up to that limit. CAPTCHA (Turnstile) and per-guest row limits are next steps.
+
+## Departures from the mockup
+
+The mockup in `design/` decides how the app looks. In these places the app intentionally behaves differently.
+
+| Mockup | App | Why |
+| --- | --- | --- |
+| First column is "Backlog" | "To Do" | The board's stages are To Do, In Progress, In Review, Done |
+| A sign-in screen before the board | Automatic guest session (D13) | Nobody should have to do anything to start |
+| "Sign out" | "Start a new guest session", confirmed (D14) | Honest about the consequence |
+| "Send magic link" by email | Not in the first version | Listed as a next step |
+| One label per task | Several. Cards show two tags then "+N" | Tasks often belong to more than one category |
+| No people | Team section in the sidebar, Assignees in the drawer, avatars on cards | Work needs owners |
+| No comments | Comments section in the drawer with a pinned composer | |
+| Due dates only turn amber | Overdue, today, and soon each have a color, an icon, and a word | Urgency must not rely on color alone |
+| Due date typed as text | A date picker storing a real date | |
+| No error or offline states | Designed for launch, load, save, and offline | |
+| Browser-native drag | dnd kit, with the same visuals (D4) | Touch and keyboard support |
+| "Ask Playbook" with a thinking animation | "Quick answers", shown immediately (D16) | Does not imply an AI model |
+| Sample tasks always present | Empty start with "Load sample board" (D15) | Each guest's board is really theirs |
+| A "Boards" list | One row naming the current board, no "new board" | One board per guest |
+
+The sample board's task wording in the mockup is placeholder text. The shipped sample board uses neutral product-team tasks.

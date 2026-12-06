@@ -1,0 +1,126 @@
+# Architecture
+
+Playbook is a client-only React app that talks to Supabase directly. There is no custom server. This document explains how the pieces fit and why each was chosen.
+
+## 1. The shape of the system
+
+```
+┌────────────────────────── Browser ──────────────────────────┐
+│  React components                                            │
+│      │ read                         │ write                  │
+│      ▼                              ▼                        │
+│  TanStack Query cache  ◄──── optimistic update / rollback    │
+│      │                                                       │
+│      ▼                                                       │
+│  supabase-js client  (project URL + publishable key,         │
+│                       session token kept in localStorage)    │
+└──────┬───────────────────────────────────────────────────────┘
+       │ HTTPS
+       ▼
+┌────────────────────────── Supabase ─────────────────────────┐
+│  Auth      anonymous sign-in → a real user id, role           │
+│            `authenticated`, JWT claim `is_anonymous: true`    │
+│  PostgREST every query runs as that user                      │
+│  Postgres  RLS policies decide which rows exist for them      │
+│            triggers write task numbers and the activity log   │
+└───────────────────────────────────────────────────────────────┘
+```
+
+Because every request runs as the guest and Postgres decides what that guest may touch, the browser can be given the database address safely. The publishable key identifies the project. It grants nothing on its own.
+
+## 2. Session bootstrap
+
+On load, before the board renders:
+
+1. Ask supabase-js for an existing session (`getSession`).
+2. If there is none, call `signInAnonymously()`.
+3. Render the board once a session exists. Show the skeleton while waiting.
+4. If sign-in fails (offline, rate limited, anonymous sign-ins disabled), show a full-page error card with a Retry button, not a blank screen.
+
+Guard step 2 so it runs once even under React's development double-invocation, otherwise two guests are created and the rate limit (30 anonymous sign-ins per hour per IP on Supabase's defaults) is reached quickly during development.
+
+"Start a new guest session" signs out and signs in again as a new guest. It is behind a confirmation, because the old board cannot be reached afterwards.
+
+## 3. Data flow
+
+**Reads.** Load everything the board needs on entry: tasks, team members, labels, and the three join and child tables needed for cards (assignees, task labels, subtask counts). A guest's board is small, so it is loaded whole and filtered in the browser, which makes search and filters instant. Comments and activity are loaded per task when its drawer opens.
+
+**Query keys.** One factory in `src/lib/queryKeys.ts`, for example `['tasks']`, `['task', id, 'comments']`, `['task', id, 'activity']`.
+
+**Writes.** One pattern for every mutation:
+
+| Step | What happens |
+| --- | --- |
+| `onMutate` | Cancel in-flight fetches for the affected keys, snapshot the cache, write the new state into the cache |
+| request | Send the change through supabase-js |
+| `onError` | Restore the snapshot, show an error toast with Retry |
+| `onSettled` | Invalidate the affected keys. Also invalidate the task's activity, since triggers add rows the client did not write |
+
+New rows get their `id` from `crypto.randomUUID()` in the browser, so an optimistic row and the saved row share an id and there is nothing to reconcile.
+
+**Validation.** Zod schemas validate form input before a request and mirror the database's `check` constraints (title 1 to 200 characters, the status and priority sets). The database remains the authority.
+
+**Types.** `src/types/database.ts` is generated from the schema with the Supabase CLI and passed to `createClient<Database>()`. Never hand-edit it.
+
+## 4. Ordering and drag and drop
+
+Each task has a `position` (double precision). Within a column, cards sort by `position` ascending.
+
+| Drop | New position |
+| --- | --- |
+| Into an empty column | `1000` |
+| At the top | first card's position minus `1000` |
+| At the bottom | last card's position plus `1000` |
+| Between two cards | the midpoint of the two |
+
+A move therefore writes one row: `status` and `position` together. If the gap between two neighbors becomes smaller than `1e-6`, re-space that column in steps of `1000` in one batched update. The functions that compute this live in `src/lib/position.ts` and are unit tested.
+
+Drag and drop uses dnd kit's `@dnd-kit/core` and `@dnd-kit/sortable`: one `DndContext`, one `SortableContext` per column, a `DragOverlay` for the lifted card, pointer, touch (with a press delay so scrolling still works), and keyboard sensors, and live-region announcements written for this board ("Moved Fix login bug to In Review, position 2 of 4"). The arrow buttons on each card and the Status menu in the drawer are the non-drag paths.
+
+## 5. Routing and URL state
+
+Three routes: `/` (Board), `/insights`, and `/sign-in` (only reached after ending a session). Search text, filters, and the open task are kept in the URL query string, so a refresh or a shared link restores the same view and the browser's Back button closes the drawer.
+
+## 6. Errors and offline
+
+| Failure | Response |
+| --- | --- |
+| Session cannot be created | Full-page card with the reason and Retry |
+| Board fails to load | Inline error inside the board pane with Reload |
+| A save fails | Roll back, toast with Retry |
+| Offline | A persistent banner. Writes are paused by TanStack Query and resume on reconnect |
+| A render error | An error boundary per route with a reload action |
+
+Errors are never swallowed and never shown as raw database messages.
+
+## 7. Performance
+
+- Fonts are self-hosted and preloaded. No layout shift on load.
+- The glyph background is one canvas with `pointer-events: none`, paused when the tab is hidden, and a single static frame under reduced motion. If dragging drops below 60 frames per second, lower the background's frame rate first.
+- `backdrop-filter` is limited to panes and floating layers. Cards are solid.
+- Routes are code-split, so the Insights page does not weigh on the board.
+
+## 8. Testing strategy
+
+| Layer | Tool | What it proves |
+| --- | --- | --- |
+| Database | `supabase/tests/isolation.sql` | Guests cannot read or change each other's data, the activity log cannot be written by a client, anonymous-key requests with no session get nothing |
+| Logic | Vitest | Position math, due-date urgency, filter predicates, quick answers |
+| App | Playwright | First visit creates a session and shows the board, create, drag, refresh and the change persisted, keyboard move, a failed save rolls back, phone viewport |
+| Accessibility | axe via Playwright | No serious violations on the board and the drawer |
+
+## 9. Deployment
+
+Vercel builds the static app from `main`. The two environment variables are set in the Vercel project. A `vercel.json` rewrite sends every path to `index.html` so deep links work. Supabase pauses free projects after about a week without activity, so a scheduled GitHub Action calls the `public.ping()` function once a day to keep the demo awake. The URL and publishable key it needs are stored as repository secrets only to keep configuration in one place. Neither is confidential.
+
+## 10. Options considered and rejected
+
+| Option | Why not |
+| --- | --- |
+| Next.js | Every screen depends on a browser-held session, so server rendering would add a second auth path and no benefit |
+| A custom API server | It would duplicate what RLS already enforces and add a secret to protect |
+| `@dnd-kit/react` (the newer package) | Still pre-1.0 at the time of writing. The classic packages are stable and well documented |
+| Native HTML drag and drop | No touch or keyboard support and no control over the animation |
+| Redux or Zustand for server data | TanStack Query already owns caching, staleness, and rollback. Local UI state stays in React |
+| Supabase Realtime | One guest per board means there is nobody to sync with. Noted as a next step |
+| Integer `position` with renumbering | A move would rewrite many rows instead of one |

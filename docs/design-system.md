@@ -1,0 +1,158 @@
+# Design system
+
+Playbook's look is "liquid chrome": a near-black canvas, smoked-glass panes, one ice-blue accent, and a quiet animated glyph field behind everything. Dark only. The values below were read from the mockup source in [`design/mockup-source/`](../design/mockup-source/). They are implemented once, as CSS variables in `src/styles/tokens.css`, and exposed to Tailwind through `@theme`. Components never contain raw values.
+
+## 1. Principles
+
+1. **Glass for structure, solid for content.** Panes, the drawer, menus, and toasts are translucent. Task cards are solid so text stays sharp and scrolling stays fast.
+2. **One accent.** Ice blue marks the primary action, focus, selection, and the drop target. Nothing else competes with it.
+3. **Mono for facts.** Numbers, task keys, dates, and tags use Geist Mono with tabular figures. Everything else is Geist.
+4. **Shape carries meaning, color supports it.** A status is a small square, a label is a solid tag, a date is mono text with an icon when urgent. Two hues are shared between roles (section 3), so shapes must stay exact.
+5. **Motion explains.** Things move to show where they came from or where they went. Nothing moves to decorate, apart from the background, which stays under 6% opacity.
+
+## 2. Color
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--canvas` | `#060708` | Page background |
+| `--sidebar` | `rgba(9,10,12,.86)`, right border `rgba(255,255,255,.05)` | Navigation rail |
+| `--pane` | `linear-gradient(180deg, rgba(30,33,38,.56), rgba(14,16,19,.52))` with `backdrop-filter: blur(14px) saturate(150%)` | KPI panes, board pane, Insights widgets |
+| `--float` | `rgba(22,25,29,.66)` with `blur(16px) saturate(160%)` | Drawer, command menu, menus, toasts |
+| `--header` | `rgba(6,7,8,.5)` with `blur(12px) saturate(140%)` | Sticky top bar |
+| `--well` | `rgba(4,5,6,.55)` with an inset `rgba(255,255,255,.05)` ring | Columns, chart insets, the drawer's property block |
+| `--card` / `--card-hover` | `#181B1F` / `#22262C` | Task cards |
+| `--text-1` | `#F0F2F4` | Primary text |
+| `--text-2` | `#A7AFBA` | Secondary text |
+| `--text-3` | `#8C95A1` | Hints, counts, placeholders |
+| `--text-faint` | `#4B525C` | Decorative only: separators, dots. Never for text that must be read |
+| `--accent` / `--accent-ink` | `#91C4FF` / `#0B1520` | Primary button, focus ring, active nav, drop line |
+| `--accent-tint` | `rgba(145,196,255,.12)` fill, `.35` ring | Active filter. Drag target column uses `.06` fill and `.45` ring |
+| `--success` | `#5FD08F` | Done, progress, confirmations |
+| `--warning` | `#FFB800` | Due soon |
+| `--danger` | `#F2777A` | Overdue, urgent, errors |
+
+**Pane depth** comes from one shadow recipe: `0 40px 80px -40px rgba(0,0,0,.9)`, `inset 0 1px 0 rgba(255,255,255,.11)`, `inset 0 0 0 1px rgba(255,255,255,.06)`.
+
+**Fallback.** Where `backdrop-filter` is unsupported, panes use solid `#14171A`, floating layers `#1C1F24`, and the header `#0B0C0E`, through `@supports`.
+
+## 3. Status, priority, and labels
+
+| Status | Color | | Label color | Fill | Ink |
+| --- | --- | --- | --- | --- | --- |
+| To Do | `#8C95A1` | | `violet` | `#8B3DFF` | `#FFFFFF` |
+| In Progress | `#FFB800` | | `gray` | `#B8B8B8` | `#0A0B0C` |
+| In Review | `#8B3DFF` | | `orange` | `#FF5A1F` | `#0A0B0C` |
+| Done | `#5FD08F` | | `green` | `#7CFC5A` | `#0A0B0C` |
+| | | | `amber` | `#FFB800` | `#0A0B0C` |
+| | | | `blue` | `#91C4FF` | `#0A0B0C` |
+
+- **Status** is an 8 px square with a 2 px radius, always next to its name.
+- **Label** is a solid tag: 18 px tall, 5 px radius, 10 px Geist Mono, uppercase, weight 600. The six label colors are the values stored in `labels.color`.
+- **Priority** is a three-bar meter plus the word: Low (one bar), Medium (two), High (three), Urgent (three in the danger color). Stored as `low`, `normal`, `high`, `urgent`.
+- Amber is shared by In Progress, a label color, and "due soon". Violet is shared by In Review and a label color. The square, the tag, and mono date text keep them apart.
+
+### Due dates
+
+| State | Rule | Appearance |
+| --- | --- | --- |
+| Overdue | Before today, and the task is not Done | Danger color, alert icon, the word "Overdue" |
+| Due today | Today | Warning color, clock icon, "Today" |
+| Due soon | Within the next 3 days | Warning color, clock icon, the date |
+| Later | Anything else | `--text-2`, the date as "Dec 8" |
+| Done | Any date | `--text-3`, no urgency |
+
+Comparisons use the viewer's local calendar date.
+
+## 4. Type
+
+Geist and Geist Mono, self-hosted as variable fonts.
+
+| Role | Size | Weight | Notes |
+| --- | --- | --- | --- |
+| Page title | 28 px / 1.15 | 600 | tracking -0.02em |
+| KPI number | 44 px mono (56 px on Insights) | 500 | tracking -0.04em |
+| Pane title | 17 px | 600 | |
+| Drawer title | 20 px / 1.3 | 600 | tracking -0.01em |
+| Card title | 14 px / 1.4 | 500 | `--text-2` on Done cards |
+| Body | 14 px | 400 | |
+| Controls and nav | 13 px | 400 to 500 | |
+| Meta | 12 to 12.5 px | 400 | |
+| Label tag | 10 px mono, uppercase | 600 | tracking .02em |
+| Task key | 11 px mono | 400 | |
+
+## 5. Shape and layout
+
+| Element | Radius | Size |
+| --- | --- | --- |
+| Panes and widgets | 26 px | Padding 18 to 22 px |
+| Drawer, command menu, columns | 18 px | Column padding 6 px, min height 380 px |
+| Wells | 14 to 16 px | |
+| Cards, toasts, menus | 12 px | Card padding 11 × 12 px, 6 px gap |
+| Buttons and inputs | 8 px | 32 px tall in the top bar, 28 px filters |
+| Sidebar | | 216 px, 56 px collapsed, a slide-in drawer under 768 px |
+| Top bar | | 52 px, sticky |
+| Task drawer | | 420 px, floating 10 px from the right and bottom, 60 px from the top. Full width minus 20 px on phones |
+| Command menu | | 600 px wide, 14vh from the top |
+| Page grid | | 12 columns, 14 px gap, 1400 px max width |
+
+Under 768 px every pane stacks to full width and the four columns scroll sideways with scroll snapping. Interactive targets are at least 24 × 24 px, and 44 px on touch.
+
+## 6. Motion
+
+| Moment | Spec |
+| --- | --- |
+| Hover and press | 120 ms. Press scales to 0.97 |
+| Popovers and toasts | 180 ms `cubic-bezier(.2,.8,.2,1)`, fade plus 6 px rise |
+| Drawer | 240 ms, same curve, fade plus 16 px slide from the right |
+| Sidebar collapse | 200 ms width |
+| Card drop | The overlay settles into place in about 200 ms and neighbors slide, they do not jump |
+| Rim sweep | A 1 px light streak crosses the top edge of the command menu and menus once on open, 1 s |
+| Cursor edge light | A 220 px radial highlight on the border of panes and cards follows the pointer, `#A0CDFF` at 55%, 140 ms fade in |
+| Skeleton | 1.2 s linear shimmer between `#16181B` and `#1F2226` |
+| Insights entrance | 500 ms `cubic-bezier(.22,1,.36,1)`, 8 px rise, 40 ms stagger. Bars grow over 900 ms |
+
+**Reduced motion.** With `prefers-reduced-motion: reduce`, every item above becomes a plain fade or is removed, and the glyph field draws one static frame.
+
+## 7. The glyph field
+
+A full-page canvas behind the interface: a 15 px grid of dim mono characters at 3 to 6% opacity, lit by three slowly drifting glows, a trail behind the cursor, a ripple on click, and occasional sparkles, at about 30 frames per second. One shared component on every route. It has `pointer-events: none` and `aria-hidden`, pauses when the tab is hidden, and must never cost the board its 60 frames per second while dragging.
+
+## 8. Components
+
+| Component | Notes |
+| --- | --- |
+| Button | Primary (accent fill, dark ink), secondary (well), ghost, icon-only (always with `aria-label` and a tooltip) |
+| Task card | Top: up to two label tags then "+N", task key. Hover or touch: move-left and move-right arrows. Title. Bottom: priority meter and name, due date, subtask count "3/5", then assignee avatars (20 px, overlapping, at most three then "+N") |
+| Column | A well with the status square, name, count, and a "+" button. Empty state: "Nothing here yet. Drag a card in or press +." |
+| Drag state | Source card at 40% opacity, target column with accent tint and ring, a glowing 2 px accent line at the landing position |
+| Task drawer | Sticky header (key, status, Delete, Close). Editable title, property block (Status, Priority, Due, Assignees, Labels), Description, Subtasks with progress, Comments, Activity. Comment composer pinned to the bottom |
+| Command menu | Grouped results: Actions, Quick answers, Tasks, Go to. Arrow keys, Enter, Escape |
+| Toast | Bottom-center glass pill. Green check for success with Undo where possible, red icon for errors with Retry. 4.5 s, pauses on hover and focus |
+| Date picker | A real calendar popover in the float style. Stores a date |
+| Pickers | Assignee and label pickers are searchable multi-selects with "create" inline |
+| Avatar | Initials on the member's color, with the name as a tooltip and accessible name |
+| Skeleton | Four columns of three shimmering cards, matching the real layout so nothing shifts when data arrives |
+| Full-page card | A centered glass card used for Sign in, a failed launch, and the first-visit empty board |
+
+## 9. Accessibility
+
+Target: WCAG 2.2 AA.
+
+| Area | Requirement |
+| --- | --- |
+| Contrast | Body text at least 4.5:1 and large text and essential icons at least 3:1, measured against the darkest and lightest backdrop a glass pane can sit on. `--text-faint` is decorative only |
+| Keyboard | Every action is reachable. Tab order follows reading order. Escape closes the top layer and returns focus to what opened it |
+| Dragging | Three paths: pointer drag, keyboard drag (Space to lift, arrows to move, Space to drop, Escape to cancel), and the arrow buttons or Status menu. This satisfies the "dragging movements" criterion |
+| Focus | A 2 px accent ring with a 2 px offset, never removed, never hidden under the sticky top bar |
+| Names and roles | Columns are labelled regions or lists with their count. Cards are named by title. Icon buttons have labels |
+| Announcements | A polite live region announces moves, saves, failures, and filter result counts |
+| Color | Status, priority, labels, and due urgency always pair color with text or an icon |
+| Zoom and reflow | Usable at 200% zoom and at 320 px width without two-way scrolling, except the board itself, which scrolls sideways by design |
+| Motion | Reduced motion is honored everywhere |
+| Forms | Visible labels, errors tied to their field, nothing cleared on error |
+
+Checked with axe in the end-to-end tests and by hand with a keyboard and a screen reader.
+
+## 10. Writing
+
+Sentence case. Verbs on buttons ("New task", "Add member"). Errors say what happened and what to do next ("Could not save the move. Check your connection and retry."). No exclamation marks. The first column is "To Do".

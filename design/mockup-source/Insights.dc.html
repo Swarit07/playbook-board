@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playbook — Insights</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#060708}
+a{color:#A7AFBA;text-decoration:none;transition:color .15s,background .15s}a:hover{color:#fff}
+.mat{background:linear-gradient(180deg,rgba(30,33,38,.56),rgba(14,16,19,.52));-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);box-shadow:0 40px 80px -40px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.11),inset 0 0 0 1px rgba(255,255,255,.06)}
+.glass-lite{background:rgba(6,7,8,.5);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.mat{background:#14171A}.glass-lite{background:#0B0C0E}}
+.edge::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,-80%),rgba(160,205,255,.55),transparent 70%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0;transition:opacity .14s;pointer-events:none}.edge:hover::before{opacity:1}.mono{font-family:"Geist Mono",monospace;font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid #91C4FF;outline-offset:2px}@media (prefers-reduced-motion:reduce){.in,.grow,.growx{animation:none!important}}
+.chip{transition:background .15s cubic-bezier(.22,1,.36,1),color .15s,transform .15s cubic-bezier(.22,1,.36,1);box-shadow:0 1px 1px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.04),inset 0 1px 0 rgba(255,255,255,.06)}.chip:hover{background:rgba(255,255,255,.08)!important;color:#fff!important}.chip:active{transform:scale(.97)}
+.in{animation:in .5s cubic-bezier(.22,1,.36,1) both}@keyframes in{from{opacity:0;transform:translateY(8px);filter:blur(3px)}}
+.w{position:relative;transition:border-color .15s}
+.grow{transform-origin:bottom;animation:grow .9s cubic-bezier(.22,1,.36,1) both}@keyframes grow{from{transform:scaleY(0)}}
+.growx{transform-origin:left;animation:growx .9s cubic-bezier(.22,1,.36,1) both}@keyframes growx{from{transform:scaleX(0)}}
+.handle{cursor:grab}
+</style>
+</helmet>
+<div onMouseMove="{{onRootMove}}" onPointerDown="{{onRootDown}}" style="position: relative; min-height: 100vh; background: #060708; color: #F0F2F4; font-family: Geist, Inter, system-ui, sans-serif; font-size: 14px; overflow: hidden">
+  <canvas ref="{{setCanvas}}" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+
+  <header class="glass-lite" style="position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.06); min-height: 52px; box-sizing: border-box">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F0F2F4" stroke-width="2" aria-hidden="true"><path d="M4 7c4-3 12-3 16 0M4 12c4-3 12-3 16 0M4 17c4-3 12-3 16 0"/></svg>
+      <span style="font-size: 15px; font-weight: 600; letter-spacing: -0.01em">Playbook</span>
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 4px; margin-left: 8px">
+      <a class="chip" href="Main.dc.html" style="height: 30px; display: flex; align-items: center; padding: 0 14px; border-radius: 48px; background: rgba(255,255,255,.04); color: rgba(251,251,251,.8); font-size: 13px; font-weight: 500">Board</a>
+      <a class="chip" href="#" aria-current="page" style="height: 30px; display: flex; align-items: center; padding: 0 14px; border-radius: 48px; background: rgba(255,255,255,.14); color: #fbfbfb; font-size: 13px; font-weight: 500">Insights</a>
+    </nav>
+    <span style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #8C95A1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>Drag widgets to rearrange</span>
+    <button class="chip" onClick="{{reset}}" style="height: 34px; padding: 0 16px; border-radius: 48px; border: 0; background: rgba(255,255,255,.04); color: #F0F2F4; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer">Reset layout</button>
+  </header>
+
+  <main style="position: relative; z-index: 1; max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 24px 28px 48px; display: flex; flex-direction: column; gap: 18px">
+    <div class="in" style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 13px; color: #A7AFBA">Take-home sprint · demo data</span>
+      <h1 style="margin: 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; color: #F0F2F4">Insights</h1>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); grid-auto-flow: dense; gap: 16px">
+      <sc-for list="{{widgets}}" as="wd" hint-placeholder-count="6">
+        <section class="mat w edge in" onMouseMove="{{edge}}" aria-label="{{wd.title}}" onDragOver="{{wd.onDragOver}}" onDrop="{{wd.onDrop}}" style="grid-column: {{wd.span}}; border-radius: 26px; border: 1px solid {{wd.border}}; padding: 18px 20px 20px; animation-delay: {{wd.delay}}; display: flex; flex-direction: column; gap: 16px; min-height: 220px; box-sizing: border-box; opacity: {{wd.opacity}}">
+          <div style="display: flex; align-items: center; gap: 10px">
+            <h2 style="margin: 0; font-size: 17px; font-weight: 600; color: #F0F2F4">{{wd.title}}</h2>
+            <span style="font-size: 12px; color: #8C95A1">{{wd.sub}}</span>
+            <button class="handle chip" draggable="true" onDragStart="{{wd.onDragStart}}" onDragEnd="{{wd.onDragEnd}}" aria-label="Move {{wd.title}} widget" style="margin-left: auto; width: 28px; height: 28px; border-radius: 48px; border: 0; background: rgba(255,255,255,.04); color: #F0F2F4; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>
+          </div>
+
+          <sc-if value="{{wd.isFlow}}" hint-placeholder-val="{{ false }}">
+            <div style="flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: end; min-height: 180px; padding: 18px 18px 14px; border-radius: 16px; background: rgba(4,5,6,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05)">
+              <sc-for list="{{flow}}" as="f" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column; align-items: stretch; gap: 10px; height: 100%; justify-content: flex-end">
+                  <span class="mono" style="font-size: 30px; font-weight: 500; letter-spacing: -0.04em; line-height: 1">{{f.n}}</span>
+                  <div class="grow" style="height: {{f.h}}; min-height: 6px; border-radius: 10px 10px 4px 4px; background: {{f.fill}}; box-shadow: inset 0 1px 0 rgba(255,255,255,.3)"></div>
+                  <span style="font-size: 12px; color: #A7AFBA">{{f.name}}</span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{wd.isDone}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 14px">
+              <div style="display: flex; align-items: baseline; gap: 10px"><span class="mono" style="font-size: 56px; font-weight: 500; letter-spacing: -0.05em; line-height: 1; color: #F0F2F4">{{pct}}%</span><span style="font-size: 13px; color: #8C95A1">{{done}} of {{total}} done</span></div>
+              <div style="height: 8px; border-radius: 99px; background: rgba(255,255,255,.06); overflow: hidden"><div class="growx" style="width: {{pctW}}; height: 100%; border-radius: 99px; background: #5FD08F; box-shadow: none"></div></div>
+              <span style="font-size: 12.5px; color: #8C95A1">{{open}} open · {{hot}} marked high or urgent</span>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{wd.isTags}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <sc-for list="{{tags}}" as="g" hint-placeholder-count="5">
+                <div style="display: grid; grid-template-columns: 76px 1fr 24px; align-items: center; gap: 12px; font-size: 12.5px">
+                  <span style="display: flex; align-items: center; gap: 7px; color: #F0F2F4"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{g.color}}"></span>{{g.name}}</span>
+                  <div style="height: 6px; border-radius: 99px; background: rgba(255,255,255,.05)"><div class="growx" style="width: {{g.w}}; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #4a4e55, #A7AFBA)"></div></div>
+                  <span style="font-family: 'Geist Mono', monospace; color: #A7AFBA; text-align: right">{{g.n}}</span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{wd.isDue}}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+              <sc-for list="{{due}}" as="d" hint-placeholder-count="4">
+                <li style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.05); font-size: 13px">
+                  <span style="width: 46px; flex: none; font-family: 'Geist Mono', monospace; font-size: 12px; color: #F0F2F4">{{d.due}}</span>
+                  <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{d.title}}</span>
+                  <span style="font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.05); color: #A7AFBA">{{d.colName}}</span>
+                </li>
+              </sc-for>
+            </ul>
+          </sc-if>
+
+          <sc-if value="{{wd.isPrio}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 16px">
+              <div style="display: flex; height: 14px; gap: 3px">
+                <sc-for list="{{prio}}" as="p" hint-placeholder-count="4"><div class="growx" style="width: {{p.w}}; border-radius: 4px; background: {{p.fill}}"></div></sc-for>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+                <sc-for list="{{prio}}" as="p" hint-placeholder-count="4"><span style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #A7AFBA"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{p.fill}}"></span>{{p.name}}<span style="margin-left: auto; font-family: 'Geist Mono', monospace; color: #F0F2F4">{{p.n}}</span></span></sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{wd.isSession}}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: 13px">
+              <li style="display: flex; align-items: center; gap: 10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5FD08F" stroke-width="2.2" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Anonymous session active<span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8C95A1">guest</span></li>
+              <li style="display: flex; align-items: center; gap: 10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5FD08F" stroke-width="2.2" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Row-level security on tasks<span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8C95A1">auth.uid()</span></li>
+              <li style="display: flex; align-items: center; gap: 10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5FD08F" stroke-width="2.2" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Changes saved as you move cards<span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 12px; color: #8C95A1">live</span></li>
+            </ul>
+          </sc-if>
+        </section>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+const TASKS = [
+  { col: 'backlog', title: 'Keyboard shortcuts for moving cards', tag: 'Feature', prio: 'Medium', due: '' },
+  { col: 'backlog', title: 'README: setup, schema and RLS notes', tag: 'Docs', prio: 'Low', due: 'Dec 20' },
+  { col: 'backlog', title: 'Record the 3-minute intro video', tag: 'Content', prio: 'High', due: 'Dec 18' },
+  { col: 'progress', title: 'Drag and drop between columns', tag: 'Feature', prio: 'Urgent', due: 'Dec 8' },
+  { col: 'progress', title: 'Empty states for every column', tag: 'Design', prio: 'Medium', due: 'Dec 10' },
+  { col: 'review', title: 'RLS: tasks visible only to auth.uid()', tag: 'Security', prio: 'High', due: 'Dec 9' },
+  { col: 'review', title: 'Optimistic updates with rollback on error', tag: 'Feature', prio: 'Medium', due: '' },
+  { col: 'done', title: 'Supabase anonymous sign-in', tag: 'Infra', prio: 'High', due: '' },
+  { col: 'done', title: 'Schema: tasks with column and position', tag: 'Infra', prio: 'Medium', due: '' },
+  { col: 'done', title: 'Deploy preview to Vercel', tag: 'Infra', prio: 'Low', due: '' }
+];
+const COLS = [
+  { id: 'backlog', name: 'Backlog', fill: '#8C95A1', glow: 'transparent' },
+  { id: 'progress', name: 'In Progress', fill: '#FFB800', glow: 'transparent' },
+  { id: 'review', name: 'In Review', fill: '#8B3DFF', glow: 'transparent' },
+  { id: 'done', name: 'Done', fill: '#5FD08F', glow: 'transparent' }
+];
+const TAGS = { Feature: '#8B3DFF', Infra: '#B8B8B8', Design: '#7CFC5A', Security: '#FF5A1F', Docs: '#FFB800', Content: '#91C4FF' };
+const WIDGETS = {
+  flow: { title: 'Flow', sub: 'Tasks per column', span: 'span 2', isFlow: true },
+  done: { title: 'Completion', sub: 'Whole board', span: 'span 1', isDone: true },
+  tags: { title: 'By label', sub: 'All tasks', span: 'span 1', isTags: true },
+  due: { title: 'Due next', sub: 'Open tasks with dates', span: 'span 1', isDue: true },
+  prio: { title: 'Priority mix', sub: 'Open tasks', span: 'span 1', isPrio: true },
+  session: { title: 'Session', sub: 'Auth and data', span: 'span 1', isSession: true }
+};
+const GLYPHS = '.·:;-=+*%#@/\\|<>[]{}()01xo░▒';
+const DEFAULT = ['flow', 'done', 'tags', 'due', 'prio', 'session'];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { order: DEFAULT, dragId: null, overId: null };
+    this.mouse = { x: -999, y: -999 }; this.trail = []; this.ripples = [];
+    this.setCanvas = (el) => { if (el && el !== this.cv) { this.cv = el; cancelAnimationFrame(this.raf); if (this.ro) this.ro.disconnect(); this.startGlyphs(); } };
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); if (this.ro) this.ro.disconnect(); }
+  // ASCII glyph field: random characters lit by drifting glows, a cursor trail, click ripples and sparkles.
+  startGlyphs() {
+    const cv = this.cv; if (!cv || this.props.glyphs === false) return;
+    const ctx = cv.getContext('2d'); if (!ctx) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const CELL = 15; let W = 0, H = 0, cols = 0, rows = 0, grid = [], base = null, sparks = [];
+    const resize = () => {
+      const r = cv.parentElement.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cols = Math.ceil(W / CELL); rows = Math.ceil(H / CELL);
+      grid = Array.from({ length: cols * rows }, () => (Math.random() * GLYPHS.length) | 0);
+      base = document.createElement('canvas'); base.width = cv.width; base.height = cv.height; paintBase(dpr);
+    };
+    const paintBase = (dpr) => {
+      const b = base.getContext('2d'); b.setTransform(dpr, 0, 0, dpr, 0, 0); b.clearRect(0, 0, W, H);
+      b.font = '500 10px "Geist Mono", monospace'; b.textBaseline = 'top';
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const k = j * cols + i; const a = 0.028 + ((k * 9301 + 49297) % 233280) / 233280 * 0.03;
+        b.fillStyle = 'rgba(190,205,225,' + a.toFixed(3) + ')'; b.fillText(GLYPHS[grid[k]], i * CELL + 3, j * CELL + 2);
+      }
+    };
+    resize();
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(() => resize()); this.ro.observe(cv.parentElement); }
+    let last = 0, lastBase = 0;
+    const frame = (now) => {
+      this.raf = requestAnimationFrame(frame);
+      if (now - last < 33) return; last = now;
+      const t = now / 1000; const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (now - lastBase > 900) { for (let n = 0; n < 60; n++) grid[(Math.random() * grid.length) | 0] = (Math.random() * GLYPHS.length) | 0; paintBase(dpr); lastBase = now; }
+      ctx.clearRect(0, 0, W, H); ctx.drawImage(base, 0, 0, W, H);
+      ctx.font = '500 10px "Geist Mono", monospace'; ctx.textBaseline = 'top';
+      const glows = [
+        { x: W * (0.25 + 0.18 * Math.sin(t * 0.13)), y: H * (0.22 + 0.12 * Math.cos(t * 0.11)), r: 260, a: 0.2 },
+        { x: W * (0.72 + 0.15 * Math.cos(t * 0.09)), y: H * (0.55 + 0.2 * Math.sin(t * 0.07)), r: 320, a: 0.16 },
+        { x: W * (0.5 + 0.3 * Math.sin(t * 0.05 + 2)), y: H * (0.85 + 0.1 * Math.cos(t * 0.12)), r: 240, a: 0.12 }
+      ];
+      const m = this.mouse; this.trail.push({ x: m.x, y: m.y, t }); while (this.trail.length > 14) this.trail.shift();
+      this.ripples = this.ripples.filter((rp) => t - rp.t < 1.4);
+      const lit = (x, y) => {
+        let v = 0;
+        for (const g of glows) { const dx = x - g.x, dy = y - g.y; v += g.a * Math.exp(-(dx * dx + dy * dy) / (2 * g.r * g.r * 0.25)); }
+        for (let q = 0; q < this.trail.length; q += 2) { const p = this.trail[q]; const dx = x - p.x, dy = y - p.y; const d2 = dx * dx + dy * dy; if (d2 < 9000) v += 0.35 * (q / this.trail.length) * Math.exp(-d2 / 1800); }
+        for (const rp of this.ripples) { const age = t - rp.t; const rad = age * 520; const d = Math.hypot(x - rp.x, y - rp.y); const w = Math.abs(d - rad); if (w < 26) v += 0.5 * (1 - age / 1.4) * (1 - w / 26); }
+        return v;
+      };
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const x = i * CELL + 3, y = j * CELL + 2; const v = lit(x, y);
+        if (v < 0.04) continue;
+        ctx.fillStyle = 'rgba(200,222,255,' + Math.min(0.75, v).toFixed(3) + ')'; ctx.fillText(GLYPHS[grid[j * cols + i]], x, y);
+      }
+      for (let n = 0; n < 5; n++) sparks.push({ i: (Math.random() * grid.length) | 0, life: 1 });
+      sparks = sparks.filter((s) => (s.life -= 0.06) > 0);
+      for (const s of sparks) { const i = s.i % cols, j = (s.i / cols) | 0; ctx.fillStyle = 'rgba(235,244,255,' + (s.life * 0.55).toFixed(3) + ')'; ctx.fillText(GLYPHS[grid[s.i]], i * CELL + 3, j * CELL + 2); }
+    };
+    if (reduce) { ctx.clearRect(0, 0, W, H); ctx.drawImage(base, 0, 0, W, H); } else this.raf = requestAnimationFrame(frame);
+  }
+
+  drop(targetId) {
+    const { order, dragId } = this.state;
+    if (!dragId || dragId === targetId) return this.setState({ dragId: null, overId: null });
+    const next = order.filter((id) => id !== dragId);
+    next.splice(next.indexOf(targetId), 0, dragId);
+    this.setState({ order: next, dragId: null, overId: null });
+  }
+  renderVals() {
+    const { order, dragId, overId } = this.state;
+    const total = TASKS.length;
+    const done = TASKS.filter((t) => t.col === 'done').length;
+    const open = TASKS.filter((t) => t.col !== 'done');
+    const pct = Math.round((done / total) * 100);
+    const colCounts = COLS.map((c) => TASKS.filter((t) => t.col === c.id).length);
+    const maxCol = Math.max(...colCounts);
+    const flow = COLS.map((c, i) => ({ ...c, n: colCounts[i], h: Math.round((colCounts[i] / maxCol) * 120) + 'px' }));
+    const tagNames = Object.keys(TAGS).filter((g) => TASKS.some((t) => t.tag === g));
+    const tagCounts = tagNames.map((g) => TASKS.filter((t) => t.tag === g).length);
+    const maxTag = Math.max(...tagCounts);
+    const tags = tagNames.map((g, i) => ({ name: g, color: TAGS[g], n: tagCounts[i], w: (tagCounts[i] / maxTag) * 100 + '%' })).sort((a, b) => b.n - a.n);
+    const colName = (id) => COLS.find((c) => c.id === id).name;
+    const due = open.filter((t) => t.due).sort((a, b) => parseInt(a.due.slice(4)) - parseInt(b.due.slice(4))).map((t) => ({ ...t, colName: colName(t.col) }));
+    const P = [['Urgent', '#F2777A'], ['High', '#F0F2F4'], ['Medium', '#8C95A1'], ['Low', '#3A4048']];
+    const prio = P.map(([name, fill]) => { const n = open.filter((t) => t.prio === name).length; return { name, fill, n, w: (n / open.length) * 100 + '%' }; });
+    const widgets = order.map((id) => ({
+      id, ...WIDGETS[id],
+      isFlow: !!WIDGETS[id].isFlow, isDone: !!WIDGETS[id].isDone, isTags: !!WIDGETS[id].isTags, isDue: !!WIDGETS[id].isDue, isPrio: !!WIDGETS[id].isPrio, isSession: !!WIDGETS[id].isSession,
+      opacity: dragId === id ? 0.4 : 1,
+      border: overId === id && dragId && dragId !== id ? 'rgba(85,207,255,.6)' : 'transparent',
+      delay: order.indexOf(id) * 40 + 'ms',
+      onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); this.setState({ dragId: id }); },
+      onDragEnd: () => this.setState({ dragId: null, overId: null }),
+      onDragOver: (e) => { e.preventDefault(); if (this.state.overId !== id) this.setState({ overId: id }); },
+      onDrop: (e) => { e.preventDefault(); this.drop(id); }
+    }));
+    return {
+      widgets, flow, tags, due, prio, total, done, pct,
+      pctW: pct + '%', open: open.length,
+      hot: open.filter((t) => t.prio === 'High' || t.prio === 'Urgent').length,
+      reset: () => this.setState({ order: DEFAULT }),
+      setCanvas: this.setCanvas,
+      edge: (e) => { const el = e.currentTarget; const r = el.getBoundingClientRect(); el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px'); },
+      onRootMove: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; },
+      onRootDown: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.ripples.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() / 1000 }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
