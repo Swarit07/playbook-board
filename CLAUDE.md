@@ -47,7 +47,7 @@ npm run dev          # local dev server
 npm run build        # type-check and production build
 npm run preview      # serve the production build on port 4173
 npm run typecheck
-npm run lint         # ESLint, then Prettier in check mode
+npm run lint         # ESLint, Prettier in check mode, then the design-token check
 npm run format       # Prettier in write mode
 npm test             # unit tests (Vitest)
 npm run test:e2e     # end-to-end tests (Playwright; builds and serves the app itself)
