@@ -129,6 +129,12 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Decision.** Any other path redirects to `/`, replacing the history entry so Back does not return to it.
 **Cost.** A mistyped link loses its path without saying so.
 
+### D23. Lit glyphs capped at 0.55, below the mockup's 0.75
+
+**Context.** In the mockup, glyphs lit by a glow, the pointer trail, a ripple, or a sparkle reach 0.75 opacity where those lights overlap. The page title is the one piece of text that sits on the bare canvas. Over a glyph lit to 0.75 it falls to 2.15:1, under the 3:1 that large text needs.
+**Decision.** The resting field stays at 3 to 6%. Lit glyphs may be brighter but never above `--glyph-lit-max`, set to 0.55. At that cap the title keeps 3.7:1 over a lit glyph and 3.1:1 over a sparkle. Each light peaks at or below 0.55 on its own, so the cap only clips overlapping lights. An end-to-end test reads the real tokens and fails if the title drops below 3:1.
+**Cost.** Where lights overlap, the field is a little dimmer than in the mockup. Raising the cap means fixing the title's contrast some other way.
+
 ## Departures from the mockup
 
 The mockup in `design/` decides how the app looks. In these places the app intentionally behaves differently.
