@@ -149,9 +149,9 @@ describe("Board", () => {
       task({ status: "in_review" }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Move Write docs right to In Review" }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Moved Write docs to In Review, position 2 of 2",
-    );
+    // dnd kit adds a second, always empty, live region; the board's own one speaks.
+    const spoken = screen.getAllByRole("status").map((region) => region.textContent);
+    expect(spoken).toContain("Moved Write docs to In Review, position 2 of 2");
   });
 
   it("keeps focus on the moved card after it lands in the next column", () => {
@@ -205,12 +205,10 @@ describe("TaskCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows a quiet placeholder for a task that has no number yet", () => {
-    // An optimistic row exists before the database assigns its number.
-    const optimistic = { ...task({ title: "Just made" }), number: undefined as unknown as number };
-    renderBoard([optimistic]);
+  it("shows a quiet placeholder for an optimistic task, which arrives with number 0", () => {
+    renderBoard([task({ title: "Just made", number: 0 })]);
     const card = screen.getByRole("article", { name: "Just made" });
-    expect(card).not.toHaveTextContent(/PB-undefined|PB-NaN|PB-0/);
+    expect(card).not.toHaveTextContent(/PB-0/);
     expect(within(card).getByText("Key pending")).toBeInTheDocument();
   });
 });

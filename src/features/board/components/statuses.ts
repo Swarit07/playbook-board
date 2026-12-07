@@ -1,7 +1,6 @@
-import type { Database } from "../../../types/database";
+import type { Task, TaskStatus } from "../data/types";
 
-export type Task = Database["public"]["Tables"]["tasks"]["Row"];
-export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
+export type { Task, TaskStatus } from "../data/types";
 
 export interface StatusInfo {
   id: TaskStatus;
@@ -46,4 +45,13 @@ export function groupByStatus(tasks: readonly Task[]): Record<TaskStatus, Task[]
   }
   for (const list of Object.values(groups)) list.sort((a, b) => a.position - b.position);
   return groups;
+}
+
+/** Drop-target ids for the column wells, kept apart from task ids. */
+const COLUMN_PREFIX = "column:";
+export const columnDropId = (status: TaskStatus) => `${COLUMN_PREFIX}${status}`;
+export function statusOfDropId(id: string): TaskStatus | null {
+  if (!id.startsWith(COLUMN_PREFIX)) return null;
+  const status = id.slice(COLUMN_PREFIX.length);
+  return STATUSES.some((info) => info.id === status) ? (status as TaskStatus) : null;
 }
