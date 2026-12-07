@@ -94,7 +94,7 @@ describe("useBoardFilters", () => {
     expect(result.current.hook.filters.quick).toBe("urgent_high");
   });
 
-  it("keeps every typed letter while the URL catches up", () => {
+  it("keeps every typed letter", () => {
     const { result } = setup("/");
     act(() => {
       result.current.hook.update({ ...NO_FILTERS, text: "A" });
