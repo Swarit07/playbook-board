@@ -11,6 +11,7 @@ const callbacks = () => ({
   onPriorityChange: vi.fn(),
   onDueDateChange: vi.fn(),
   onDescriptionCommit: vi.fn(),
+  onDelete: vi.fn(),
 });
 
 function renderDrawer(task: Task) {

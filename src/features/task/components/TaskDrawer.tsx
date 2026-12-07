@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import { CloseIcon } from "../../../components/icons";
+import { CloseIcon, TrashIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
 import { TaskKey } from "../../board/components/TaskKey";
 import type { Task, TaskStatus } from "../../board/data/types";
@@ -30,6 +30,8 @@ interface TaskDrawerProps {
   onDueDateChange: (date: string | null) => void;
   /** On blur, only when changed; empty becomes null. */
   onDescriptionCommit: (text: string | null) => void;
+  /** The Delete button. No confirmation: the page undoes it from a toast (D19). */
+  onDelete: () => void;
 }
 
 /**
@@ -77,6 +79,7 @@ function DrawerPanel({
   onPriorityChange,
   onDueDateChange,
   onDescriptionCommit,
+  onDelete,
 }: Omit<TaskDrawerProps, "onClose"> & {
   task: Task;
   escapeRef: RefObject<(() => boolean) | null>;
@@ -120,8 +123,15 @@ function DrawerPanel({
           <div data-slot="status" className="flex items-center">
             <StatusMenu status={task.status} onChange={onStatusChange} />
           </div>
-          {/* Actions on the whole task, such as Delete, go here, before Close. */}
-          <div data-slot="actions" className="ml-auto flex items-center gap-0.5" />
+          <div data-slot="actions" className="ml-auto flex items-center gap-0.5">
+            <IconButton
+              label="Delete task"
+              onClick={onDelete}
+              className="size-7.5 bg-transparent text-fg-2"
+            >
+              <TrashIcon />
+            </IconButton>
+          </div>
           <Dialog.Close
             render={
               <IconButton label="Close task" className="size-7.5 bg-transparent text-fg-1">

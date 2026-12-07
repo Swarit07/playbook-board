@@ -57,6 +57,7 @@
 
   --control-hover: rgba(255, 255, 255, 0.08);
   --control-selected: #2e333a; /* the chosen segment of a segmented control */
+  --disabled-opacity: 0.5;
   --scrim: rgba(0, 0, 0, 0.5);
 
   /* 2. Pane depth: one shadow recipe */

@@ -40,6 +40,7 @@ const fieldCallbacks = () => ({
   onPriorityChange: vi.fn(),
   onDueDateChange: vi.fn(),
   onDescriptionCommit: vi.fn(),
+  onDelete: vi.fn(),
 });
 
 const titleField = () => screen.getByRole("textbox", { name: "Title" });
