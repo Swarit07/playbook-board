@@ -28,6 +28,14 @@ describe("demo task ids", () => {
     expect(readDemoTaskIds(OTHER)).toEqual([]);
   });
 
+  it("keeps the newest ids past the cap", () => {
+    rememberDemoTasks(GUEST, ids(DEMO_IDS_CAP));
+    rememberDemoTasks(GUEST, ["00000000-0000-4000-8000-ffffffffffff"]);
+    const kept = readDemoTaskIds(GUEST);
+    expect(kept).toHaveLength(DEMO_IDS_CAP);
+    expect(kept.at(-1)).toBe("00000000-0000-4000-8000-ffffffffffff");
+  });
+
   it("adds to what is remembered without repeating an id", () => {
     rememberDemoTasks(GUEST, ids(2));
     rememberDemoTasks(GUEST, ids(3));

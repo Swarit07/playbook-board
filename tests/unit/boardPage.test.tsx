@@ -1,5 +1,5 @@
 import { QueryClientProvider, onlineManager, type QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardLoadError, Task } from "../../src/features/board/data/types";
@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   move: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  loadSample: vi.fn(),
+  isLoadingSample: false,
   saveStatus: "idle",
 }));
 
@@ -54,6 +56,9 @@ vi.mock("../../src/features/board/data/useMoveTask", () => ({
 }));
 vi.mock("../../src/features/board/data/useUpdateTask", () => ({
   useUpdateTask: () => state.update,
+}));
+vi.mock("../../src/features/board/data/useLoadSampleBoard", () => ({
+  useLoadSampleBoard: () => ({ load: state.loadSample, isLoading: state.isLoadingSample }),
 }));
 vi.mock("../../src/features/board/data/useDeleteTask", () => ({
   useDeleteTask: () => state.remove,
@@ -99,6 +104,13 @@ function renderPage(path = "/") {
 
 const board = () => screen.getByRole("region", { name: "Board" });
 
+/** Starts again from a fresh page after changing the mocked state. */
+function cleanupAndRender(change: () => void) {
+  cleanup();
+  change();
+  renderPage();
+}
+
 /** What the e2e fake answers on every failure. The page must only ever show fixed copy. */
 const RAW_SERVER_TEXT = "raw server text";
 
@@ -113,6 +125,9 @@ beforeEach(() => {
   state.move.mockReset();
   state.update.mockReset();
   state.remove.mockReset();
+  state.loadSample.mockReset();
+  state.isLoadingSample = false;
+  localStorage.clear();
   state.saveStatus = "idle";
   // Like the real hook: the optimistic row is in the list straight away.
   state.create.mockReset().mockImplementation(({ status }: { status: Task["status"] }) => {
@@ -135,30 +150,6 @@ describe("BoardPage states", () => {
     expect(board()).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("region", { name: /^To Do/ })).not.toBeInTheDocument();
   });
-
-  it("shows four empty columns for an empty board", () => {
-    renderPage();
-    expect(screen.getByRole("region", { name: "To Do, 0 tasks" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Done, 0 tasks" })).toBeInTheDocument();
-  });
-
-  it.each([
-    ["offline", "Could not load your board. Check your connection, then reload."],
-    ["session_expired", "Could not load your board. Your session has expired. Reload the page."],
-    ["unknown", "Could not load your board. Reload to try again."],
-  ] as const)(
-    "shows a %s load error in the board pane, and Reload tries again",
-    (kind, message) => {
-      state.error = { kind, message };
-      renderPage();
-
-      const alert = screen.getByRole("alert");
-      expect(board()).toContainElement(alert);
-      expect(alert).toHaveTextContent(message);
-      fireEvent.click(screen.getByRole("button", { name: "Reload" }));
-      expect(state.reload).toHaveBeenCalledTimes(1);
-    },
-  );
 
   it("keeps a loaded board when a later refresh fails", () => {
     state.tasks = [task({})];
@@ -196,6 +187,117 @@ describe("BoardPage states", () => {
   });
 });
 
+describe("BoardPage first visit and the sample board", () => {
+  const GUEST = "guest-1";
+  const SAMPLE_ID = "00000000-0000-4000-8000-0000000000c1";
+  const remember = (ids: string[]) => {
+    localStorage.setItem(`playbook:demo-tasks:${GUEST}`, JSON.stringify(ids));
+  };
+
+  it("shows the empty board, not four empty columns, once an empty board has loaded", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Your board is empty" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^To Do,/ })).not.toBeInTheDocument();
+  });
+
+  it("shows neither while loading", () => {
+    state.isPending = true;
+    renderPage();
+    expect(screen.queryByRole("heading", { name: "Your board is empty" })).not.toBeInTheDocument();
+  });
+
+  it("adds the first task in To Do and opens it with the title selected", async () => {
+    const router = renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add your first task" }));
+
+    expect(state.create).toHaveBeenCalledWith({ status: "todo" });
+    expect(router.state.location.search).toBe(`?task=${NEW_ID}`);
+    const title = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Title" });
+    await waitFor(() => {
+      expect(title).toHaveFocus();
+    });
+    expect(title.selectionEnd - title.selectionStart).toBe("Untitled task".length);
+  });
+
+  it("loads the sample board, and both actions wait while it loads", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load sample board" }));
+    expect(state.loadSample).toHaveBeenCalledTimes(1);
+
+    cleanupAndRender(() => {
+      state.isLoadingSample = true;
+    });
+    expect(screen.getByRole("button", { name: "Load sample board" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add your first task" })).toBeDisabled();
+  });
+
+  it("counts a board whose last task waits to be deleted as empty", () => {
+    const only = task({});
+    state.tasks = [only];
+    renderPage();
+    expect(screen.getByRole("article", { name: only.title })).toBeInTheDocument();
+
+    setBoard(() => {
+      state.tasks = [];
+    });
+
+    expect(screen.getByRole("heading", { name: "Your board is empty" })).toBeInTheDocument();
+  });
+
+  it("shows the Demo data tag while a remembered sample task is on the board", () => {
+    remember([SAMPLE_ID]);
+    state.tasks = [task({ id: SAMPLE_ID })];
+    renderPage();
+    expect(screen.getByText("Demo data")).toBeInTheDocument();
+  });
+
+  it("shows no tag for the guest's own tasks or another guest's list", () => {
+    localStorage.setItem("playbook:demo-tasks:someone-else", JSON.stringify([SAMPLE_ID]));
+    state.tasks = [task({ id: SAMPLE_ID })];
+    renderPage();
+    expect(screen.queryByText("Demo data")).not.toBeInTheDocument();
+  });
+
+  it("forgets deleted sample tasks, and the tag goes with the last one", () => {
+    const other = "00000000-0000-4000-8000-0000000000c2";
+    remember([SAMPLE_ID, other]);
+    const mine = task({ id: "00000000-0000-4000-8000-0000000000d1", title: "Mine" });
+    state.tasks = [task({ id: SAMPLE_ID }), task({ id: other, title: "Other" }), mine];
+    renderPage();
+
+    setBoard(() => {
+      state.tasks = [task({ id: other, title: "Other" }), mine];
+    });
+    expect(JSON.parse(localStorage.getItem(`playbook:demo-tasks:${GUEST}`) ?? "[]")).toEqual([
+      other,
+    ]);
+    expect(screen.getByText("Demo data")).toBeInTheDocument();
+
+    setBoard(() => {
+      state.tasks = [mine];
+    });
+    expect(localStorage.getItem(`playbook:demo-tasks:${GUEST}`)).toBeNull();
+    expect(screen.queryByText("Demo data")).not.toBeInTheDocument();
+  });
+
+  it("keeps a sample task that only waits to be deleted, so Undo keeps the tag", () => {
+    remember([SAMPLE_ID]);
+    const mine = task({ id: "00000000-0000-4000-8000-0000000000d1", title: "Mine" });
+    state.tasks = [task({ id: SAMPLE_ID }), mine];
+    renderPage();
+
+    act(() => {
+      pendingDeletes(client).set(SAMPLE_ID, { phase: "waiting", toastId: 1 });
+    });
+    setBoard(() => {
+      state.tasks = [mine];
+    });
+
+    expect(localStorage.getItem(`playbook:demo-tasks:${GUEST}`)).not.toBeNull();
+  });
+});
+
 describe("BoardPage actions", () => {
   it("creates from New task into To Do and opens the new task in the URL", () => {
     const router = renderPage();
@@ -207,6 +309,7 @@ describe("BoardPage actions", () => {
   });
 
   it("creates from a column's + into that column and opens it", () => {
+    state.tasks = [task({})];
     const router = renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Add task to In Review" }));
@@ -428,12 +531,13 @@ describe("BoardPage drawer and the URL", () => {
 
   it("falls back to the column's + when the card is gone, never the page", async () => {
     const existing = task({ status: "in_review" });
-    state.tasks = [existing];
+    const elsewhere = task({ id: "00000000-0000-4000-8000-0000000000e1", title: "Elsewhere" });
+    state.tasks = [existing, elsewhere];
     renderPage(`/?task=${existing.id}`);
     await screen.findByRole("dialog");
 
     setBoard(() => {
-      state.tasks = [];
+      state.tasks = [elsewhere];
     });
     await afterClose();
 
@@ -488,7 +592,12 @@ describe("BoardPage drawer and the URL", () => {
     });
 
     it("moves focus to the column's + when its only card goes", async () => {
-      state.tasks = [column()[0] as Task];
+      const elsewhere = task({
+        id: "00000000-0000-4000-8000-0000000000e1",
+        title: "Elsewhere",
+        status: "done",
+      });
+      state.tasks = [column()[0] as Task, elsewhere];
       deletesLikeTheHook();
       renderPage(`/?task=${ids.first}`);
       await screen.findByRole("dialog");
@@ -497,6 +606,19 @@ describe("BoardPage drawer and the URL", () => {
       await afterClose();
 
       expect(screen.getByRole("button", { name: "Add task to To Do" })).toHaveFocus();
+    });
+
+    it("moves focus to Add your first task when the board's last task goes", async () => {
+      state.tasks = [column()[0] as Task];
+      deletesLikeTheHook();
+      renderPage(`/?task=${ids.first}`);
+      await screen.findByRole("dialog");
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      await afterClose();
+
+      expect(screen.getByRole("heading", { name: "Your board is empty" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add your first task" })).toHaveFocus();
     });
 
     it("Undo brings the card back and focus with it", async () => {

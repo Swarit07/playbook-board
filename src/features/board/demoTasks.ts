@@ -69,7 +69,8 @@ function write(guestId: string, ids: readonly string[]) {
   const key = keyOf(guestId);
   try {
     if (ids.length === 0) storage()?.removeItem(key);
-    else storage()?.setItem(key, JSON.stringify(ids.slice(0, DEMO_IDS_CAP)));
+    // Past the cap, the newest ids are the ones worth keeping.
+    else storage()?.setItem(key, JSON.stringify(ids.slice(-DEMO_IDS_CAP)));
   } catch {
     // Storage refused: no tag, no error.
   }

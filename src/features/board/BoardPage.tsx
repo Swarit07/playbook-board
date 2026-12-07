@@ -5,16 +5,20 @@ import { sortByPosition, positionBetween } from "../../lib/position";
 import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
 import { Board, type TaskStatus } from "./components/Board";
+import { DemoDataTag } from "./components/DemoDataTag";
+import { EmptyBoard } from "./components/EmptyBoard";
 import { STATUSES } from "./components/statuses";
 import { usePendingDeletes } from "./data/pendingDeletes";
 import { useSaveError } from "./data/saveFailures";
 import { useCreateTask } from "./data/useCreateTask";
 import { useDeleteTask } from "./data/useDeleteTask";
+import { useLoadSampleBoard } from "./data/useLoadSampleBoard";
 import { useMoveTask } from "./data/useMoveTask";
 import type { Task } from "./data/types";
 import { useTasks } from "./data/useTasks";
 import { useTaskSaveStatus } from "./data/useTaskSaveStatus";
 import { useUpdateTask } from "./data/useUpdateTask";
+import { forgetMissingDemoTasks, useDemoTaskIds } from "./demoTasks";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
 
@@ -33,6 +37,19 @@ export function BoardPage() {
   // A failed refresh of a board that is already on screen keeps the board; the next save or
   // refresh tries again.
   const loadFailed = error !== null && !isPending && tasks.length === 0;
+  const sample = useLoadSampleBoard();
+  // A loaded board with no task on it, counting tasks waiting to be deleted as gone.
+  const empty = !isPending && !loadFailed && tasks.length === 0;
+
+  // Every row the server gave carries the guest's id; an optimistic row has none yet.
+  const guestId = tasks.find((task) => task.user_id !== "")?.user_id ?? null;
+  const demoIds = useDemoTaskIds(guestId);
+  const showDemoTag = demoIds.some((id) => tasks.some((task) => task.id === id));
+  useEffect(() => {
+    if (!guestId || isPending || loadFailed) return;
+    // A task waiting to be deleted may still come back with Undo, so it is not forgotten yet.
+    forgetMissingDemoTasks(guestId, new Set([...tasks.map((task) => task.id), ...pendingDeletes]));
+  }, [guestId, isPending, loadFailed, tasks, pendingDeletes]);
 
   const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
   const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
@@ -125,7 +142,10 @@ export function BoardPage() {
     <>
       <title>Board · Playbook</title>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
+          {showDemoTag && <DemoDataTag />}
+        </div>
         <button
           type="button"
           onClick={() => {
@@ -147,6 +167,14 @@ export function BoardPage() {
       >
         {loadFailed ? (
           <BoardLoadErrorCard message={error.message} onReload={reload} />
+        ) : empty ? (
+          <EmptyBoard
+            onAddFirstTask={() => {
+              onCreate("todo");
+            }}
+            onLoadSample={sample.load}
+            isLoadingSample={sample.isLoading}
+          />
         ) : (
           <Board
             tasks={tasks}
@@ -185,7 +213,8 @@ export function BoardPage() {
 
 /**
  * Where focus goes when the drawer closes: the card's title, wherever the card now is; if the
- * card is gone, its column's "+"; failing that, the board itself. Never the page.
+ * card is gone, its column's "+"; failing that, the board's first button, or the board itself.
+ * Never the page.
  */
 function focusTarget(
   card: Pick<Task, "id" | "status"> | null,
@@ -199,7 +228,9 @@ function focusTarget(
         `button[aria-label="${CSS.escape(`Add task to ${name}`)}"]`,
       )
     : null;
-  return title ?? add ?? board;
+  // On an emptied board that is "Add your first task".
+  const first = board?.querySelector<HTMLElement>("button") ?? null;
+  return title ?? add ?? first ?? board;
 }
 
 /** A card's title button, which opens it. */
