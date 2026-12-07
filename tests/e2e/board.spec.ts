@@ -79,3 +79,35 @@ test("a card moves across all four columns by keyboard alone", async ({ page, ta
   await page.reload();
   await expect(column(page, "Done").getByRole("article", { name: title })).toBeVisible();
 });
+
+test("Tab reaches the first card from the top of the page, through the filters", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const first = column(page, "To Do").getByRole("article").first();
+  await expect(first).toBeVisible();
+  const handle = first.getByRole("button", { name: "Write onboarding checklist", exact: true });
+
+  await page.locator("main").focus();
+  const stops: string[] = [];
+  for (let step = 0; step < 60; step += 1) {
+    await page.keyboard.press("Tab");
+    const name = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("aria-label") ??
+        document.activeElement?.getAttribute("placeholder") ??
+        document.activeElement?.textContent.trim() ??
+        "",
+    );
+    stops.push(name);
+    if (await handle.evaluate((element) => element === document.activeElement)) break;
+  }
+
+  await expect(handle).toBeFocused();
+  // Every stop is in reading order: the filters come before the first column's cards.
+  const filter = stops.indexOf("Filter by title");
+  const add = stops.indexOf("Add task to To Do");
+  expect(filter).toBeGreaterThanOrEqual(0);
+  expect(add).toBeGreaterThan(filter);
+  expect(stops.at(-1)).toBe("Write onboarding checklist");
+});
