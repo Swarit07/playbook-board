@@ -27,6 +27,7 @@ interface PageResponse<T> {
  * cannot shift a later page past one it should have held. The first page also asks for the total.
  * Paging stops at an empty page, or at a short one once the total is in: a short page alone is
  * not taken as the end, since the server may return fewer rows per request than were asked for.
+ * Without a total, only an empty page ends the read.
  * A failed page fails the whole read, and past {@link MAX_PAGES} the read fails rather than loop.
  *
  * `page(after, first)` sends one request: rows with id after `after` (all when null), ordered by
@@ -41,7 +42,7 @@ export async function readAll<T extends { id: string | number }>(
     const response = await page(rows.at(-1)?.id ?? null, n === 0);
     assertOk(response);
     const data = response.data ?? [];
-    if (n === 0) total = response.count ?? 0;
+    if (n === 0) total = response.count ?? Number.POSITIVE_INFINITY;
     rows.push(...data);
     if (data.length === 0 || (data.length < PAGE_SIZE && rows.length >= total)) return rows;
   }

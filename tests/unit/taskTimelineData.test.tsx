@@ -158,6 +158,25 @@ describe("reads", () => {
     expect(view.result.current.error).toBeNull();
   });
 
+  it("page to an empty page when the first page comes back without a total", async () => {
+    server.state.maxRows = 2;
+    always(
+      (call) => call.table === "subtasks" && call.op === "select",
+      (call) => ({ ...server.commit(call), count: null }),
+    );
+    const view = renderHook(() => useSubtasks(), { wrapper });
+    await waitFor(() => {
+      expect(view.result.current.isPending).toBe(false);
+    });
+    expect(ids(view.result.current.byTask.get(T1))).toEqual([A, B, C]);
+    expect(ids(view.result.current.byTask.get(T2))).toEqual([D]);
+    expect(
+      reads()
+        .at(-1)
+        ?.filters.map((f) => f.op),
+    ).toEqual(["gt"]);
+  });
+
   it("fail with fixed copy past the page ceiling, showing no partial list", async () => {
     let next = 0;
     always(
