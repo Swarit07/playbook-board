@@ -125,9 +125,11 @@ export function BoardPage() {
   const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
   const taskSaveError = useSaveError(openTask?.id ?? null);
   // A notice belongs to the drawer it was said in: closing it, or moving to another task, ends it.
+  // One that arrived after the drawer closed is just as old, so opening ends it too.
   const noticeTask = openTask?.id ?? null;
   useEffect(() => {
     if (noticeTask === null) return;
+    saveFailures(client).closeNotices(noticeTask);
     return () => {
       saveFailures(client).closeNotices(noticeTask);
     };
