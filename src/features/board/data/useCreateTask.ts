@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { positionBetween, sortByPosition } from "../../../lib/position";
 import { queryKeys } from "../../../lib/queryKeys";
 import { insertTask, type NewTask } from "./api";
+import { TaskMissingError } from "./errors";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { createTaskInputSchema, type CreateTaskInput } from "./schemas";
 import { NO_NUMBER_YET, type Task } from "./types";
@@ -28,9 +29,10 @@ export function useCreateTask(): (input: CreateTaskInput) => Task {
     mutationFn: ({ draft }: CreateVariables) => insertTask(draft),
     onMutate: ({ row }) => writeOptimistically(client, (tasks) => [...tasks, row]),
     onError: (error, variables, snapshot) => {
-      rollBack(client, snapshot, error, "create", () => {
+      const retry = () => {
         mutate(variables);
-      });
+      };
+      rollBack(client, snapshot, error, "create", error instanceof TaskMissingError ? null : retry);
     },
     onSettled: (_data, _error, { draft }) => {
       invalidateAfter(client, draft.id);

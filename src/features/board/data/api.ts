@@ -25,8 +25,10 @@ const UNIQUE_VIOLATION = "23505";
 
 /**
  * Inserts a task with the id the browser chose. `number` is required by the generated type but
- * the database trigger always replaces it, so the placeholder is sent. A duplicate id means an
- * earlier attempt was saved and only its answer was lost, so it counts as saved.
+ * the database trigger always replaces it, so the placeholder is sent. A duplicate id usually
+ * means an earlier attempt was saved and only its answer was lost, so the id is read back: if
+ * this guest can see it, the task is saved; if not, the id belongs to a row this guest cannot
+ * reach and the task is reported missing.
  */
 export async function insertTask(task: NewTask): Promise<void> {
   const response = await boardClient()
@@ -34,8 +36,13 @@ export async function insertTask(task: NewTask): Promise<void> {
     .insert({ ...task, number: NO_NUMBER_YET })
     .select(TASK_COLUMNS)
     .single();
-  if (response.error?.code === UNIQUE_VIOLATION) return;
-  assertOk(response);
+  if (response.error?.code !== UNIQUE_VIOLATION) {
+    assertOk(response);
+    return;
+  }
+  const existing = await boardClient().from("tasks").select("id").eq("id", task.id);
+  assertOk(existing);
+  if ((existing.data ?? []).length === 0) throw new TaskMissingError();
 }
 
 /**

@@ -66,7 +66,7 @@ const next: Record<DataAction, Record<DataErrorKind, string>> = {
     offline: "Check your connection and retry.",
     forbidden: "Your session cannot change this board. Reload the page.",
     session_expired: "Your session has expired. Reload the page, then retry.",
-    missing: "Retry in a moment.",
+    missing: "Reload the page, then try again.",
     unknown: "Retry in a moment.",
   },
   move: {
