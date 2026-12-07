@@ -79,6 +79,7 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Context.** One guest's board is tens or hundreds of tasks.
 **Decision.** Fetch all tasks once. Search and filters run locally and feel instant.
 **Cost.** This would not scale to very large boards. Pagination or server-side search would be the change.
+**Filters.** The filters live in the URL beside the open task, so a reload or a shared link restores the view. The two quick filters leave Done tasks out, as the mockup does: they point at work still to do. "Due this week" runs from today to Saturday, since weeks run Sunday to Saturday, as the date picker shows them. The summary line and the panes describe the whole board, not the filtered view, as the mockup's counts do; only the columns follow the filters. A drop while filtered lands directly below the card it was dropped under in the full column, and a new task the filters would hide stays on the board until its drawer closes.
 
 ## Product
 
@@ -157,5 +158,10 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | Sample tasks always present | Empty start with "Load sample board" (D15) | Each guest's board is really theirs |
 | A "Boards" list | One row naming the current board, no "new board" | One board per guest |
 | Insights has its own top bar with pill links | Insights uses the same sidebar and top bar as the board | One navigation model on every page, and the same drawer on phones |
+| The drawer's property labels are 80px wide | 64px | Leaves room for the four priority choices on one line |
+| Due ahead marks sit on one line; Next up's Due column is 64px | Marks stack in lanes when dates are close; the Due column is 80px | Close dates stay readable, and "Today" and "Overdue" fit without clipping |
+| Due next lists as many rows as fit | Five rows, then "and N more" | The widget keeps one height whatever the board holds |
+| Insights widgets are dragged freely with mixed widths | A fixed grid; widgets reorder by keyboard or pointer, with Reset layout | Every layout stays aligned on every screen size, and reordering works without a pointer |
+| "Plan my next 3 tasks" | "What should I do next?" | It lists the next tasks; it does not plan anything (D16) |
 
 The sample board's task wording in the mockup is placeholder text. The shipped sample board uses neutral product-team tasks.
