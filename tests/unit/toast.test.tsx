@@ -1,0 +1,126 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "../../src/components/toast/Toaster";
+import {
+  TOAST_DURATION_MS,
+  dismissAllToasts,
+  showToast,
+} from "../../src/components/toast/toastStore";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  act(() => {
+    dismissAllToasts();
+  });
+  vi.useRealTimers();
+});
+
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+describe("Toaster", () => {
+  it("announces success politely and errors assertively", () => {
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "success", message: "Task created." });
+      showToast({ tone: "error", message: "Could not save the move." });
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Task created.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save the move.");
+    expect(screen.getByRole("region", { name: "Notifications" })).toBeInTheDocument();
+  });
+
+  it("disappears after 4.5 seconds, not before", () => {
+    expect(TOAST_DURATION_MS).toBe(4500);
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "success", message: "Saved." });
+    });
+
+    advance(4499);
+    expect(screen.getByText("Saved.")).toBeInTheDocument();
+    advance(1);
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("pauses while hovered and resumes with the time that was left", () => {
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "success", message: "Saved." });
+    });
+    const toast = screen.getByRole("status");
+
+    advance(3000);
+    fireEvent.pointerEnter(toast);
+    advance(10_000);
+    expect(screen.getByText("Saved.")).toBeInTheDocument();
+
+    fireEvent.pointerLeave(toast);
+    advance(1499);
+    expect(screen.getByText("Saved.")).toBeInTheDocument();
+    advance(1);
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("pauses while focus is inside it", () => {
+    const onAction = vi.fn();
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "error", message: "Failed.", action: { label: "Retry", onAction } });
+    });
+    const retry = screen.getByRole("button", { name: "Retry" });
+
+    act(() => {
+      retry.focus();
+    });
+    advance(10_000);
+    expect(screen.getByText("Failed.")).toBeInTheDocument();
+
+    act(() => {
+      retry.blur();
+    });
+    advance(TOAST_DURATION_MS);
+    expect(screen.queryByText("Failed.")).not.toBeInTheDocument();
+  });
+
+  it("runs Retry once and closes the toast", () => {
+    const onAction = vi.fn();
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "error", message: "Failed.", action: { label: "Retry", onAction } });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed.")).not.toBeInTheDocument();
+  });
+
+  it("can be dismissed with a named button", () => {
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "success", message: "Saved." });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("keeps at most three toasts, dropping the oldest", () => {
+    render(<Toaster />);
+    act(() => {
+      for (const n of [1, 2, 3, 4]) showToast({ tone: "success", message: `Toast ${String(n)}` });
+    });
+
+    expect(screen.queryByText("Toast 1")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status")).toHaveLength(3);
+  });
+});
