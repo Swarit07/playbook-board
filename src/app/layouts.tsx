@@ -47,7 +47,7 @@ export function ChromeLayout() {
         </AppShell>
       }
     >
-      <AppShell>
+      <AppShell commands>
         <Outlet />
       </AppShell>
     </SessionGate>

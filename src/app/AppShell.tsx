@@ -1,17 +1,28 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useMatches } from "react-router";
 import { useMediaQuery } from "../components/useMediaQuery";
+import { CommandHost } from "./CommandHost";
 import { isPageHandle } from "./pages";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
 const PHONE = "(max-width: 767px)";
 
-/** The chrome around a page: skip link, sidebar, sticky top bar and the main landmark. */
-export function AppShell({ children }: { children: ReactNode }) {
+/**
+ * The chrome around a page: skip link, sidebar, sticky top bar and the main landmark. With
+ * `commands`, once a guest session exists, it also holds the command menu for every page.
+ */
+export function AppShell({
+  children,
+  commands = false,
+}: {
+  children: ReactNode;
+  commands?: boolean;
+}) {
   const isPhone = useMediaQuery(PHONE);
   const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const title = useMatches()
@@ -80,6 +91,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             setNavOpen(true);
           }}
           menuButtonRef={menuButtonRef}
+          onOpenCommands={
+            commands
+              ? () => {
+                  setCommandsOpen(true);
+                }
+              : undefined
+          }
         />
         <main
           id="main"
@@ -90,6 +108,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {commands && (
+        <CommandHost
+          open={commandsOpen}
+          onOpenChange={setCommandsOpen}
+          sidebar={
+            isPhone
+              ? null
+              : {
+                  collapsed,
+                  toggle: () => {
+                    setCollapsed((value) => !value);
+                  },
+                }
+          }
+        />
+      )}
     </div>
   );
 }

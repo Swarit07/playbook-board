@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { PlusIcon } from "../../components/icons";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { todayLocal } from "../../lib/dates";
@@ -49,6 +50,8 @@ export function BoardPage() {
   const today = todayLocal();
   /** The task just created, whose drawer opens with its title selected. */
   const [justCreated, setJustCreated] = useState<string | null>(null);
+  /** A task the command menu created, which arrives with the history entry that opens it. */
+  const createdByMenu = createdTaskOf(useLocation().state);
 
   // A failed refresh of a board that is already on screen keeps the board; the next save or
   // refresh tries again.
@@ -284,7 +287,9 @@ export function BoardPage() {
       )}
       <TaskDrawer
         task={openTask}
-        selectTitleOnOpen={openTask !== null && openTask.id === justCreated}
+        selectTitleOnOpen={
+          openTask !== null && (openTask.id === justCreated || openTask.id === createdByMenu)
+        }
         onClose={url.close}
         finalFocus={finalFocus}
         saveError={saveError}
@@ -306,6 +311,13 @@ export function BoardPage() {
       />
     </>
   );
+}
+
+/** The `createdTask` the command menu puts in the history entry it opens a new task with. */
+function createdTaskOf(state: unknown): string | null {
+  if (typeof state !== "object" || state === null) return null;
+  const { createdTask } = state as { createdTask?: unknown };
+  return typeof createdTask === "string" ? createdTask : null;
 }
 
 /**
