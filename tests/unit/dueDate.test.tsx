@@ -47,7 +47,7 @@ describe("DueDate", () => {
   it("the three urgencies differ in text or icon, not only color", () => {
     const variants = ["2026-12-04", "2026-12-07", "2026-12-09"].map((d) => {
       const { icon, text } = shown(d);
-      return `${String(icon)}|${String(text).replace(/Dec \d+/, "")}`;
+      return `${String(icon)}|${text.replace(/Dec \d+/, "")}`;
     });
     expect(new Set(variants).size).toBe(3);
   });

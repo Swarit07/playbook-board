@@ -114,3 +114,19 @@ export function ClockIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon width="13" height="13" strokeWidth={2.4} {...props}>
+      <path d="m5 12 5 5 9-10" />
+    </Icon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <Icon width="12" height="12" strokeWidth={2} {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  );
+}

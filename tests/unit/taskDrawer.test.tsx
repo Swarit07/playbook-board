@@ -24,6 +24,7 @@ function renderDrawer({
 }: Props) {
   return render(
     <TaskDrawer
+      {...fieldCallbacks()}
       task={task}
       selectTitleOnOpen={selectTitleOnOpen}
       onClose={onClose}
@@ -32,6 +33,14 @@ function renderDrawer({
     />,
   );
 }
+
+/** The property callbacks, which these title and shell tests don't exercise. */
+const fieldCallbacks = () => ({
+  onStatusChange: vi.fn(),
+  onPriorityChange: vi.fn(),
+  onDueDateChange: vi.fn(),
+  onDescriptionCommit: vi.fn(),
+});
 
 const titleField = () => screen.getByRole("textbox", { name: "Title" });
 
@@ -162,6 +171,7 @@ describe("TaskDrawer", () => {
             Open task
           </button>
           <TaskDrawer
+            {...fieldCallbacks()}
             task={open}
             selectTitleOnOpen={false}
             onClose={() => {
@@ -197,6 +207,7 @@ describe("TaskDrawer", () => {
     expect(region).not.toHaveTextContent("Saved");
     rerender(
       <TaskDrawer
+        {...fieldCallbacks()}
         task={task}
         selectTitleOnOpen={false}
         onClose={vi.fn()}
@@ -220,6 +231,7 @@ describe("TaskDrawer", () => {
     await settled();
     rerender(
       <TaskDrawer
+        {...fieldCallbacks()}
         task={{ ...task, title: "After" }}
         selectTitleOnOpen={false}
         onClose={vi.fn()}
