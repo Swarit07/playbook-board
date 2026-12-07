@@ -1,9 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { PlusIcon } from "../../components/icons";
 import { OfflineBanner } from "../../components/OfflineBanner";
+import { todayLocal } from "../../lib/dates";
+import { isFiltering, matchesFilters } from "../../lib/filters";
 import { sortByPosition, positionBetween } from "../../lib/position";
+import { boardSummary } from "../../lib/summary";
+import { DueAheadPane } from "../summary/components/DueAheadPane";
+import { NextUpTable } from "../summary/components/NextUpTable";
+import { OpenTasksPane } from "../summary/components/OpenTasksPane";
+import { WorkByLabelPane } from "../summary/components/WorkByLabelPane";
 import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
+import { useBoardPeople } from "./boardPeople";
+import { BoardSummary } from "./components/BoardSummary";
+import { FilterBar } from "./components/FilterBar";
+import { NoMatches } from "./components/NoMatches";
+import "./components/skeleton.css";
 import { Board, type TaskStatus } from "./components/Board";
 import { DemoDataTag } from "./components/DemoDataTag";
 import { EmptyBoard } from "./components/EmptyBoard";
@@ -19,6 +32,8 @@ import { useTasks } from "./data/useTasks";
 import { useTaskSaveStatus } from "./data/useTaskSaveStatus";
 import { useUpdateTask } from "./data/useUpdateTask";
 import { forgetMissingDemoTasks, useDemoTaskIds } from "./demoTasks";
+import { positionInFullColumn } from "./filteredDrop";
+import { useBoardFilters } from "./useBoardFilters";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
 
@@ -31,8 +46,13 @@ export function BoardPage() {
   const pendingDeletes = usePendingDeletes();
   const url = useOpenTask();
   const online = useOnline();
+  const people = useBoardPeople();
+  const { filters, update: updateFilters, clear: clearFilters } = useBoardFilters();
+  const today = todayLocal();
   /** The task just created, whose drawer opens with its title selected. */
   const [justCreated, setJustCreated] = useState<string | null>(null);
+  /** A task the command menu created, which arrives with the history entry that opens it. */
+  const createdByMenu = createdTaskOf(useLocation().state);
 
   // A failed refresh of a board that is already on screen keeps the board; the next save or
   // refresh tries again.
@@ -50,6 +70,46 @@ export function BoardPage() {
     // A task waiting to be deleted may still come back with Undo, so it is not forgotten yet.
     forgetMissingDemoTasks(guestId, new Set([...tasks.map((task) => task.id), ...pendingDeletes]));
   }, [guestId, isPending, loadFailed, tasks, pendingDeletes]);
+
+  // The board shows the tasks that pass the filters, and always the open one, so a new task the
+  // filters would hide stays in place until its drawer closes. The summary and panes describe
+  // the whole board.
+  const filtering = isFiltering(filters);
+  const shown = useMemo(
+    () =>
+      filtering
+        ? tasks.filter(
+            (task) =>
+              task.id === url.id ||
+              matchesFilters(
+                task,
+                {
+                  assigneeIds: people.taskAssignees.get(task.id) ?? [],
+                  labelIds: people.taskLabels.get(task.id) ?? [],
+                },
+                filters,
+                today,
+              ),
+          )
+        : tasks,
+    [filtering, tasks, url.id, people, filters, today],
+  );
+  const noMatches = filtering && tasks.length > 0 && shown.length === 0;
+  const listedTasksOnBoard = useMemo(() => {
+    const listed = new Set(filters.taskIds ?? []);
+    return tasks.filter((task) => listed.has(task.id)).length;
+  }, [filters.taskIds, tasks]);
+  const summary = useMemo(() => boardSummary(tasks, today), [tasks, today]);
+
+  const onToggleLabel = useCallback(
+    (labelId: string) => {
+      const labelIds = filters.labelIds.includes(labelId)
+        ? filters.labelIds.filter((id) => id !== labelId)
+        : [...filters.labelIds, labelId];
+      updateFilters({ ...filters, labelIds });
+    },
+    [filters, updateFilters],
+  );
 
   const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
   const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
@@ -118,11 +178,12 @@ export function BoardPage() {
     [open],
   );
 
+  /** A drop is worked out among the cards on screen; it lands in the full column. */
   const onMove = useCallback(
     (id: string, status: TaskStatus, position: number) => {
-      moveTask({ id, status, position });
+      moveTask({ id, status, position: positionInFullColumn(tasks, shown, id, status, position) });
     },
-    [moveTask],
+    [moveTask, tasks, shown],
   );
 
   /** A status change from the drawer is a move to the bottom of the new column. */
@@ -142,9 +203,16 @@ export function BoardPage() {
     <>
       <title>Board · Playbook</title>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
-          {showDemoTag && <DemoDataTag />}
+        <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
+            {showDemoTag && <DemoDataTag />}
+          </div>
+          {!loadFailed && (
+            <WhileLoading loading={isPending} shimmer={false}>
+              <BoardSummary summary={summary} />
+            </WhileLoading>
+          )}
         </div>
         <button
           type="button"
@@ -158,6 +226,21 @@ export function BoardPage() {
         </button>
       </div>
       {online ? null : <OfflineBanner />}
+      {/* Shown on an empty board too, so the board below stays put when the sample arrives. */}
+      {!loadFailed && (
+        <div className="grid grid-cols-12 gap-3.5">
+          <div className="col-span-12 md:col-span-5 [&>section]:h-full">
+            <WhileLoading loading={isPending}>
+              <OpenTasksPane tasks={tasks} today={today} />
+            </WhileLoading>
+          </div>
+          <div className="col-span-12 md:col-span-7 [&>section]:h-full">
+            <WhileLoading loading={isPending}>
+              <DueAheadPane tasks={tasks} today={today} onOpenTask={onOpen} />
+            </WhileLoading>
+          </div>
+        </div>
+      )}
       <section
         ref={boardRef}
         tabIndex={-1}
@@ -176,18 +259,54 @@ export function BoardPage() {
             isLoadingSample={sample.isLoading}
           />
         ) : (
-          <Board
-            tasks={tasks}
-            isPending={isPending}
-            onCreate={onCreate}
-            onMove={onMove}
-            onOpen={onOpen}
-          />
+          <>
+            <FilterBar
+              filters={filters}
+              members={people.members}
+              labels={people.labels}
+              listedTasksOnBoard={listedTasksOnBoard}
+              onChange={updateFilters}
+              onClear={clearFilters}
+            />
+            {noMatches ? (
+              <NoMatches onClear={clearFilters} />
+            ) : (
+              <Board
+                tasks={shown}
+                isPending={isPending}
+                onCreate={onCreate}
+                onMove={onMove}
+                onOpen={onOpen}
+              />
+            )}
+          </>
         )}
       </section>
+      {!loadFailed && !empty && (
+        <div className="grid grid-cols-12 gap-3.5">
+          <div className="col-span-12 md:col-span-7 [&>section]:h-full">
+            <WhileLoading loading={isPending}>
+              <WorkByLabelPane
+                tasks={tasks}
+                labels={people.labels}
+                taskLabels={people.taskLabels}
+                activeLabelIds={filters.labelIds}
+                onToggleLabel={onToggleLabel}
+              />
+            </WhileLoading>
+          </div>
+          <div className="col-span-12 md:col-span-5 [&>section]:h-full">
+            <WhileLoading loading={isPending}>
+              <NextUpTable tasks={tasks} today={today} onOpenTask={onOpen} />
+            </WhileLoading>
+          </div>
+        </div>
+      )}
       <TaskDrawer
         task={openTask}
-        selectTitleOnOpen={openTask !== null && openTask.id === justCreated}
+        selectTitleOnOpen={
+          openTask !== null && (openTask.id === justCreated || openTask.id === createdByMenu)
+        }
         onClose={url.close}
         finalFocus={finalFocus}
         saveError={saveError}
@@ -209,6 +328,37 @@ export function BoardPage() {
       />
     </>
   );
+}
+
+/**
+ * While the board loads, a pane is drawn from no tasks to hold its own size, hidden and inert,
+ * under a shimmer, so nothing moves when the tasks arrive.
+ */
+function WhileLoading({
+  loading,
+  shimmer = true,
+  children,
+}: {
+  loading: boolean;
+  shimmer?: boolean;
+  children: ReactNode;
+}) {
+  if (!loading) return children;
+  return (
+    <div aria-hidden="true" inert className="relative h-full">
+      <div className="invisible h-full">{children}</div>
+      {shimmer && (
+        <div data-skeleton-pane className="skeleton-shimmer absolute inset-0 rounded-pane" />
+      )}
+    </div>
+  );
+}
+
+/** The `createdTask` the command menu puts in the history entry it opens a new task with. */
+function createdTaskOf(state: unknown): string | null {
+  if (typeof state !== "object" || state === null) return null;
+  const { createdTask } = state as { createdTask?: unknown };
+  return typeof createdTask === "string" ? createdTask : null;
 }
 
 /**

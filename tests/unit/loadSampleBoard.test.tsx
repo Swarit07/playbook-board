@@ -298,6 +298,9 @@ describe("useLoadSampleBoard", () => {
     expect(handlers.insert).not.toHaveBeenCalled();
     expect(result.current.isLoading).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("The board already has tasks, so the sample board was not added."),
+    ).toBeInTheDocument();
     expect(readDemoTaskIds(GUEST)).toEqual([]);
   });
 

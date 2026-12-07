@@ -18,6 +18,15 @@ async function box(locator: Locator) {
   return rect;
 }
 
+/** A box measured from the board pane's corner. */
+async function boxInBoard(page: Page, locator: Locator) {
+  const [rect, pane] = await Promise.all([
+    box(locator),
+    box(page.getByRole("region", { name: "Board" })),
+  ]);
+  return { ...rect, x: rect.x - pane.x, y: rect.y - pane.y };
+}
+
 test("the board shows four columns in order, To Do first", async ({ page }) => {
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
@@ -30,14 +39,19 @@ test("the skeleton and the loaded board share the same column box", async ({ pag
   await page.goto("/");
   const skeletonColumn = page.locator("[data-skeleton-column]").first();
   await expect(skeletonColumn).toBeVisible();
-  const before = await box(skeletonColumn);
+  const before = await boxInBoard(page, skeletonColumn);
+  const paneBefore = await box(page.getByRole("region", { name: "Board" }));
 
   load.release();
   const loadedColumn = column(page, "To Do");
   await expect(loadedColumn).toBeVisible();
-  const after = await box(loadedColumn);
+  const after = await boxInBoard(page, loadedColumn);
+  const paneAfter = await box(page.getByRole("region", { name: "Board" }));
 
   expect(after).toEqual(before);
+  // The panes above the board hold their space while loading, so the board does not jump.
+  expect(paneAfter.y).toBe(paneBefore.y);
+  expect(paneAfter.x).toBe(paneBefore.x);
 });
 
 test("a card moves across all four columns by keyboard alone", async ({ page, tasks }) => {
@@ -45,12 +59,8 @@ test("a card moves across all four columns by keyboard alone", async ({ page, ta
   await expect(column(page, "To Do")).toBeVisible();
   const title = "Write onboarding checklist";
 
-  // From the main landmark: New task, the To Do column's "+", then the first card's right arrow.
-  await page.locator("main").focus();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "New task" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Add task to To Do" })).toBeFocused();
+  // From the To Do column's "+", the next stop is the first card's right arrow.
+  await page.getByRole("button", { name: "Add task to To Do" }).focus();
   await page.keyboard.press("Tab");
 
   for (const [index, name] of COLUMNS.slice(1).entries()) {
@@ -73,4 +83,36 @@ test("a card moves across all four columns by keyboard alone", async ({ page, ta
   await expect.poll(() => tasks.writes.length).toBe(3);
   await page.reload();
   await expect(column(page, "Done").getByRole("article", { name: title })).toBeVisible();
+});
+
+test("Tab reaches the first card from the top of the page, through the filters", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const first = column(page, "To Do").getByRole("article").first();
+  await expect(first).toBeVisible();
+  const handle = first.getByRole("button", { name: "Write onboarding checklist", exact: true });
+
+  await page.locator("main").focus();
+  const stops: string[] = [];
+  for (let step = 0; step < 60; step += 1) {
+    await page.keyboard.press("Tab");
+    const name = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("aria-label") ??
+        document.activeElement?.getAttribute("placeholder") ??
+        document.activeElement?.textContent.trim() ??
+        "",
+    );
+    stops.push(name);
+    if (await handle.evaluate((element) => element === document.activeElement)) break;
+  }
+
+  await expect(handle).toBeFocused();
+  // Every stop is in reading order: the filters come before the first column's cards.
+  const filter = stops.indexOf("Filter by title");
+  const add = stops.indexOf("Add task to To Do");
+  expect(filter).toBeGreaterThanOrEqual(0);
+  expect(add).toBeGreaterThan(filter);
+  expect(stops.at(-1)).toBe("Write onboarding checklist");
 });

@@ -1,5 +1,6 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
+import { showToast } from "../../../components/toast/toastStore";
 import { todayLocal } from "../../../lib/dates";
 import { queryKeys } from "../../../lib/queryKeys";
 import { rememberDemoTasks } from "../demoTasks";
@@ -12,6 +13,9 @@ import { sampleRowsSchema, type SampleRows } from "./schemas";
 import { NO_NUMBER_YET, type Task } from "./types";
 
 const sampleKey = [...taskMutationKey, "sample"] as const;
+
+/** Said when a load ends without adding anything because the board is no longer empty. */
+const ALREADY_HAS_TASKS = "The board already has tasks, so the sample board was not added.";
 
 /** The optimistic task shown for a sample row until the saved rows arrive. */
 function optimistic(row: SampleRows[number], now: string): Task {
@@ -56,6 +60,7 @@ export function useLoadSampleBoard(): { load: () => void; isLoading: boolean } {
       if (guestId === null) {
         // Nothing was added: take the sample back off; the refetch shows the guest's own tasks.
         if (snapshot.previous) client.setQueryData(queryKeys.tasks(), snapshot.previous);
+        showToast({ tone: "success", message: ALREADY_HAS_TASKS });
         return;
       }
       rememberDemoTasks(

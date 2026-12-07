@@ -181,6 +181,7 @@
   --control-height-sm: 28px;
   --avatar-size: 20px;
   --spark-height: 90px; /* the Open tasks line */
+  --kpi-well-height: 156px; /* the Open work and Due ahead wells: one height empty, loading or loaded, so the board below never moves */
   --treemap-height: 260px;
   --timeline-lane: 24px; /* one row of marks on the Due ahead timeline */
   --timeline-axis: 18px; /* the date labels under it */

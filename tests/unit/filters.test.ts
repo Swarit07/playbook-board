@@ -166,3 +166,44 @@ describe("URL encoding", () => {
     }
   });
 });
+
+describe("tasks from a quick answer", () => {
+  const T1 = "00000000-0000-4000-8000-0000000000c1";
+  const T2 = "00000000-0000-4000-8000-0000000000c2";
+  const search = (query: string) => filtersFromSearch(new URLSearchParams(query));
+  const match = (task: ReturnType<typeof makeTask>, filters: Partial<BoardFilters>, links = none) =>
+    matchesFilters(task, links, with_(filters), "2026-12-07");
+
+  it("round-trips the list as t, and leaves it out when empty", () => {
+    const filters = with_({ taskIds: [T1, T2] });
+    const params = filtersToSearch(filters, new URLSearchParams());
+    expect(params.get("t")).toBe(`${T1},${T2}`);
+    expect(filtersFromSearch(params)).toEqual(filters);
+    expect(filtersToSearch(with_({ taskIds: [] }), new URLSearchParams()).has("t")).toBe(false);
+    expect(search("").taskIds).toBeUndefined();
+  });
+
+  it("decodes t like the other id lists", () => {
+    expect(search(`t=${T1.toUpperCase()},not-a-uuid,${T1},,${T2}`).taskIds).toEqual([T1, T2]);
+    expect(search("t=<script>").taskIds).toBeUndefined();
+    const many = Array.from(
+      { length: 80 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    ).join(",");
+    expect(search(`t=${many}`).taskIds?.length).toBeLessThanOrEqual(50);
+    expect(() => search("t=%")).not.toThrow();
+  });
+
+  it("counts as filtering", () => {
+    expect(isFiltering(with_({ taskIds: [T1] }))).toBe(true);
+    expect(isFiltering(with_({ taskIds: [] }))).toBe(false);
+  });
+
+  it("keeps only listed tasks, combined with the other filters", () => {
+    const task = makeTask({ id: T1, title: "Fix login", priority: "high" });
+    expect(match(task, { taskIds: [T1] }, none)).toBe(true);
+    expect(match(task, { taskIds: [T2] }, none)).toBe(false);
+    expect(match(task, { taskIds: [T1], text: "logout" }, none)).toBe(false);
+    expect(match(task, { taskIds: [] }, none)).toBe(true);
+  });
+});

@@ -60,6 +60,10 @@ test.beforeEach(async ({ page, tasks }) => {
   tasks.seed(DEMO_TASKS);
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
+  // The panes above the board push it down; start each drag with the board at the top.
+  await board(page).evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
+  });
 });
 
 test("a pointer drag moves a card to the bottom of another column", async ({ page, tasks }) => {
@@ -142,10 +146,8 @@ test("a card moves by keyboard alone, and focus stays on it", async ({ page, tas
   const title = "Write onboarding checklist";
   const handle = card(page, title).getByRole("button", { name: title, exact: true });
 
-  // From the main landmark: New task, the column's "+", the card's right arrow, then the card.
-  await page.locator("main").focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // From the column's "+": the card's right arrow, then the card.
+  await page.getByRole("button", { name: "Add task to To Do" }).focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(handle).toBeFocused();

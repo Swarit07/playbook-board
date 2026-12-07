@@ -87,7 +87,7 @@ Drag and drop uses dnd kit's `@dnd-kit/core` and `@dnd-kit/sortable`: one `DndCo
 
 ## 5. Routing and URL state
 
-Three routes: `/` (Board), `/insights`, and `/sign-in` (only reached after ending a session). Search text, filters, and the open task are kept in the URL query string, so a refresh or a shared link restores the same view and the browser's Back button closes the drawer.
+Three routes: `/` (Board), `/insights`, and `/sign-in` (only reached after ending a session). Search text, filters, and the open task are kept in the URL query string, so a refresh or a shared link restores the same view and the browser's Back button closes the drawer. Typing in the title filter replaces the history entry; a quick filter or Clear pushes one, so Back undoes it. `useBoardFilters` writes with `flushSync`, so the title field never waits on a deferred router update. The command menu is mounted once inside the chrome after the guest session exists; it acts on the board through the same URL, going to the board first from another page.
 
 ## 6. Errors and offline
 

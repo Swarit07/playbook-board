@@ -25,6 +25,11 @@ function wouldAskBeforeLeaving(page: Page): Promise<boolean> {
 
 /** With a mouse, a card's arrows show once the pointer is over the card, as for a person. */
 async function clickArrow(page: Page, title: string, name: string) {
+  // In the middle of the window the card is clear of the sticky top bar and of any toast along
+  // the bottom, so the pointer really lands on it and its arrows can be pressed.
+  await card(page, title).evaluate((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  });
   await card(page, title).hover();
   await page.getByRole("button", { name }).click();
 }

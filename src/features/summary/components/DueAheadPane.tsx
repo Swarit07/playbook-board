@@ -74,7 +74,10 @@ export function DueAheadPane({ tasks, today, onOpenTask }: DueAheadPaneProps) {
           </span>
         </span>
       </div>
-      <div className={`${WELL} flex-[2_1_300px] gap-2 px-3.5 pt-3 pb-2.5`}>
+      <div
+        data-kpi-well
+        className={`${WELL} h-(--kpi-well-height) flex-[2_1_300px] gap-2 px-3.5 pt-3 pb-2.5`}
+      >
         <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-meta text-fg-2">
           <span>
             {day(today)} → {day(numbers.horizon)}
@@ -91,73 +94,71 @@ export function DueAheadPane({ tasks, today, onOpenTask }: DueAheadPaneProps) {
           ))}
         </div>
         {marks.length === 0 ? (
-          <p
-            className="m-0 grid place-items-center text-meta text-fg-3"
-            style={{
-              height: `calc(var(--timeline-axis) + ${String(laneCount)} * var(--timeline-lane))`,
-            }}
-          >
+          <p className="m-0 grid min-h-0 flex-1 place-items-center text-meta text-fg-3">
             Nothing due in the next two weeks.
           </p>
         ) : (
-          <div
-            className="relative"
-            style={{
-              height: `calc(var(--timeline-axis) + ${String(laneCount + 0.4)} * var(--timeline-lane))`,
-            }}
-          >
+          // The well keeps one height: lanes past it scroll here, every mark still reachable.
+          <div data-timeline-scroll className="min-h-0 flex-1 overflow-y-auto">
             <div
-              aria-hidden="true"
-              className="absolute inset-x-0 bottom-(--timeline-axis) h-px bg-(--divider)"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute top-0 bottom-(--timeline-axis) left-0 w-px bg-accent shadow-(--drop-line-glow)"
-            />
-            <ul aria-label="Due in the next two weeks" className="m-0 list-none p-0">
-              {marks.map(({ item, lane }) => {
-                const { task, urgency } = item;
-                const due = day(task.due_date ?? today);
-                const words = [
-                  `PB-${String(task.number)} ${task.title}`,
-                  `due ${due}`,
-                  URGENCY_WORDS[urgency],
-                  `${priorityOf(task.priority).name} priority`,
-                ].filter(Boolean);
-                return (
-                  <li key={task.id}>
-                    <button
-                      type="button"
-                      aria-label={words.join(", ")}
-                      title={words.join(", ")}
-                      onClick={() => {
-                        onOpenTask(task.id);
-                      }}
-                      className="control absolute flex h-5 cursor-pointer items-center gap-1 rounded-(--radius-control-sm) border-0 bg-(--control-fill) px-1.75 font-mono text-key font-(--weight-medium) whitespace-nowrap text-fg-1"
-                      style={{
-                        left: `${String(placeOf(item.days))}%`,
-                        translate: `-${String(placeOf(item.days))}% 0`,
-                        bottom: `calc(var(--timeline-axis) + 0.375rem + ${String(lane)} * var(--timeline-lane))`,
-                        boxShadow: `inset 0 0 0 1px ${ringOf(task.priority)}`,
-                      }}
-                    >
-                      {urgency === "overdue" && <AlertIcon className="text-danger" />}
-                      {(urgency === "today" || urgency === "soon") && (
-                        <ClockIcon className="text-warning" />
-                      )}
-                      PB-{task.number}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <div
-              aria-hidden="true"
-              className={`absolute inset-x-0 bottom-0 flex justify-between ${AXIS}`}
+              className="relative"
+              style={{
+                height: `calc(var(--timeline-axis) + ${String(laneCount + 0.4)} * var(--timeline-lane))`,
+              }}
             >
-              {ticks.map((tick) => (
-                <span key={tick}>{tick}</span>
-              ))}
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-(--timeline-axis) h-px bg-(--divider)"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-(--timeline-axis) left-0 w-px bg-accent shadow-(--drop-line-glow)"
+              />
+              <ul aria-label="Due in the next two weeks" className="m-0 list-none p-0">
+                {marks.map(({ item, lane }) => {
+                  const { task, urgency } = item;
+                  const due = day(task.due_date ?? today);
+                  const words = [
+                    `PB-${String(task.number)} ${task.title}`,
+                    `due ${due}`,
+                    URGENCY_WORDS[urgency],
+                    `${priorityOf(task.priority).name} priority`,
+                  ].filter(Boolean);
+                  return (
+                    <li key={task.id}>
+                      <button
+                        type="button"
+                        aria-label={words.join(", ")}
+                        title={words.join(", ")}
+                        onClick={() => {
+                          onOpenTask(task.id);
+                        }}
+                        className="control absolute flex h-5 cursor-pointer items-center gap-1 rounded-(--radius-control-sm) border-0 bg-(--control-fill) px-1.75 font-mono text-key font-(--weight-medium) whitespace-nowrap text-fg-1"
+                        style={{
+                          left: `${String(placeOf(item.days))}%`,
+                          translate: `-${String(placeOf(item.days))}% 0`,
+                          bottom: `calc(var(--timeline-axis) + 0.375rem + ${String(lane)} * var(--timeline-lane))`,
+                          boxShadow: `inset 0 0 0 1px ${ringOf(task.priority)}`,
+                        }}
+                      >
+                        {urgency === "overdue" && <AlertIcon className="text-danger" />}
+                        {(urgency === "today" || urgency === "soon") && (
+                          <ClockIcon className="text-warning" />
+                        )}
+                        PB-{task.number}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div
+                aria-hidden="true"
+                className={`absolute inset-x-0 bottom-0 flex justify-between ${AXIS}`}
+              >
+                {ticks.map((tick) => (
+                  <span key={tick}>{tick}</span>
+                ))}
+              </div>
             </div>
           </div>
         )}

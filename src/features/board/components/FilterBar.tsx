@@ -3,7 +3,7 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { useId } from "react";
 import { Avatar } from "../../../components/Avatar";
 import { AvatarStack } from "../../../components/AvatarStack";
-import { CheckIcon } from "../../../components/icons";
+import { CheckIcon, CloseIcon } from "../../../components/icons";
 import { MultiPicker } from "../../../components/MultiPicker";
 import { isFiltering, TEXT_MAX, type BoardFilters, type QuickFilter } from "../../../lib/filters";
 import { LabelTag } from "../../labels/components/LabelTag";
@@ -14,6 +14,11 @@ interface FilterBarProps {
   filters: BoardFilters;
   members: readonly Member[];
   labels: readonly Label[];
+  /**
+   * How many of a quick answer's listed tasks are still on the board, for its chip. The list is a
+   * snapshot, so the chip never claims more tasks than it shows.
+   */
+  listedTasksOnBoard?: number;
   /** The whole filter set with one part changed. */
   onChange: (next: BoardFilters) => void;
   onClear: () => void;
@@ -35,7 +40,16 @@ const CONTROL =
  * The board's filters: title text, one quick filter, assignees and labels, and Clear while any
  * is on. Every change hands back the whole set with only its own part changed.
  */
-export function FilterBar({ filters, members, labels, onChange, onClear }: FilterBarProps) {
+export function FilterBar({
+  filters,
+  members,
+  labels,
+  listedTasksOnBoard,
+  onChange,
+  onClear,
+}: FilterBarProps) {
+  const listed = filters.taskIds ?? [];
+  const listedCount = listedTasksOnBoard ?? listed.length;
   const quickLabelId = useId();
   const hasText = filters.text.trim() !== "";
 
@@ -112,6 +126,23 @@ export function FilterBar({ filters, members, labels, onChange, onClear }: Filte
           className="w-32.5 min-w-0 border-0 bg-transparent p-0 font-[inherit] text-control text-fg-1 outline-none placeholder:text-fg-3"
         />
       </label>
+
+      {listed.length > 0 && (
+        <span data-active="" className={`${CONTROL} cursor-default pr-1`}>
+          {`${String(listedCount)} ${listedCount === 1 ? "task" : "tasks"} from a quick answer`}
+          <button
+            type="button"
+            aria-label="Remove the quick answer filter"
+            onClick={() => {
+              const { text, quick, assigneeIds, labelIds } = filters;
+              onChange({ text, quick, assigneeIds, labelIds });
+            }}
+            className="control grid size-5 cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-2"
+          >
+            <CloseIcon className="size-3" />
+          </button>
+        </span>
+      )}
 
       {isFiltering(filters) && (
         <button

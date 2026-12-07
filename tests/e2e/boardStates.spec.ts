@@ -159,6 +159,10 @@ test("offline shows the banner, and a move made offline saves on reconnect", asy
   await context.setOffline(true);
   await expect(offlineBanner(page)).toBeVisible();
 
+  // Clear of the sticky top bar and of toasts, so the pointer lands on the card itself.
+  await card(page, "Ship the beta").evaluate((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  });
   await card(page, "Ship the beta").hover();
   await page.getByRole("button", { name: "Move Ship the beta right to In Progress" }).click();
   await expect(
@@ -175,4 +179,29 @@ test("offline shows the banner, and a move made offline saves on reconnect", asy
   await expect(
     column(page, "In Progress").getByRole("article", { name: "Ship the beta" }),
   ).toBeVisible();
+});
+
+/** The board pane's top edge on the page, wherever the window is scrolled. */
+async function boardTop(page: Page) {
+  return page
+    .getByRole("region", { name: "Board", exact: true })
+    .evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+}
+
+test("the board stays put while an empty board loads, and when the sample arrives", async ({
+  page,
+  tasks,
+}) => {
+  const load = tasks.holdNextLoad();
+  await page.goto("/");
+  await expect(page.locator("[data-skeleton-column]").first()).toBeVisible();
+  const loading = await boardTop(page);
+
+  load.release();
+  await expect(emptyBoard(page)).toBeVisible();
+  expect(await boardTop(page)).toBe(loading);
+
+  await page.getByRole("button", { name: "Load sample board" }).click();
+  await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length);
+  expect(await boardTop(page)).toBe(loading);
 });
