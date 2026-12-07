@@ -6,6 +6,7 @@ import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
 import { Board, type TaskStatus } from "./components/Board";
 import { STATUSES } from "./components/statuses";
 import { usePendingDeletes } from "./data/pendingDeletes";
+import { useSaveError } from "./data/saveFailures";
 import { useCreateTask } from "./data/useCreateTask";
 import { useDeleteTask } from "./data/useDeleteTask";
 import { useMoveTask } from "./data/useMoveTask";
@@ -35,6 +36,7 @@ export function BoardPage() {
 
   const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
   const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
+  const saveError = useSaveError(openTask?.id ?? null);
 
   /** The card focus returns to once the drawer closes, kept after the task leaves the URL. */
   const returnTo = useRef<Pick<Task, "id" | "status"> | null>(null);
@@ -160,6 +162,7 @@ export function BoardPage() {
         selectTitleOnOpen={openTask !== null && openTask.id === justCreated}
         onClose={url.close}
         finalFocus={finalFocus}
+        saveError={saveError}
         onTitleCommit={(title) => {
           edit({ title });
         }}

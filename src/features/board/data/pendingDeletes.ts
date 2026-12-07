@@ -10,6 +10,8 @@ export type PendingDelete = { phase: "waiting"; toastId: number } | { phase: "se
 
 interface Store {
   entries: Map<string, PendingDelete>;
+  /** Tasks with an edit that failed while they were waiting to be deleted. */
+  unsaved: Set<string>;
   hidden: ReadonlySet<string>;
   listeners: Set<() => void>;
 }
@@ -20,7 +22,7 @@ const stores = new WeakMap<QueryClient, Store>();
 function storeOf(client: QueryClient): Store {
   let store = stores.get(client);
   if (!store) {
-    store = { entries: new Map(), hidden: NONE, listeners: new Set() };
+    store = { entries: new Map(), unsaved: new Set(), hidden: NONE, listeners: new Set() };
     stores.set(client, store);
   }
   return store;
@@ -50,6 +52,16 @@ export function pendingDeletes(client: QueryClient) {
 /** Whether a task is waiting to be deleted or being deleted, and so hidden from the board. */
 export function isPendingDelete(client: QueryClient, id: string): boolean {
   return storeOf(client).entries.has(id);
+}
+
+/** Remembers that an edit failed while the task was hidden, to say so if Undo brings it back. */
+export function noteUnsavedWhileHidden(client: QueryClient, id: string): void {
+  storeOf(client).unsaved.add(id);
+}
+
+/** Whether an edit failed while the task was hidden, forgetting it once asked. */
+export function takeUnsavedWhileHidden(client: QueryClient, id: string): boolean {
+  return storeOf(client).unsaved.delete(id);
 }
 
 /** The ids of tasks waiting to be deleted or being deleted. */

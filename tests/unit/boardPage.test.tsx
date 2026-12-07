@@ -64,6 +64,7 @@ vi.mock("../../src/features/board/data/useTaskSaveStatus", () => ({
 
 const { BoardPage } = await import("../../src/features/board/BoardPage");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+const { saveFailures } = await import("../../src/features/board/data/saveFailures");
 
 const NEW_ID = "00000000-0000-4000-8000-0000000000aa";
 
@@ -522,6 +523,25 @@ describe("BoardPage drawer and the URL", () => {
       expect(router.state.historyAction).toBe("REPLACE");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
+  });
+
+  it("shows the open task's failed save inside the drawer, and Retry there retries", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    const retry = vi.fn();
+    renderPage(`/?task=${existing.id}`);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+
+    act(() => {
+      saveFailures(client).add(existing.id, ["title"], "Could not save the change.", retry);
+    });
+
+    const alert = within(dialog).getByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the change.");
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows the save status for the open task", async () => {

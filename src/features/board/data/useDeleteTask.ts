@@ -4,7 +4,7 @@ import { dismissToast, showToast, useToasts } from "../../../components/toast/to
 import { queryKeys } from "../../../lib/queryKeys";
 import { deleteTask } from "./api";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
-import { pendingDeletes } from "./pendingDeletes";
+import { pendingDeletes, takeUnsavedWhileHidden } from "./pendingDeletes";
 import type { Task } from "./types";
 
 /**
@@ -79,11 +79,17 @@ export function useDeleteTask(): (id: string, onUndo: () => void) => void {
           onAction: () => {
             onUndo();
             pending.remove(id);
+            if (takeUnsavedWhileHidden(client, id)) {
+              showToast({
+                tone: "error",
+                message: "An earlier change to this task was not saved.",
+              });
+            }
           },
         },
       });
       pending.set(id, { phase: "waiting", toastId });
     },
-    [pending],
+    [client, pending],
   );
 }

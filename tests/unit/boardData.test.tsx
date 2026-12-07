@@ -84,6 +84,7 @@ const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { useCreateTask } = await import("../../src/features/board/data/useCreateTask");
 const { useMoveTask } = await import("../../src/features/board/data/useMoveTask");
 const { WRITE_TIMEOUT_MS } = await import("../../src/features/board/data/api");
+const { useSaveError } = await import("../../src/features/board/data/saveFailures");
 const { useUpdateTask, SAVED_SHOWN_MS } =
   await import("../../src/features/board/data/useUpdateTask");
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
@@ -956,6 +957,84 @@ describe("useUpdateTask", () => {
       expect(handlers.update).toHaveBeenCalledTimes(2);
     });
     expect(handlers.update.mock.calls[1]?.[0]).toEqual({ priority: "high" });
+  });
+});
+
+describe("a failed edit's Retry", () => {
+  it("stays offered until every field it covers has been edited again", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockResolvedValueOnce(failure(500));
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "Lost", priority: "high" } });
+    });
+    await screen.findByRole("alert");
+
+    act(() => {
+      result.current({ id: ID.a, patch: { description: "Other field" } });
+      result.current({ id: ID.a, patch: { title: "Again" } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(3);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save the change.");
+
+    act(() => {
+      result.current({ id: ID.a, patch: { priority: "low" } });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
+  it("is offered to the drawer too, and retrying there sends once and clears both", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockResolvedValueOnce(failure(500));
+    const { result } = renderHook(
+      () => ({ update: useUpdateTask(), error: useSaveError(ID.a), other: useSaveError(ID.b) }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.update({ id: ID.a, patch: { priority: "urgent" } });
+    });
+    await screen.findByRole("alert");
+    expect(result.current.error?.message).toBe("Could not save the change. Retry in a moment.");
+    expect(result.current.other).toBeNull();
+
+    act(() => {
+      result.current.error?.onRetry();
+      result.current.error?.onRetry();
+    });
+
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(result.current.error).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears the drawer's error when the toast's own Retry is used", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockResolvedValueOnce(failure(500));
+    const { result } = renderHook(() => ({ update: useUpdateTask(), error: useSaveError(ID.a) }), {
+      wrapper,
+    });
+    act(() => {
+      result.current.update({ id: ID.a, patch: { priority: "urgent" } });
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(result.current.error).toBeNull();
+    });
+    expect(handlers.update).toHaveBeenCalledTimes(2);
   });
 });
 
