@@ -1,8 +1,8 @@
-import { hasTaskKey } from "./hasTaskKey";
+import { hasNumber } from "../data/types";
 
 /** "PB-14", or a quiet placeholder while an optimistic row waits for its number (D11). */
-export function TaskKey({ number }: { number: number | null | undefined }) {
-  if (!hasTaskKey(number)) {
+export function TaskKey({ number }: { number: number }) {
+  if (!hasNumber({ number })) {
     return (
       <span className="font-mono text-key text-fg-3">
         <span aria-hidden="true">PB-··</span>

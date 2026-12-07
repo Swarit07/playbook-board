@@ -1,7 +1,6 @@
-import type { Database } from "../../../types/database";
+import type { Task, TaskStatus } from "../data/types";
 
-export type Task = Database["public"]["Tables"]["tasks"]["Row"];
-export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
+export type { Task, TaskStatus } from "../data/types";
 
 export interface StatusInfo {
   id: TaskStatus;

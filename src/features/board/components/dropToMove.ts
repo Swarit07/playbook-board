@@ -1,4 +1,4 @@
-import { positionBetween } from "./positionStub";
+import { positionBetween } from "../../../lib/position";
 import type { Task, TaskStatus } from "./statuses";
 
 export interface MoveTarget {
