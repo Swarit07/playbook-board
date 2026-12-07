@@ -172,7 +172,6 @@ test("another tab ending the session takes this tab off the old board for good",
   const other = await context.newPage();
   await other.goto("/sign-in");
   await expect(boardHeading(other)).toBeVisible();
-  const sent = restGuests(page);
 
   await endedHere(other);
 
@@ -180,6 +179,7 @@ test("another tab ending the session takes this tab off the old board for good",
   await expect(card).toContainText("Guest session ended");
   await expect(card).toContainText("This guest session was ended in another tab.");
   await expect(page.getByText(OLD_TITLE)).toHaveCount(0);
+  const sent = restGuests(page);
 
   await other.goto("/");
   await expect(signInHeading(other)).toBeVisible();
