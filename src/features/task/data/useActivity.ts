@@ -22,7 +22,7 @@ const newestFirst = (a: ActivityRow, b: ActivityRow) =>
 export function useTaskActivity(taskId: string) {
   const { data, isPending, error, reload } = useRead(
     queryKeys.taskActivity(taskId),
-    () => fetchActivity(taskId),
+    (signal) => fetchActivity(taskId, signal),
     COPY,
   );
   const activity = useMemo(() => (data ? [...data].sort(newestFirst) : NONE), [data]);

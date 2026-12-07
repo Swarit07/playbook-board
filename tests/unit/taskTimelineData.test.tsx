@@ -92,7 +92,7 @@ const reads = () => server.calls.filter((call) => call.op === "select");
 const ids = (rows: readonly { id: string | number }[] | undefined) => (rows ?? []).map((r) => r.id);
 
 /** Answers every request matching `match` with `answer`; the rest reach the database. */
-function always(match: (call: Call) => boolean, answer: (call: Call) => Result) {
+function always(match: (call: Call) => boolean, answer: (call: Call) => Result | Promise<Result>) {
   server.state.intercept = (call) => (match(call) ? answer(call) : undefined);
 }
 
@@ -220,6 +220,44 @@ describe("reads", () => {
     );
     expect(view.result.current.error?.message).not.toContain(RAW);
     expect(view.result.current.byTask.size).toBe(0);
+  });
+
+  it("fail a read whose page never answers within the deadline, with the connection copy", async () => {
+    always(
+      (call) => call.table === "subtasks" && call.op === "select",
+      () => new Promise<Result>(() => undefined),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = renderHook(() => useSubtasks(), { wrapper });
+    // The read, then its one retry a second later, each abandoned at the deadline.
+    for (const step of [WRITE_TIMEOUT_MS, 1000, WRITE_TIMEOUT_MS, 1000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(step);
+      });
+    }
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(view.result.current.error?.message).toBe(
+        "Could not load the subtasks. Check your connection, then try again.",
+      );
+    });
+    expect(reads().every((r) => r.signal?.aborted)).toBe(true);
+  });
+
+  it("abort a read's request when its fetch is cancelled", async () => {
+    always(
+      (call) => call.table === "comments" && call.op === "select",
+      () => new Promise<Result>(() => undefined),
+    );
+    renderHook(() => useTaskComments(T1), { wrapper });
+    await waitFor(() => {
+      expect(reads()).toHaveLength(1);
+    });
+    expect(reads()[0]?.signal?.aborted).toBe(false);
+    await act(async () => {
+      await client.cancelQueries({ queryKey: queryKeys.taskComments(T1) });
+    });
+    expect(reads()[0]?.signal?.aborted).toBe(true);
   });
 
   it("load a task's comments oldest first, only for that task", async () => {

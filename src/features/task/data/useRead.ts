@@ -27,11 +27,19 @@ export function describeReadError(copy: ReadCopy, error: unknown): BoardLoadErro
 }
 
 /**
- * A read, loaded where the caller mounts it, with its error in fixed copy. A failed read exposes
+ * A read, loaded where the caller mounts it, with its error in fixed copy. The query's abort
+ * signal reaches the request, so a cancelled fetch stops it. A failed read exposes
  * no rows from that attempt: its data stays undefined, or the last complete load.
  */
-export function useRead<T>(queryKey: QueryKey, queryFn: () => Promise<T[]>, copy: ReadCopy) {
-  const { data, isPending, error, refetch } = useQuery({ queryKey, queryFn });
+export function useRead<T>(
+  queryKey: QueryKey,
+  queryFn: (signal: AbortSignal) => Promise<T[]>,
+  copy: ReadCopy,
+) {
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => queryFn(signal),
+  });
   const loadError = useMemo(() => (error ? describeReadError(copy, error) : null), [copy, error]);
   return { data, isPending, error: loadError, reload: refetch };
 }
