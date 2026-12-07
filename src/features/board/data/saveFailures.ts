@@ -2,12 +2,15 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { dismissToast } from "../../../components/toast/toastStore";
 
-/** A failed edit the person can still retry: from its toast, or from the open drawer. */
+/** A failed edit, said in its toast and in the open drawer. */
 export interface SaveError {
   /** Fixed copy, the same as the toast's. */
   message: string;
-  /** Sends the failed fields again once, and clears the error in both places. */
-  onRetry: () => void;
+  /**
+   * Sends the failed fields again once, and clears the error in both places. Absent for a
+   * failure Retry cannot fix, such as a name already taken.
+   */
+  onRetry?: () => void;
 }
 
 interface Failure extends SaveError {
@@ -37,7 +40,10 @@ function publish(store: Store) {
   const latest = new Map<string, SaveError>();
   for (const [id, list] of store.failures) {
     const last = list.at(-1);
-    if (last) latest.set(id, { message: last.message, onRetry: last.onRetry });
+    if (last) {
+      const { message, onRetry } = last;
+      latest.set(id, onRetry ? { message, onRetry } : { message });
+    }
   }
   store.latest = latest;
   for (const listener of store.listeners) listener();
@@ -59,21 +65,31 @@ export function saveFailures(client: QueryClient) {
      * failure and its toast first. Returns the wrapped retry, for the toast.
      */
     add(id: string, fields: readonly string[], message: string, retry: () => void) {
-      const failure: Failure = {
-        message,
-        toastId: -1,
-        remaining: new Set(fields),
-        onRetry: () => {
-          if (!(store.failures.get(id) ?? []).includes(failure)) return;
-          drop(store, id, failure);
-          publish(store);
-          retry();
-        },
+      const onRetry = () => {
+        if (!(store.failures.get(id) ?? []).includes(failure)) return;
+        drop(store, id, failure);
+        publish(store);
+        retry();
       };
+      const failure: Failure = { message, toastId: -1, remaining: new Set(fields), onRetry };
       store.failures.set(id, [...(store.failures.get(id) ?? []), failure]);
       publish(store);
       return {
-        retry: failure.onRetry,
+        retry: onRetry,
+        setToast: (toastId: number) => {
+          failure.toastId = toastId;
+        },
+      };
+    },
+    /**
+     * Records a failure that Retry cannot fix: said in the drawer until those fields are edited
+     * again, with no Retry anywhere.
+     */
+    notice(id: string, fields: readonly string[], message: string) {
+      const failure: Failure = { message, toastId: -1, remaining: new Set(fields) };
+      store.failures.set(id, [...(store.failures.get(id) ?? []), failure]);
+      publish(store);
+      return {
         setToast: (toastId: number) => {
           failure.toastId = toastId;
         },

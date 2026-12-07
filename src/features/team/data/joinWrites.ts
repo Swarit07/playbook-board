@@ -9,15 +9,17 @@ import type * as z from "zod";
 import { LABEL_COLORS } from "../../../lib/colors";
 import { queryKeys } from "../../../lib/queryKeys";
 import { isPendingDelete } from "../../board/data/pendingDeletes";
+import { saveFailures } from "../../board/data/saveFailures";
 import { dropRow, listOf, nameTaken, optimisticRow, putRow } from "./namedRowWrites";
 import { joinChangeSchema, type NewNamedRow } from "./schemas";
 import {
   LinkGoneError,
-  failureToast,
   holdLists,
+  isFinal,
   isLatest,
   nextAttempt,
   releaseLists,
+  reportFailure,
   writeKey,
   type JoinRow,
   type WriteCopy,
@@ -141,6 +143,8 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       for (const refId of [...add, ...remove]) {
         request.attempts[refId] = nextAttempt(pairKey(taskId, refId));
       }
+      // A new change of this task's members or labels replaces an earlier failure's notice.
+      saveFailures(client).edited(taskId, [kind]);
       await holdLists(client, request.row ? [listKey, joinKey] : [joinKey]);
       const current = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
       for (const refId of [...add, ...remove]) request.before[refId] = current.includes(refId);
@@ -148,7 +152,7 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       for (const refId of remove) place(client, joinKey, taskId, refId, false);
       for (const refId of add) place(client, joinKey, taskId, refId, true);
     },
-    onError: (error, request) => {
+    onError: async (error, request) => {
       const { id: taskId, row, created } = request;
       const latest = (refId: string) =>
         isLatest(pairKey(taskId, refId), request.attempts[refId] ?? -1);
@@ -163,33 +167,41 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       }
       if (error instanceof LinkGoneError) {
         const gone = error.gone === "task" ? queryKeys.tasks() : listKey;
-        void client.invalidateQueries({ queryKey: gone });
+        const refetched = client.invalidateQueries({ queryKey: gone });
+        // A gone member or label: wait for the list without it, so Retry offers only the rest.
+        if (error.gone === "ref") await refetched.catch(() => undefined);
       }
       const add = request.add.filter(latest);
       const remove = request.remove.filter(latest);
-      // Later changes own every id; a task waiting to be deleted needs no toast.
+      // Later changes own every id; a task waiting to be deleted needs no word.
       if ((add.length === 0 && remove.length === 0) || isPendingDelete(client, taskId)) return;
+      const spot = { taskId, field: kind };
       const retryable = () => loaded() && !isPendingDelete(client, taskId);
       if (row && !created) {
-        failureToast(copy.create, error, () => {
+        const retryCreate = () => {
           if (!retryable() || !latest(row.id)) return;
           // A create that timed out may have been saved: the refetch then lists the row, and
           // only the attach is left. Otherwise the row is sent again with the same id; a
           // duplicate reads back as saved.
           const listed = listOf(client, listKey).some((r) => r.id === row.id);
           mutate(change(taskId, [row.id], [], listed ? undefined : row));
-        });
+        };
+        reportFailure(client, copy.create, error, isFinal(error) ? null : retryCreate, spot);
         return;
       }
-      failureToast(row ? copy.attach : copy.set, error, () => {
+      // The same delta again, for the ids no later change has touched since and that still exist.
+      const rest = () => ({ add: known(add.filter(latest)), remove: remove.filter(latest) });
+      const resend = () => {
         if (!retryable()) return;
-        // The same delta again, for the ids no later change has touched since.
-        const stillAdd = known(add.filter(latest));
-        const stillRemove = remove.filter(latest);
-        if (stillAdd.length > 0 || stillRemove.length > 0) {
-          mutate(change(taskId, stillAdd, stillRemove));
+        const still = rest();
+        if (still.add.length > 0 || still.remove.length > 0) {
+          mutate(change(taskId, still.add, still.remove));
         }
-      });
+      };
+      const refGone = error instanceof LinkGoneError && error.gone === "ref";
+      const left = rest();
+      const canRetry = refGone ? left.add.length > 0 || left.remove.length > 0 : !isFinal(error);
+      reportFailure(client, row ? copy.attach : copy.set, error, canRetry ? resend : null, spot);
     },
     onSettled: (_data, _error, request) => {
       releaseLists(client, request.row ? [listKey, joinKey] : [joinKey]);

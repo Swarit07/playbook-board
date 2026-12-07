@@ -2,6 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { showToast } from "../../../components/toast/toastStore";
 import { classifyDataError } from "../../board/data/errors";
 import { taskMutationKey } from "../../board/data/mutationSupport";
+import { saveFailures } from "../../board/data/saveFailures";
 
 /*
  * What the team and label writes share. Their mutation keys sit under the task write key, so
@@ -94,6 +95,43 @@ export function failureToast(copy: WriteCopy, error: unknown, retry: () => void)
     message: describeWriteError(copy, error),
     ...(isFinal(error) ? {} : { action: { label: "Retry", onAction: retry } }),
   });
+}
+
+/** Where a write was made from a task's drawer: the task, and what the write changed there. */
+export interface FailureSpot {
+  taskId: string;
+  /** What a later write of the same thing replaces, such as `assignees` or a label's name. */
+  field: string;
+}
+
+/**
+ * Reports a failed write. Made from a task's drawer, it is also said in the drawer, where the
+ * toast cannot be reached; one Retry serves both and runs once. `retry` null offers none.
+ */
+export function reportFailure(
+  client: QueryClient,
+  copy: WriteCopy,
+  error: unknown,
+  retry: (() => void) | null,
+  spot?: FailureSpot,
+): void {
+  if (!spot) {
+    if (retry) failureToast(copy, error, retry);
+    else showToast({ tone: "error", message: describeWriteError(copy, error) });
+    return;
+  }
+  const message = describeWriteError(copy, error);
+  const failures = saveFailures(client);
+  if (!retry) {
+    failures
+      .notice(spot.taskId, [spot.field], message)
+      .setToast(showToast({ tone: "error", message }));
+    return;
+  }
+  const failure = failures.add(spot.taskId, [spot.field], message, retry);
+  failure.setToast(
+    showToast({ tone: "error", message, action: { label: "Retry", onAction: failure.retry } }),
+  );
 }
 
 /**

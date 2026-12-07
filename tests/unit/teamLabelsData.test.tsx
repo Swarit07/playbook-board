@@ -25,6 +25,7 @@ const { useLabels, useTaskLabels, useLabelWrites, useTaskLabelWrites } =
 const { taskMutationKey } = await import("../../src/features/board/data/mutationSupport");
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+const { useSaveError } = await import("../../src/features/board/data/saveFailures");
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const T1 = uuid(1);
@@ -74,6 +75,7 @@ function useEverything() {
     taskLabelWrites: useTaskLabelWrites(),
     toasts: useToasts(),
     saveT1: useTaskSaveStatus(T1),
+    drawerT1: useSaveError(T1),
     taskWrites: useIsMutating({ mutationKey: taskMutationKey }),
   };
 }
@@ -1467,5 +1469,130 @@ describe("Retries wait for the lists", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(server.writes()).toEqual([]);
+  });
+});
+
+describe("failures from a task's drawer", () => {
+  it("a failed assignment is said in the drawer too, and one Retry clears both", async () => {
+    const view = await mount();
+    once(isWrite("task_assignees", "upsert"), () => failure(503));
+    act(() => {
+      pickAssignees(view, T1, [ADA, BO]);
+    });
+    await settled();
+    const message = "Could not save all of the assignee changes. Retry in a moment.";
+    expect(lastToast(view)?.message).toBe(message);
+    expect(view.result.current.drawerT1?.message).toBe(message);
+
+    act(() => {
+      view.result.current.drawerT1?.onRetry?.();
+    });
+    await settled();
+    expect(assigned(view, T1)).toEqual([ADA, BO].sort());
+    expect(view.result.current.drawerT1).toBeNull();
+    expect(toastText(view)).not.toContain(message);
+  });
+
+  it("a new change of the same task clears the old failure", async () => {
+    const view = await mount();
+    once(isWrite("task_labels", "upsert"), () => failure(503));
+    act(() => {
+      pickLabels(view, T1, [BUG, UI]);
+    });
+    await settled();
+    expect(view.result.current.drawerT1).not.toBeNull();
+    act(() => {
+      pickLabels(view, T1, []);
+    });
+    await settled();
+    expect(view.result.current.drawerT1).toBeNull();
+  });
+
+  it("a name taken on the server ends in the drawer with no Retry, nothing created or attached", async () => {
+    const view = await mount();
+    server.db.labels.push({
+      id: uuid(29),
+      name: "Docs",
+      color: "gray",
+      created_at: "2026-12-05T00:00:00Z",
+    });
+    act(() => {
+      view.result.current.taskLabelWrites.createAndAttach(T1, "docs");
+    });
+    await settled();
+    const message = "A label with that name already exists.";
+    expect(lastToast(view)?.message).toBe(message);
+    expect(lastToast(view)?.action).toBeUndefined();
+    expect(view.result.current.drawerT1).toEqual({ message });
+    expect(labelled(view, T1)).toEqual([BUG]);
+    expect(server.db.labels.filter((l) => l.name.toLowerCase() === "docs")).toHaveLength(1);
+    expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(1);
+  });
+
+  it("a label rename made from the drawer that fails is said there, and Retry saves it", async () => {
+    const view = await mount();
+    once(isWrite("labels", "update"), () => failure(503));
+    act(() => {
+      view.result.current.labelWrites.rename(BUG, "Defect", T1);
+    });
+    await settled();
+    expect(view.result.current.drawerT1?.message).toBe(
+      "Could not rename the label. Retry in a moment.",
+    );
+    act(() => {
+      view.result.current.drawerT1?.onRetry?.();
+    });
+    await settled();
+    expect(labelNames(view)).toContain("Defect");
+    expect(view.result.current.drawerT1).toBeNull();
+  });
+
+  it("a member write from the sidebar stays a toast only", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "update"), () => failure(503));
+    act(() => {
+      view.result.current.memberWrites.rename(ADA, "Ada L");
+    });
+    await settled();
+    expect(lastToast(view)?.action?.label).toBe("Retry");
+    expect(view.result.current.drawerT1).toBeNull();
+  });
+});
+
+describe("a member or label gone during a change", () => {
+  it("offers Retry for the ids still there, and Retry sends only those", async () => {
+    const view = await mount();
+    server.db.team_members = server.db.team_members.filter((m) => m.id !== CY);
+    act(() => {
+      pickAssignees(view, T1, [ADA, BO, CY]);
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe(
+      "A person in this change no longer exists, so it was not fully saved.",
+    );
+    expect(lastToast(view)?.action?.label).toBe("Retry");
+    expect(names(view)).toEqual(["Ada", "Bo"]);
+
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    const upserts = server.calls.filter(isWrite("task_assignees", "upsert"));
+    expect(upserts).toHaveLength(1);
+    expect(JSON.stringify(upserts[0])).toContain(BO);
+    expect(JSON.stringify(upserts[0])).not.toContain(CY);
+    expect(assigned(view, T1)).toEqual([ADA, BO].sort());
+  });
+
+  it("a gone task stays final, with no Retry", async () => {
+    const view = await mount();
+    server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
+    act(() => {
+      pickAssignees(view, T1, [ADA, BO]);
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("This task no longer exists.");
+    expect(lastToast(view)?.action).toBeUndefined();
   });
 });
