@@ -151,6 +151,7 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | No people | Team section in the sidebar, Assignees in the drawer, avatars on cards | Work needs owners |
 | The collapsed sidebar is a rail of icons | The Team section shows in the expanded sidebar and the phone drawer, not on the collapsed rail | The rail has no room for names or the add form |
 | No comments | Comments section in the drawer with a pinned composer | |
+| No comments | A comment that failed to send stays above the composer, with Retry and Discard, through closing and reopening the drawer; new typing in the composer is left alone | Nothing typed is lost to a failed save |
 | Due dates only turn amber | Overdue, today, and soon each have a color, an icon, and a word | Urgency must not rely on color alone |
 | Due date typed as text | A date picker storing a real date | |
 | No error or offline states | Designed for launch, load, save, and offline | |

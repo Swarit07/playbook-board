@@ -34,9 +34,56 @@ export interface JoinRow {
   user_id: string;
 }
 
+/** A subtask, as the REST API returns it. */
+export interface SubtaskRow {
+  id: string;
+  task_id: string;
+  user_id: string;
+  title: string;
+  is_done: boolean;
+  position: number;
+  created_at: string;
+}
+
+/** A comment, as the REST API returns it. */
+export interface CommentRow {
+  id: string;
+  task_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+}
+
+/** A row of a task's history, written only by the fake's copies of the database's triggers. */
+export interface ActivityRow {
+  id: number;
+  task_id: string;
+  user_id: string;
+  kind: string;
+  detail: Record<string, unknown>;
+  created_at: string;
+}
+
 /** The tables this fake answers for, under `/rest/v1/`. */
-export const TABLES = ["tasks", "team_members", "labels", "task_assignees", "task_labels"] as const;
+export const TABLES = [
+  "tasks",
+  "team_members",
+  "labels",
+  "task_assignees",
+  "task_labels",
+  "subtasks",
+  "comments",
+  "task_activity",
+] as const;
 type Table = (typeof TABLES)[number];
+
+/** The tables a drawer's sections read, each in pages ordered by id. */
+const TIMELINE = { subtasks: "subtasks", comments: "comments", task_activity: "activity" } as const;
+type TimelineTable = keyof typeof TIMELINE;
+const isTimeline = (table: Table): table is TimelineTable => table in TIMELINE;
+
+/** The database's length checks, on the trimmed text, in code points. */
+const TEXT_CHECK = { subtasks: ["title", 200], comments: ["body", 4000] } as const;
 
 const NAMED = { team_members: "members", labels: "labels" } as const;
 const JOINS = {
@@ -64,6 +111,14 @@ export class TasksBackend {
   assignees: JoinRow[] = [];
   /** The `task_labels` table. */
   taskLabels: JoinRow[] = [];
+  /** The `subtasks` table. */
+  subtasks: SubtaskRow[] = [];
+  /** The `comments` table. */
+  comments: CommentRow[] = [];
+  /** The `task_activity` table, written only as the database's triggers write it. */
+  activity: ActivityRow[] = [];
+  /** The most rows one read returns, like PostgREST's max rows; reads page past it. */
+  maxRows = 1000;
   /**
    * Every write, in the order it was applied: `PATCH <id> <json body>`, `POST <id>`,
    * `POST <n> rows` for a multi-row insert, or `DELETE <id>`.
@@ -78,6 +133,8 @@ export class TasksBackend {
   #holdNextWrite: Gate | null = null;
   #stallNextWrite = false;
   #holdNextLoad: Gate | null = null;
+  #failTimelineLoads = new Map<TimelineTable, { status: number; times: number }>();
+  #nextActivityId = 1;
 
   /** Puts tasks in place before the page loads. */
   seed(tasks: SeedTask[], userId = "any"): void {
@@ -92,6 +149,48 @@ export class TasksBackend {
   /** Puts labels in place before the page loads, oldest first. Returns their ids. */
   seedLabels(names: string[], userId = "any"): string[] {
     return names.map((name) => this.#named(this.labels, name, userId));
+  }
+
+  /** Puts subtasks on a task before the page loads, in this order. Returns their ids. */
+  seedSubtasks(taskId: string, items: { title: string; done?: boolean }[]): string[] {
+    const task = this.rows.find((row) => row.id === taskId);
+    return items.map(({ title, done = false }, index) => {
+      const row: SubtaskRow = {
+        id: crypto.randomUUID(),
+        task_id: taskId,
+        user_id: task?.user_id ?? "any",
+        title,
+        is_done: done,
+        position: (index + 1) * 1000,
+        created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+      };
+      this.subtasks.push(row);
+      return row.id;
+    });
+  }
+
+  /** Puts comments on a task before the page loads, oldest first. */
+  seedComments(taskId: string, bodies: string[]): void {
+    const task = this.rows.find((row) => row.id === taskId);
+    bodies.forEach((body, index) => {
+      this.comments.push({
+        id: crypto.randomUUID(),
+        task_id: taskId,
+        user_id: task?.user_id ?? "any",
+        body,
+        created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+      });
+    });
+  }
+
+  /** The kinds of a task's history, oldest first. */
+  activityOf(taskId: string): string[] {
+    return this.activity.filter((row) => row.task_id === taskId).map((row) => row.kind);
+  }
+
+  /** The next `times` reads of a drawer section's table are refused with this status. */
+  failTimelineLoads(table: TimelineTable, times: number, status = 500): void {
+    this.#failTimelineLoads.set(table, { status, times });
   }
 
   /** The next `times` reads of the team, labels or their links are refused with this status. */
@@ -138,7 +237,13 @@ export class TasksBackend {
     const table = url.pathname.replace("/rest/v1/", "") as Table;
     if (method === "GET") {
       if (table === "tasks") await this.#read(route, url, userId);
+      else if (isTimeline(table)) await this.#readTimeline(route, url, userId, table);
       else await this.#readPeople(route, url, userId, table);
+      return;
+    }
+    if (table === "task_activity") {
+      // The client has select only: no insert, update or delete.
+      await route.fulfill({ status: 403, json: { code: "42501", message: "raw server text" } });
       return;
     }
     if (method !== "POST" && method !== "PATCH" && method !== "DELETE") {
@@ -165,6 +270,10 @@ export class TasksBackend {
     }
     if (table === "task_assignees" || table === "task_labels") {
       await this.#writeJoin(route, url, userId, table, method);
+      return;
+    }
+    if (table === "subtasks" || table === "comments") {
+      await this.#writeTimeline(route, url, userId, table, method);
       return;
     }
     if (method === "POST") await this.#create(route, url, userId);
@@ -249,10 +358,15 @@ export class TasksBackend {
     }
     if (row) {
       list.splice(list.indexOf(row), 1);
-      // The database's cascade: the row leaves every task.
-      for (const join of Object.values(JOINS)) {
+      // The database's cascade: the row leaves every task. Each link's trigger runs after the
+      // row itself is gone, so its history names no one.
+      for (const [joinTable, join] of Object.entries(JOINS)) {
         if (join.refers === table) {
+          const gone = this[join.rows].filter((r) => r.ref_id === row.id);
           this[join.rows] = this[join.rows].filter((r) => r.ref_id !== row.id);
+          for (const link of gone) {
+            this.#logJoin(joinTable as keyof typeof JOINS, "removed", link);
+          }
         }
       }
       this.writes.push(`DELETE ${table} ${row.id}`);
@@ -273,9 +387,11 @@ export class TasksBackend {
       const taskId = equals(url, "task_id");
       const refs = oneOf(url, join.ref) ?? new Set<string>();
       const before = this[join.rows].length;
-      this[join.rows] = this[join.rows].filter(
-        (row) => !(ownsRow(row, userId) && row.task_id === taskId && refs.has(row.ref_id)),
+      const gone = this[join.rows].filter(
+        (row) => ownsRow(row, userId) && row.task_id === taskId && refs.has(row.ref_id),
       );
+      this[join.rows] = this[join.rows].filter((row) => !gone.includes(row));
+      for (const row of gone) this.#logJoin(table, "removed", row);
       this.writes.push(`DELETE ${table} ${String(before - this[join.rows].length)} rows`);
       await route.fulfill({ status: 204, body: "" });
       return;
@@ -302,7 +418,9 @@ export class TasksBackend {
         (row) => row.task_id === item.task_id && row.ref_id === item.ref_id,
       );
       if (!there) {
-        this[join.rows].push({ ...item, user_id: userId });
+        const row = { ...item, user_id: userId };
+        this[join.rows].push(row);
+        this.#logJoin(table, "added", row);
         added += 1;
       }
     }
@@ -391,7 +509,9 @@ export class TasksBackend {
     const body = route.request().postDataJSON() as Partial<TaskRow>;
     const row = this.rows.find((r) => r.id === id && owns(r, userId));
     if (row) {
+      const before = { ...row };
       Object.assign(row, body, { updated_at: new Date().toISOString() });
+      this.#logTaskChange(before, row);
       this.writes.push(`PATCH ${row.id} ${JSON.stringify(body)}`);
     }
     if (url.searchParams.has("select")) {
@@ -407,8 +527,12 @@ export class TasksBackend {
     if (row) {
       this.rows = this.rows.filter((r) => r !== row);
       // The database's cascade: the task's links go with it.
+      // No history is written for them: there is no task left to attach it to.
       this.assignees = this.assignees.filter((r) => r.task_id !== row.id);
       this.taskLabels = this.taskLabels.filter((r) => r.task_id !== row.id);
+      this.subtasks = this.subtasks.filter((r) => r.task_id !== row.id);
+      this.comments = this.comments.filter((r) => r.task_id !== row.id);
+      this.activity = this.activity.filter((r) => r.task_id !== row.id);
       this.writes.push(`DELETE ${row.id}`);
     }
     await route.fulfill({ status: 200, json: row ? [{ id: row.id }] : [] });
@@ -429,7 +553,190 @@ export class TasksBackend {
       number: Math.max(0, ...this.rows.map((r) => r.number)) + 1,
     };
     this.rows.push(row);
+    this.#log(row.id, row.user_id, "created");
     return row;
+  }
+
+  /** Reads a drawer section's rows like readAll asks: by task or not, after an id, in id order. */
+  async #readTimeline(route: Route, url: URL, userId: string, table: TimelineTable) {
+    const failing = this.#failTimelineLoads.get(table);
+    if (failing && failing.times > 0) {
+      failing.times -= 1;
+      await route.fulfill({
+        status: failing.status,
+        json: { code: "", message: "raw server text" },
+      });
+      return;
+    }
+    const list: { id: string | number; task_id: string; user_id: string }[] = this[TIMELINE[table]];
+    const id = equals(url, "id");
+    const taskId = equals(url, "task_id");
+    const after = url.searchParams.get("id")?.match(/^gt\.(.*)$/)?.[1] ?? null;
+    const numeric = table === "task_activity";
+    const matching = list
+      .filter((row) => ownsRow(row, userId) && this.rows.some((task) => task.id === row.task_id))
+      .filter(
+        (row) =>
+          (id === null || String(row.id) === id) && (taskId === null || row.task_id === taskId),
+      )
+      .sort((a, b) =>
+        numeric ? Number(a.id) - Number(b.id) : String(a.id).localeCompare(String(b.id)),
+      );
+    const rest = matching.filter(
+      (row) =>
+        after === null || (numeric ? Number(row.id) > Number(after) : String(row.id) > after),
+    );
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? Infinity), this.maxRows);
+    const page = rest.slice(0, limit);
+    const headers: Partial<Record<string, string>> = route.request().headers();
+    const counted = /count=exact/.test(headers.prefer ?? "");
+    const range = page.length === 0 ? "*" : `0-${String(page.length - 1)}`;
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "content-range": `${range}/${counted ? String(matching.length) : "*"}`,
+        "access-control-expose-headers": "Content-Range",
+      },
+      json: page.map((row) => pickColumns(row, url)),
+    });
+  }
+
+  /** Adds, changes and removes subtasks and adds comments, with the database's checks and triggers. */
+  async #writeTimeline(
+    route: Route,
+    url: URL,
+    userId: string,
+    table: "subtasks" | "comments",
+    method: string,
+  ) {
+    const refuse = async (status: number, code: string) => {
+      await route.fulfill({ status, json: { code, message: "raw server text" } });
+    };
+    const returning = url.searchParams.has("select");
+    if (method === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const [column, max] = TEXT_CHECK[table];
+      const text = typeof body[column] === "string" ? body[column] : "";
+      const id = typeof body.id === "string" ? body.id : crypto.randomUUID();
+      const taskId = typeof body.task_id === "string" ? body.task_id : "";
+      if (this.subtasks.some((r) => r.id === id) || this.comments.some((r) => r.id === id)) {
+        await refuse(409, "23505");
+        return;
+      }
+      if (!this.rows.some((task) => task.id === taskId && owns(task, userId))) {
+        await refuse(409, "23503");
+        return;
+      }
+      const length = Array.from(text.trim()).length;
+      if (length < 1 || length > max) {
+        await refuse(400, "23514");
+        return;
+      }
+      const created_at = new Date().toISOString();
+      if (table === "subtasks") {
+        const row: SubtaskRow = {
+          id,
+          task_id: taskId,
+          user_id: userId,
+          title: text,
+          is_done: body.is_done === true,
+          position: typeof body.position === "number" ? body.position : 0,
+          created_at,
+        };
+        this.subtasks.push(row);
+        this.#log(taskId, userId, "subtask_added", { title: row.title });
+      } else {
+        this.comments.push({ id, task_id: taskId, user_id: userId, body: text, created_at });
+      }
+      this.writes.push(`POST ${table} ${id}`);
+      await route.fulfill(returning ? { status: 201, json: [{ id }] } : { status: 201, body: "" });
+      return;
+    }
+    if (table !== "subtasks") {
+      // The app never edits or deletes a comment.
+      await refuse(405, "");
+      return;
+    }
+    const id = equals(url, "id");
+    const taskId = equals(url, "task_id");
+    const row = this.subtasks.find(
+      (r) => r.id === id && (taskId === null || r.task_id === taskId) && ownsRow(r, userId),
+    );
+    if (method === "PATCH") {
+      const body = route.request().postDataJSON() as Partial<SubtaskRow>;
+      if (row && body.title !== undefined) {
+        const length = Array.from(body.title.trim()).length;
+        if (length < 1 || length > TEXT_CHECK.subtasks[1]) {
+          await refuse(400, "23514");
+          return;
+        }
+      }
+      if (row) {
+        const wasDone = row.is_done;
+        Object.assign(row, body);
+        if (row.is_done !== wasDone) {
+          this.#log(
+            row.task_id,
+            row.user_id,
+            row.is_done ? "subtask_checked" : "subtask_unchecked",
+            {
+              title: row.title,
+            },
+          );
+        }
+        this.writes.push(`PATCH subtasks ${row.id} ${JSON.stringify(body)}`);
+      }
+      await route.fulfill(
+        returning ? { status: 200, json: row ? [{ id: row.id }] : [] } : { status: 204, body: "" },
+      );
+      return;
+    }
+    if (row) {
+      this.subtasks = this.subtasks.filter((r) => r !== row);
+      // The task is there, so the removal is in its history.
+      if (this.rows.some((task) => task.id === row.task_id)) {
+        this.#log(row.task_id, row.user_id, "subtask_removed", { title: row.title });
+      }
+      this.writes.push(`DELETE subtasks ${row.id}`);
+    }
+    await route.fulfill(
+      returning ? { status: 200, json: row ? [{ id: row.id }] : [] } : { status: 204, body: "" },
+    );
+  }
+
+  /** The task trigger: a row for each of these fields that changed; position alone writes none. */
+  #logTaskChange(before: TaskRow, after: TaskRow) {
+    const changed = (field: keyof TaskRow) => before[field] !== after[field];
+    const fromTo = (field: keyof TaskRow) => ({ from: before[field], to: after[field] });
+    if (changed("status")) this.#log(after.id, after.user_id, "status_changed", fromTo("status"));
+    if (changed("title")) this.#log(after.id, after.user_id, "title_changed", fromTo("title"));
+    if (changed("description")) this.#log(after.id, after.user_id, "description_changed");
+    if (changed("priority")) {
+      this.#log(after.id, after.user_id, "priority_changed", fromTo("priority"));
+    }
+    if (changed("due_date")) {
+      this.#log(after.id, after.user_id, "due_date_changed", fromTo("due_date"));
+    }
+  }
+
+  /** The assignee and label triggers: the name as it is now, and nothing once the task is gone. */
+  #logJoin(table: keyof typeof JOINS, change: "added" | "removed", row: JoinRow) {
+    if (!this.rows.some((task) => task.id === row.task_id)) return;
+    const join = JOINS[table];
+    const name = this[NAMED[join.refers]].find((ref) => ref.id === row.ref_id)?.name ?? null;
+    const kind = table === "task_assignees" ? "assignee" : "label";
+    this.#log(row.task_id, row.user_id, `${kind}_${change}`, { [join.ref]: row.ref_id, name });
+  }
+
+  #log(taskId: string, userId: string, kind: string, detail: Record<string, unknown> = {}) {
+    this.activity.push({
+      id: this.#nextActivityId++,
+      task_id: taskId,
+      user_id: userId,
+      kind,
+      detail,
+      created_at: new Date().toISOString(),
+    });
   }
 }
 
@@ -473,6 +780,15 @@ function pick(row: TaskRow, url: URL): Partial<TaskRow> {
   if (!select || select === "*") return row;
   const columns = select.split(",").map((column) => column.trim()) as (keyof TaskRow)[];
   return Object.fromEntries(columns.map((column) => [column, row[column]]));
+}
+
+/** Any row cut to the `select=` columns, or whole when none are asked for. */
+function pickColumns(row: object, url: URL): Record<string, unknown> {
+  const select = url.searchParams.get("select");
+  const record = row as Record<string, unknown>;
+  if (!select || select === "*") return record;
+  const columns = select.split(",").map((column) => column.trim());
+  return Object.fromEntries(columns.map((column) => [column, record[column]]));
 }
 
 function equals(url: URL, column: string): string | null {
