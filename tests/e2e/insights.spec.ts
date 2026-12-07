@@ -5,7 +5,8 @@ import { expect, test } from "./fixtures.ts";
 const WIDGETS = ["Flow", "Completion", "By label", "Due next", "Priority mix", "Session"];
 const widget = (page: Page, title: string) =>
   page.getByRole("region", { name: title, exact: true });
-const headings = (page: Page) => page.getByRole("heading", { level: 2 });
+/** The page's own section headings, not the sidebar's. */
+const headings = (page: Page) => page.getByRole("main").getByRole("heading", { level: 2 });
 
 test.beforeEach(async ({ page, tasks }) => {
   tasks.seed(DEMO_TASKS);

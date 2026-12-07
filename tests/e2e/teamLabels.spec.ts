@@ -125,13 +125,13 @@ async function pickFor(page: Page, title: string, which: "assignees" | "labels",
     const search = page.getByRole("combobox", { name: `Search ${which}` });
     await expect(search).toBeFocused();
     await page.keyboard.type(name);
-    const create = page.getByRole("option", { name: `Create "${name}"` });
-    if (await create.isVisible()) {
-      await create.click();
-    } else {
-      await page.getByRole("option", { name: new RegExp(name) }).click();
-      await page.keyboard.press("Escape");
-    }
+    // Only once the list has settled on the one row the name matches, or the row to create it.
+    const only = page.getByRole("option");
+    await expect(only).toHaveCount(1);
+    const creating = (await only.textContent())?.includes("Create") ?? false;
+    await only.click();
+    // Creating closes the picker; choosing leaves it open for more.
+    if (!creating) await page.keyboard.press("Escape");
     await expect(trigger).toHaveAccessibleName(new RegExp(name));
   }
   await dialog.getByRole("button", { name: "Close task" }).click();
