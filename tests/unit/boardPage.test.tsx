@@ -323,7 +323,7 @@ describe("BoardPage actions", () => {
     state.tasks = [existing];
     const router = renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: existing.title }));
+    fireEvent.click(within(board()).getByRole("button", { name: existing.title }));
     expect(router.state.location.search).toBe(`?task=${existing.id}`);
 
     await act(async () => {
@@ -359,7 +359,7 @@ describe("BoardPage drawer and the URL", () => {
     state.tasks = [existing];
     const router = renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: existing.title }));
+    fireEvent.click(within(board()).getByRole("button", { name: existing.title }));
     expect(router.state.location.search).toBe(`?task=${existing.id}`);
     expect(await screen.findByRole("dialog", { name: existing.title })).toBeInTheDocument();
     expect(titleField().selectionEnd).toBe(titleField().selectionStart);
@@ -504,7 +504,7 @@ describe("BoardPage drawer and the URL", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close task" }));
     await afterClose();
 
-    expect(screen.getByRole("button", { name: existing.title })).toHaveFocus();
+    expect(within(board()).getByRole("button", { name: existing.title })).toHaveFocus();
   });
 
   it("returns focus to the card in its new column after a status change", async () => {
@@ -579,7 +579,7 @@ describe("BoardPage drawer and the URL", () => {
       state.tasks = column();
       deletesLikeTheHook();
       const router = renderPage();
-      fireEvent.click(screen.getByRole("button", { name: "Second" }));
+      fireEvent.click(within(board()).getByRole("button", { name: "Second" }));
       await screen.findByRole("dialog");
 
       fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
@@ -588,7 +588,7 @@ describe("BoardPage drawer and the URL", () => {
       await afterClose();
       expect(router.state.location.search).toBe("");
       expect(router.state.historyAction).toBe("POP");
-      expect(screen.getByRole("button", { name: "Third" })).toHaveFocus();
+      expect(within(board()).getByRole("button", { name: "Third" })).toHaveFocus();
     });
 
     it("moves focus to the column's + when its only card goes", async () => {
@@ -632,7 +632,7 @@ describe("BoardPage drawer and the URL", () => {
       undo();
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
+        expect(within(board()).getByRole("button", { name: "Second" })).toHaveFocus();
       });
     });
 
@@ -679,5 +679,64 @@ describe("BoardPage drawer and the URL", () => {
     renderPage(`/?task=${existing.id}`);
 
     expect(await screen.findByTestId("drawer-save-status")).toHaveTextContent("Saving…");
+  });
+});
+
+describe("BoardPage filters and summary", () => {
+  const urgent = task({
+    id: "00000000-0000-4000-8000-000000000011",
+    title: "Fix the outage",
+    priority: "urgent",
+  });
+  const low = task({
+    id: "00000000-0000-4000-8000-000000000012",
+    title: "Tidy the docs",
+    priority: "low",
+    position: 2000,
+  });
+  const summaryText = () => screen.getByRole("list", { name: "Board summary" }).textContent;
+
+  it("shows only matching tasks, while the summary counts the whole board", () => {
+    state.tasks = [urgent, low];
+    renderPage("/?f=urgent");
+
+    expect(within(board()).getAllByRole("article")).toHaveLength(1);
+    expect(within(board()).getByRole("article", { name: "Fix the outage" })).toBeInTheDocument();
+    expect(within(board()).getByRole("region", { name: "To Do, 1 task" })).toBeInTheDocument();
+    expect(summaryText()).toContain("2 tasks");
+  });
+
+  it("says nothing matches, and Clear filters shows every task again", () => {
+    state.tasks = [urgent, low];
+    renderPage("/?q=nothing-like-this");
+
+    const notice = screen.getByText("No tasks match these filters.");
+    fireEvent.click(
+      within(notice.parentElement ?? board()).getByRole("button", { name: "Clear filters" }),
+    );
+
+    expect(screen.queryByText("No tasks match these filters.")).not.toBeInTheDocument();
+    expect(within(board()).getAllByRole("article")).toHaveLength(2);
+  });
+
+  it("shows the empty board, not No matches, when there are no tasks at all", () => {
+    renderPage("/?q=nothing-like-this");
+    expect(screen.getByRole("heading", { name: "Your board is empty" })).toBeInTheDocument();
+    expect(screen.queryByText("No tasks match these filters.")).not.toBeInTheDocument();
+  });
+
+  it("updates the summary and the columns in the same render when a card moves", () => {
+    state.tasks = [urgent, low];
+    renderPage();
+    expect(summaryText()).toContain("0 done");
+
+    setBoard(() => {
+      state.tasks = [{ ...urgent, status: "done" }, low];
+    });
+
+    expect(summaryText()).toContain("1 done");
+    expect(summaryText()).toContain("50% complete");
+    expect(within(board()).getByRole("region", { name: "Done, 1 task" })).toBeInTheDocument();
+    expect(within(board()).getByRole("region", { name: "To Do, 1 task" })).toBeInTheDocument();
   });
 });
