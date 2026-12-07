@@ -1,7 +1,8 @@
+import { hasTaskKey } from "./hasTaskKey";
+
 /** "PB-14", or a quiet placeholder while an optimistic row waits for its number (D11). */
 export function TaskKey({ number }: { number: number | null | undefined }) {
-  const assigned = typeof number === "number" && Number.isInteger(number) && number > 0;
-  if (!assigned) {
+  if (!hasTaskKey(number)) {
     return (
       <span className="font-mono text-key text-fg-3">
         <span aria-hidden="true">PB-··</span>

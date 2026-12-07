@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Board, type TaskStatus } from "../../src/features/board/components/Board";
+import { hasTaskKey } from "../../src/features/board/components/hasTaskKey";
 import type { Task } from "../../src/features/board/components/statuses";
 
 let nextId = 0;
@@ -190,6 +191,18 @@ describe("Board", () => {
   });
 });
 
+describe("hasTaskKey", () => {
+  it("is true only for a positive whole number", () => {
+    expect(hasTaskKey(14)).toBe(true);
+    expect(hasTaskKey(1)).toBe(true);
+    expect(hasTaskKey(0)).toBe(false);
+    expect(hasTaskKey(-3)).toBe(false);
+    expect(hasTaskKey(1.5)).toBe(false);
+    expect(hasTaskKey(null)).toBe(false);
+    expect(hasTaskKey(undefined)).toBe(false);
+  });
+});
+
 describe("TaskCard", () => {
   it("shows the task key, title and priority by name", () => {
     renderBoard([task({ number: 14, title: "Ship it", priority: "urgent" })]);
@@ -205,12 +218,18 @@ describe("TaskCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows a quiet placeholder for a task that has no number yet", () => {
-    // An optimistic row exists before the database assigns its number.
-    const optimistic = { ...task({ title: "Just made" }), number: undefined as unknown as number };
-    renderBoard([optimistic]);
+  it("shows a quiet placeholder for an optimistic task, which arrives with number 0", () => {
+    renderBoard([task({ title: "Just made", number: 0 })]);
     const card = screen.getByRole("article", { name: "Just made" });
-    expect(card).not.toHaveTextContent(/PB-undefined|PB-NaN|PB-0/);
+    expect(card).not.toHaveTextContent(/PB-0/);
+    expect(within(card).getByText("Key pending")).toBeInTheDocument();
+  });
+
+  it("shows a placeholder, not PB-undefined, for a row missing its number", () => {
+    const partial = { ...task({ title: "Partial" }), number: undefined as unknown as number };
+    renderBoard([partial]);
+    const card = screen.getByRole("article", { name: "Partial" });
+    expect(card).not.toHaveTextContent(/PB-undefined|PB-NaN/);
     expect(within(card).getByText("Key pending")).toBeInTheDocument();
   });
 });
