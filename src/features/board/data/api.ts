@@ -1,7 +1,7 @@
 import { boardClient } from "./client";
 import { TaskMissingError, assertOk } from "./errors";
 import type { PositionUpdate } from "./cache";
-import type { TaskPatch } from "./schemas";
+import type { SampleRows, TaskPatch } from "./schemas";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "./types";
 
 const TASK_COLUMNS =
@@ -123,4 +123,38 @@ export async function deleteTask(id: string): Promise<void> {
     boardClient().from("tasks").delete().eq("id", id).select("id").abortSignal(signal),
   );
   assertOk(response);
+}
+
+/**
+ * Inserts several tasks in one request and returns the guest they were saved for. As with one
+ * task, a duplicate id means an earlier attempt was saved and only its answer was lost: the ids are
+ * read back, and the rows count as saved only if this guest can see every one. The insert is all
+ * or nothing, so a partial read-back means the ids belong to rows this guest cannot reach.
+ */
+export async function insertTasks(rows: SampleRows): Promise<string> {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .insert(rows.map((row) => ({ ...row, number: NO_NUMBER_YET })))
+      .select("id, user_id")
+      .abortSignal(signal),
+  );
+  if (response.error?.code !== UNIQUE_VIOLATION) {
+    assertOk(response);
+    return guestOf(response.data ?? []);
+  }
+  const ids = rows.map((row) => row.id);
+  const existing = await withDeadline((signal) =>
+    boardClient().from("tasks").select("id, user_id").in("id", ids).abortSignal(signal),
+  );
+  assertOk(existing);
+  const found = existing.data ?? [];
+  if (found.length !== ids.length) throw new TaskMissingError();
+  return guestOf(found);
+}
+
+function guestOf(rows: readonly { user_id: string }[]): string {
+  const [first] = rows;
+  if (!first) throw new TaskMissingError();
+  return first.user_id;
 }
