@@ -224,6 +224,11 @@
   /* 8. Drag state */
   --drag-source-opacity: 0.4;
   --drop-line: 2px;
+  --drop-line-glow: 0 0 8px var(--accent);
+  --drop-ring: inset 0 0 0 1px var(--accent-drop-ring); /* target column while dragging */
+  --drag-distance: 4px; /* a mouse press must travel this far to become a drag */
+  --drag-press-delay: 250ms; /* a touch must be held this long to lift a card */
+  --drag-press-tolerance: 8px; /* movement during the hold that still counts as holding */
 
   /* 9. Focus */
   --focus-ring-width: 2px;

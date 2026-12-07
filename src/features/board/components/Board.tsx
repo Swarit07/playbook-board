@@ -1,9 +1,13 @@
+import { DndContext, DragOverlay, defaultDropAnimationSideEffects } from "@dnd-kit/core";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BoardSkeleton } from "./BoardSkeleton";
 import { Column } from "./Column";
-import { positionBetween } from "./positionStub";
+import { announceDrop } from "./dragAnnouncements";
+import { dropToMove, type MoveTarget } from "./dropToMove";
 import { groupByStatus, STATUSES, type Task, type TaskStatus } from "./statuses";
-import type { MoveDirection } from "./TaskCard";
+import { TaskCard, type MoveDirection } from "./TaskCard";
+import { useBoardDrag } from "./useBoardDrag";
 
 export type { Task, TaskStatus } from "./statuses";
 
@@ -17,40 +21,87 @@ interface BoardProps {
   onOpen: (id: string) => void;
 }
 
-/** The four column wells. Columns scroll sideways, snapping, when they don't fit. */
+/** What to focus once a moved card has re-rendered in its new place. */
+type Follow = { id: string; focus: MoveDirection | "open" };
+
+/** A drop shown until the next `tasks` arrive, so the card never flashes back to where it was. */
+type Landed = MoveTarget & { id: string; over: Task[] };
+
+/**
+ * The four column wells, with drag and drop and the arrow buttons. Columns scroll sideways,
+ * snapping, when they don't fit.
+ */
 export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  /** The card whose arrow was pressed, so focus can follow it into its new column. */
-  const followRef = useRef<{ id: string; direction: MoveDirection } | null>(null);
+  const followRef = useRef<Follow | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const columns = useMemo(() => groupByStatus(tasks), [tasks]);
+  const [landed, setLanded] = useState<Landed | null>(null);
+
+  const columns = useMemo(() => {
+    const shown =
+      landed?.over === tasks
+        ? tasks.map((t) =>
+            t.id === landed.id ? { ...t, status: landed.status, position: landed.position } : t,
+          )
+        : tasks;
+    return groupByStatus(shown);
+  }, [tasks, landed]);
+
+  const drag = useBoardDrag({
+    columns,
+    announce: setAnnouncement,
+    onDropped: (id, move) => {
+      followRef.current = { id, focus: "open" };
+      if (!move) return;
+      setLanded({ id, ...move, over: tasks });
+      onMove(id, move.status, move.position);
+    },
+  });
 
   useLayoutEffect(() => {
     const follow = followRef.current;
     const root = rootRef.current;
-    if (!follow || !root) return;
+    if (!follow || !root || drag.activeId) return;
     const card = root.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(follow.id)}"]`);
     if (!card) return;
     followRef.current = null;
     if (card.contains(document.activeElement)) return;
     const target =
-      card.querySelector<HTMLElement>(`[data-move="${follow.direction}"]`) ??
+      card.querySelector<HTMLElement>(`[data-move="${follow.focus}"]`) ??
       card.querySelector<HTMLElement>("[data-open]");
     target?.focus();
-  }, [columns]);
+  });
 
-  function move(task: Task, direction: MoveDirection) {
+  function moveByArrow(task: Task, direction: MoveDirection) {
     const from = STATUSES.findIndex((status) => status.id === task.status);
     const to = STATUSES[from + (direction === "next" ? 1 : -1)];
     if (from < 0 || !to) return;
-    const landing = columns[to.id];
-    const last = landing.at(-1);
-    followRef.current = { id: task.id, direction };
+    const move = dropToMove(columns, task.id, to.id, Number.MAX_SAFE_INTEGER);
+    if (!move) return;
+    const total = columns[to.id].length + 1;
+    followRef.current = { id: task.id, focus: direction };
     setAnnouncement(
-      `Moved ${task.title} to ${to.name}, position ${String(landing.length + 1)} of ${String(landing.length + 1)}`,
+      announceDrop({ title: task.title, column: to.name, position: total, total }, true),
     );
-    onMove(task.id, to.id, positionBetween(last?.position ?? null, null));
+    onMove(task.id, move.status, move.position);
   }
+
+  const byId = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+  const tasksIn = (status: TaskStatus): Task[] =>
+    drag.lists
+      ? drag.lists[status].flatMap((id) => {
+          const task = byId.get(id);
+          return task ? [task] : [];
+        })
+      : columns[status];
+  const lifted = drag.activeId ? byId.get(drag.activeId) : undefined;
+  const settle = drag.motion.duration
+    ? {
+        duration: drag.motion.duration,
+        easing: drag.motion.easing,
+        sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0" } } }),
+      }
+    : null;
 
   return (
     <div
@@ -61,20 +112,40 @@ export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps
         {isPending ? (
           <BoardSkeleton />
         ) : (
-          STATUSES.map((status, index) => (
-            <Column
-              key={status.id}
-              status={status}
-              tasks={columns[status.id]}
-              previous={STATUSES[index - 1] ?? null}
-              next={STATUSES[index + 1] ?? null}
-              onCreate={() => {
-                onCreate(status.id);
-              }}
-              onMove={move}
-              onOpen={onOpen}
-            />
-          ))
+          <DndContext {...drag.contextProps}>
+            {STATUSES.map((status, index) => (
+              <Column
+                key={status.id}
+                status={status}
+                tasks={tasksIn(status.id)}
+                previous={STATUSES[index - 1] ?? null}
+                next={STATUSES[index + 1] ?? null}
+                isTarget={drag.targetStatus === status.id}
+                motion={drag.motion}
+                onCreate={() => {
+                  onCreate(status.id);
+                }}
+                onMove={moveByArrow}
+                onOpen={onOpen}
+              />
+            ))}
+            {createPortal(
+              <DragOverlay dropAnimation={settle}>
+                {lifted && (
+                  <TaskCard
+                    task={lifted}
+                    previous={null}
+                    next={null}
+                    done={lifted.status === "done"}
+                    appearance="overlay"
+                    onMove={() => undefined}
+                    onOpen={() => undefined}
+                  />
+                )}
+              </DragOverlay>,
+              document.body,
+            )}
+          </DndContext>
         )}
       </div>
       <p role="status" className="sr-only">

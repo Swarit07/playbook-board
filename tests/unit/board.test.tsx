@@ -150,9 +150,9 @@ describe("Board", () => {
       task({ status: "in_review" }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Move Write docs right to In Review" }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Moved Write docs to In Review, position 2 of 2",
-    );
+    // dnd kit adds a second, always empty, live region; the board's own one speaks.
+    const spoken = screen.getAllByRole("status").map((region) => region.textContent);
+    expect(spoken).toContain("Moved Write docs to In Review, position 2 of 2");
   });
 
   it("keeps focus on the moved card after it lands in the next column", () => {
