@@ -29,7 +29,10 @@ interface Gate {
  */
 export class TasksBackend {
   rows: TaskRow[] = [];
-  /** Every write, in the order it was applied: `PATCH <id> <json body>`, `POST <id>` or `DELETE <id>`. */
+  /**
+   * Every write, in the order it was applied: `PATCH <id> <json body>`, `POST <id>`,
+   * `POST <n> rows` for a multi-row insert, or `DELETE <id>`.
+   */
   writes: string[] = [];
   /** REST requests that arrived without a guest's token. Must stay empty. */
   unauthenticated: string[] = [];
@@ -103,13 +106,29 @@ export class TasksBackend {
       await route.fulfill({ status, json: { code: "", message: "raw server text" } });
       return;
     }
-    if (method === "POST") await this.#create(route, userId);
+    if (method === "POST") await this.#create(route, url, userId);
     else if (method === "DELETE") await this.#delete(route, url, userId);
     else await this.#update(route, url, userId);
   }
 
   async #read(route: Route, url: URL, userId: string) {
     const id = equals(url, "id");
+    const except = noneOf(url, "id");
+    if (except) {
+      const limit = Number(url.searchParams.get("limit") ?? Infinity);
+      const others = this.rows.filter((row) => !except.has(row.id) && owns(row, userId));
+      await route.fulfill({
+        status: 200,
+        json: others.slice(0, limit).map((row) => pick(row, url)),
+      });
+      return;
+    }
+    const among = oneOf(url, "id");
+    if (among) {
+      const found = this.rows.filter((row) => among.has(row.id) && owns(row, userId));
+      await route.fulfill({ status: 200, json: found.map((row) => pick(row, url)) });
+      return;
+    }
     const hold = id === null ? this.#holdNextLoad : null;
     if (hold) {
       this.#holdNextLoad = null;
@@ -130,8 +149,12 @@ export class TasksBackend {
     await route.fulfill({ status: 200, json: visible });
   }
 
-  async #create(route: Route, userId: string) {
-    const body = route.request().postDataJSON() as Partial<TaskRow>;
+  async #create(route: Route, url: URL, userId: string) {
+    const body = route.request().postDataJSON() as Partial<TaskRow> | Partial<TaskRow>[];
+    if (Array.isArray(body)) {
+      await this.#createMany(route, url, userId, body);
+      return;
+    }
     if (body.id && this.rows.some((row) => row.id === body.id)) {
       await route.fulfill({ status: 409, json: { code: "23505", message: "raw server text" } });
       return;
@@ -139,6 +162,17 @@ export class TasksBackend {
     const row = this.#insert({ ...body, user_id: userId } as SeedTask);
     this.writes.push(`POST ${row.id}`);
     await route.fulfill({ status: 201, json: row });
+  }
+
+  /** One statement, like PostgREST: a duplicate id refuses every row. */
+  async #createMany(route: Route, url: URL, userId: string, body: Partial<TaskRow>[]) {
+    if (body.some((task) => this.rows.some((row) => row.id === task.id))) {
+      await route.fulfill({ status: 409, json: { code: "23505", message: "raw server text" } });
+      return;
+    }
+    const rows = body.map((task) => this.#insert({ ...task, user_id: userId } as SeedTask));
+    this.writes.push(`POST ${String(rows.length)} rows`);
+    await route.fulfill({ status: 201, json: rows.map((row) => pick(row, url)) });
   }
 
   async #update(route: Route, url: URL, userId: string) {
@@ -197,6 +231,28 @@ function gate(): Gate {
 function owns(row: TaskRow, userId: string): boolean {
   if (row.user_id === "any") row.user_id = userId;
   return row.user_id === userId;
+}
+
+/** The ids of an `id=in.(a,b)` filter, or null when there is none. */
+function oneOf(url: URL, column: string): Set<string> | null {
+  const value = url.searchParams.get(column);
+  const list = value?.match(/^in\.\((.*)\)$/)?.[1];
+  return list === undefined ? null : new Set(list.split(",").map((id) => id.replace(/"/g, "")));
+}
+
+/** The ids of an `id=not.in.(a,b)` filter, or null when there is none. */
+function noneOf(url: URL, column: string): Set<string> | null {
+  const value = url.searchParams.get(column);
+  const list = value?.match(/^not\.in\.\((.*)\)$/)?.[1];
+  return list === undefined ? null : new Set(list.split(",").map((id) => id.replace(/"/g, "")));
+}
+
+/** The row cut to the `select=` columns, or whole when none are asked for. */
+function pick(row: TaskRow, url: URL): Partial<TaskRow> {
+  const select = url.searchParams.get("select");
+  if (!select || select === "*") return row;
+  const columns = select.split(",").map((column) => column.trim()) as (keyof TaskRow)[];
+  return Object.fromEntries(columns.map((column) => [column, row[column]]));
 }
 
 function equals(url: URL, column: string): string | null {

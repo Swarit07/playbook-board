@@ -49,6 +49,7 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 
 const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { useMoveTask } = await import("../../src/features/board/data/useMoveTask");
+const { useUpdateTask } = await import("../../src/features/board/data/useUpdateTask");
 const { useDeleteTask } = await import("../../src/features/board/data/useDeleteTask");
 const { usePendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 
@@ -324,5 +325,40 @@ describe("useDeleteTask", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(visibleIds(result.current.tasks)).toEqual([]);
+  });
+
+  it("says once, on Undo, that an edit made before the delete was not saved", async () => {
+    serve([task(ID.a, "todo", 1000)]);
+    let answer!: (result: Result) => void;
+    handlers.update.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { result } = renderHook(() => ({ ...useBoard(), update: useUpdateTask() }), {
+      wrapper,
+    });
+    act(() => {
+      result.current.update({ id: ID.a, patch: { title: "Never saved" } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      result.current.remove(ID.a, vi.fn());
+    });
+    await act(async () => {
+      answer(failure(500));
+      await Promise.resolve();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("An earlier change to this task was not saved.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

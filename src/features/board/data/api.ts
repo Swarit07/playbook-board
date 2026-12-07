@@ -1,7 +1,7 @@
 import { boardClient } from "./client";
 import { TaskMissingError, assertOk } from "./errors";
 import type { PositionUpdate } from "./cache";
-import type { TaskPatch } from "./schemas";
+import { idListSchema, type SampleRows, type TaskPatch } from "./schemas";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "./types";
 
 const TASK_COLUMNS =
@@ -123,4 +123,58 @@ export async function deleteTask(id: string): Promise<void> {
     boardClient().from("tasks").delete().eq("id", id).select("id").abortSignal(signal),
   );
   assertOk(response);
+}
+
+/**
+ * Inserts several tasks in one request and returns the guest they were saved for. As with one
+ * task, a duplicate id means an earlier attempt was saved and only its answer was lost: the ids are
+ * read back, and the rows count as saved only if this guest can see every one. The insert is all
+ * or nothing, so a partial read-back means the ids belong to rows this guest cannot reach.
+ */
+export async function insertTasks(rows: SampleRows): Promise<string> {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .insert(rows.map((row) => ({ ...row, number: NO_NUMBER_YET })))
+      .select("id, user_id")
+      .abortSignal(signal),
+  );
+  if (response.error?.code !== UNIQUE_VIOLATION) {
+    assertOk(response);
+    return guestOf(response.data ?? []);
+  }
+  const ids = rows.map((row) => row.id);
+  const existing = await withDeadline((signal) =>
+    boardClient().from("tasks").select("id, user_id").in("id", ids).abortSignal(signal),
+  );
+  assertOk(existing);
+  const found = existing.data ?? [];
+  if (found.length !== ids.length) throw new TaskMissingError();
+  return guestOf(found);
+}
+
+/**
+ * Whether the guest has any task other than these, read from the server rather than this tab's
+ * cache, so a board filled in another tab is seen. The given ids are left out: rows an earlier
+ * unanswered attempt saved, and tasks waiting to be deleted. They must all be UUIDs, since they
+ * are written into the filter.
+ */
+export async function hasOtherTasks(exceptIds: readonly string[]): Promise<boolean> {
+  const ids = idListSchema.parse(exceptIds);
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .select("id")
+      .not("id", "in", `(${ids.join(",")})`)
+      .limit(1)
+      .abortSignal(signal),
+  );
+  assertOk(response);
+  return (response.data ?? []).length > 0;
+}
+
+function guestOf(rows: readonly { user_id: string }[]): string {
+  const [first] = rows;
+  if (!first) throw new TaskMissingError();
+  return first.user_id;
 }

@@ -33,7 +33,32 @@ export const taskPatchSchema = z
 
 export const updateTaskInputSchema = z.object({ id: z.uuid(), patch: taskPatchSchema });
 
+/**
+ * The sample board's rows, checked before they are sent. The browser picks each id; the database
+ * sets the guest and the number.
+ */
+export const sampleRowsSchema = z
+  .array(
+    z
+      .object({
+        id: z.uuid(),
+        title: taskTitleSchema,
+        status: taskStatusSchema,
+        priority: taskPrioritySchema,
+        due_date: z.iso.date().nullable(),
+        description: z.string().nullable(),
+        position: z.number(),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(50);
+
+export type SampleRows = z.infer<typeof sampleRowsSchema>;
 export type TaskPatch = z.infer<typeof taskPatchSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskInputSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskInputSchema>;
 export type MoveTaskInput = z.infer<typeof moveTaskInputSchema>;
+
+/** Task ids to leave out of a server check: UUIDs only, as they are written into its filter. */
+export const idListSchema = z.array(z.uuid()).min(1);

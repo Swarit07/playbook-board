@@ -96,6 +96,7 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 
 **Decision.** A new guest sees an empty board with "Add your first task" and "Load sample board". A "Demo data" tag is shown only while sample tasks are present.
 **Cost.** The first impression depends on one click. The empty state is designed to make that click obvious.
+**Two tabs.** Before loading, the server is asked whether the guest already has tasks, so a board filled in another tab is left alone. Two tabs clicking "Load sample board" in the same moment can still both load it; that is tolerated, since nothing is lost and the extra tasks can be deleted.
 
 ### D16. Quick answers are computed locally
 

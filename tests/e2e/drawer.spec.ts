@@ -107,7 +107,10 @@ test("a due date shows on the card", async ({ page }) => {
   await expect(card(page, "Plan customer interviews")).toContainText("Dec 24");
 });
 
-test("a failed save puts the field back and offers Retry", async ({ page, tasks }) => {
+test("a failed save is announced in the drawer, and Retry works from the keyboard", async ({
+  page,
+  tasks,
+}) => {
   await page.goto("/");
   await cardTitle(page, "Draft release notes").click();
   const priority = drawer(page).getByRole("radiogroup", { name: "Priority" });
@@ -119,8 +122,7 @@ test("a failed save puts the field back and offers Retry", async ({ page, tasks 
 
   await priority.getByRole("radio", { name: "High" }).click();
 
-  // Found by CSS: while the drawer is open, the toasts are hidden from the accessibility tree.
-  const alert = page.locator("[role=alert]");
+  const alert = drawer(page).getByRole("alert");
   await expect(alert).toHaveText(/Could not save the change\. Retry in a moment\./);
   await expect(priority.getByRole("radio", { name: "Low" })).toHaveAttribute(
     "aria-checked",
@@ -128,12 +130,26 @@ test("a failed save puts the field back and offers Retry", async ({ page, tasks 
   );
   await expect(page.locator("body")).not.toContainText(RAW_SERVER_TEXT);
 
-  // A press on the toast also counts as outside the drawer, which closes it.
-  await alert.locator("button", { hasText: "Retry" }).click();
+  // Keyboard alone: back through the drawer's controls to Retry, without leaving the drawer.
+  const retry = alert.getByRole("button", { name: "Retry" });
+  for (let step = 0; step < 20; step += 1) {
+    if (await retry.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("Shift+Tab");
+    await expect(drawer(page)).toBeVisible();
+  }
+  await expect(retry).toBeFocused();
+  await page.keyboard.press("Enter");
+
   await expect
     .poll(() => tasks.rows.find((row) => row.title === "Draft release notes")?.priority)
     .toBe("high");
-  await expect(drawer(page)).toBeHidden();
+  await expect(drawer(page)).toBeVisible();
+  await expect(alert).toBeHidden();
+  await expect(priority.getByRole("radio", { name: "High" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await closeDrawer(page);
   await expect(card(page, "Draft release notes")).toContainText("High");
 });
 
