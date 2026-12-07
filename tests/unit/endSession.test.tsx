@@ -1,0 +1,289 @@
+import { AuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
+import {
+  MutationObserver,
+  onlineManager,
+  QueryClientProvider,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dismissAllToasts, showToast, useToasts } from "../../src/components/toast/toastStore";
+import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
+import { createQueryClient } from "../../src/lib/queryClient";
+import { queryKeys } from "../../src/lib/queryKeys";
+
+type Result = { data: unknown; error: { code: string; message: string } | null; status: number };
+
+const removeTask = vi.fn<(id: unknown) => Promise<Result>>();
+
+const fakeClient = {
+  from: () => ({
+    delete: () => ({
+      eq: (_column: string, id: unknown) => ({
+        select: () => ({ abortSignal: () => removeTask(id) }),
+      }),
+    }),
+  }),
+};
+
+vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeClient } }));
+
+const { useDeleteTask } = await import("../../src/features/board/data/useDeleteTask");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+const { failedDrafts } = await import("../../src/features/task/data/failedDrafts");
+const { endGuestSession, END_FAILED_COPY, releaseWrites } =
+  await import("../../src/features/auth/endSession");
+const { ENDED_MARK, isSessionEnded } = await import("../../src/features/auth/sessionMark");
+const { sessionView } = await import("../../src/features/auth/sessionView");
+
+const TASK = "00000000-0000-4000-8000-00000000000a";
+const COMMENT = "00000000-0000-4000-8000-0000000000c1";
+const CONTENT = "user content that must not outlive the guest";
+
+let client: QueryClient;
+
+function wrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+/** Who the browser is signed in as, as storage would say at the moment a request is made. */
+const browser: { guest: string | null } = { guest: "guest-1" };
+
+function makeAuth(
+  answer: () => Promise<{ error: AuthError | null }> = () => Promise.resolve({ error: null }),
+) {
+  return {
+    signOut: vi.fn(async () => {
+      const result = await answer();
+      if (!result.error) browser.guest = null;
+      return result;
+    }),
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+
+/** A task write through the shared write scope. Records the guest it ran as, if it ever runs. */
+function taskWrite(fn: () => Promise<unknown>) {
+  const ranAs: (string | null)[] = [];
+  const observer = new MutationObserver(client, {
+    mutationKey: [...taskMutationKey, "test"],
+    mutationFn: () => {
+      ranAs.push(browser.guest);
+      return fn();
+    },
+  });
+  return {
+    ranAs,
+    send: () => {
+      observer.mutate().catch(() => undefined);
+    },
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function toasts() {
+  return renderHook(() => useToasts()).result;
+}
+
+beforeEach(() => {
+  client = createQueryClient();
+  browser.guest = "guest-1";
+  localStorage.clear();
+  removeTask.mockReset();
+  removeTask.mockResolvedValue({ data: [{ id: TASK }], error: null, status: 200 });
+});
+
+/** The browser reconnecting, as the client hears it. */
+async function reconnect() {
+  window.dispatchEvent(new Event("online"));
+  await client.resumePausedMutations();
+  await flush();
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  releaseWrites();
+  dismissAllToasts();
+  client.clear();
+});
+
+describe("endGuestSession", () => {
+  it("refuses offline: nothing is sent, stopped or cleared", async () => {
+    client.setQueryData(queryKeys.tasks(), [{ id: TASK, title: CONTENT }]);
+    localStorage.setItem("playbook:demo-tasks:guest-1", "[]");
+    const auth = makeAuth();
+    const leave = vi.fn();
+    onlineManager.setOnline(false);
+
+    const outcome = await endGuestSession(client, auth, leave);
+
+    expect(outcome).toEqual({ ended: false, reason: "offline" });
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(leave).not.toHaveBeenCalled();
+    expect(client.getQueryData(queryKeys.tasks())).toHaveLength(1);
+    expect(localStorage.getItem("playbook:demo-tasks:guest-1")).toBe("[]");
+    expect(sessionView(client).get().kind).toBe("live");
+    expect(isSessionEnded()).toBe(false);
+  });
+
+  it("refuses when the browser says it is offline, even before the client has noticed", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const auth = makeAuth();
+
+    expect(await endGuestSession(client, auth, vi.fn())).toEqual({
+      ended: false,
+      reason: "offline",
+    });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("stops every write and leaves the page before signing out", async () => {
+    const held = deferred<unknown>();
+    const first = taskWrite(() => held.promise);
+    first.send();
+    const deletes = renderHook(() => useDeleteTask(), { wrapper });
+    act(() => {
+      deletes.result.current(TASK, () => undefined);
+    });
+    await flush();
+    expect(pendingDeletes(client).entries()).toHaveLength(1);
+
+    const seen: unknown[] = [];
+    const auth = makeAuth(() => {
+      seen.push({
+        writes: client.getMutationCache().getAll().length,
+        deletes: pendingDeletes(client).entries().length,
+        view: sessionView(client).get().kind,
+        online: onlineManager.isOnline(),
+      });
+      return Promise.resolve({ error: null });
+    });
+
+    await endGuestSession(client, auth, vi.fn());
+
+    expect(seen).toEqual([{ writes: 0, deletes: 0, view: "ending", online: false }]);
+    held.resolve(null);
+  });
+
+  it("never starts a queued, paused or late write, not even under a later guest", async () => {
+    const held = deferred<unknown>();
+    const first = taskWrite(() => held.promise);
+    const queued = taskWrite(() => Promise.resolve(null));
+    first.send();
+    queued.send();
+    await flush();
+    expect(first.ranAs).toEqual(["guest-1"]);
+    expect(queued.ranAs).toEqual([]);
+
+    const signingOut = deferred<{ error: AuthError | null }>();
+    const auth = makeAuth(() => signingOut.promise);
+    const ending = endGuestSession(client, auth, vi.fn());
+    const late = taskWrite(() => Promise.resolve(null));
+    late.send();
+    signingOut.resolve({ error: null });
+    await ending;
+
+    browser.guest = "guest-2";
+    held.resolve(null);
+    await reconnect();
+
+    expect(queued.ranAs).toEqual([]);
+    expect(late.ranAs).toEqual([]);
+    expect(first.ranAs).toEqual(["guest-1"]);
+  });
+
+  it("drops a delete waiting on Undo without sending it, also when the board goes away", async () => {
+    const deletes = renderHook(() => useDeleteTask(), { wrapper });
+    act(() => {
+      deletes.result.current(TASK, () => undefined);
+    });
+    const shown = toasts();
+    expect(shown.current).toHaveLength(1);
+
+    await act(() => endGuestSession(client, makeAuth(), vi.fn()));
+    deletes.unmount();
+    browser.guest = "guest-2";
+    await reconnect();
+
+    expect(removeTask).not.toHaveBeenCalled();
+    expect(pendingDeletes(client).entries()).toEqual([]);
+    expect(shown.current).toEqual([]);
+  });
+
+  it("clears every store of the guest, keeps the mark, then leaves for Sign in", async () => {
+    client.setQueryData(queryKeys.tasks(), [{ id: TASK, title: CONTENT }]);
+    const failed = taskWrite(() => Promise.reject(new Error(CONTENT)));
+    failed.send();
+    await flush();
+    failedDrafts(client).add({
+      commentId: COMMENT,
+      taskId: TASK,
+      body: CONTENT,
+      toastId: showToast({ tone: "error", message: "Could not send the comment." }),
+      retry: () => undefined,
+    });
+    showToast({
+      tone: "error",
+      message: "Could not save the change.",
+      action: { label: "Retry", onAction: () => undefined },
+    });
+    localStorage.setItem("playbook:demo-tasks:guest-1", JSON.stringify([TASK]));
+    localStorage.setItem("playbook:insights-order:guest-1", "[]");
+    localStorage.setItem("playbook:insights-order", "[]");
+    localStorage.setItem("unrelated", "kept");
+    const shown = toasts();
+    const leave = vi.fn();
+
+    const outcome = await act(() => endGuestSession(client, makeAuth(), leave));
+
+    expect(outcome).toEqual({ ended: true });
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(client.getMutationCache().getAll()).toEqual([]);
+    expect(failedDrafts(client).find(COMMENT)).toBeNull();
+    expect(shown.current).toEqual([]);
+    expect(Object.keys(localStorage).sort()).toEqual([ENDED_MARK, "unrelated"]);
+    expect(isSessionEnded()).toBe(true);
+    expect(leave).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("clears nothing when signing out fails, brings the board back and says so", async () => {
+    client.setQueryData(queryKeys.tasks(), [{ id: TASK, title: CONTENT }]);
+    failedDrafts(client).add({
+      commentId: COMMENT,
+      taskId: TASK,
+      body: CONTENT,
+      toastId: null,
+      retry: () => undefined,
+    });
+    localStorage.setItem("playbook:demo-tasks:guest-1", "[]");
+    const shown = toasts();
+    const leave = vi.fn();
+    const auth = makeAuth(() =>
+      Promise.resolve({ error: new AuthRetryableFetchError("raw server message", 0) }),
+    );
+
+    const outcome = await act(() => endGuestSession(client, auth, leave));
+
+    expect(outcome).toEqual({ ended: false, reason: "failed" });
+    expect(leave).not.toHaveBeenCalled();
+    expect(client.getQueryData(queryKeys.tasks())).toHaveLength(1);
+    expect(client.getQueryState(queryKeys.tasks())?.isInvalidated).toBe(true);
+    expect(failedDrafts(client).find(COMMENT)).not.toBeNull();
+    expect(localStorage.getItem("playbook:demo-tasks:guest-1")).toBe("[]");
+    expect(isSessionEnded()).toBe(false);
+    expect(onlineManager.isOnline()).toBe(true);
+    expect(sessionView(client).get()).toEqual({ kind: "live" });
+    expect(sessionView(client).takeReturnFocus()).toBe(true);
+    expect(shown.current.map((toast) => toast.message)).toEqual([END_FAILED_COPY]);
+    expect(JSON.stringify(shown.current)).not.toContain("raw server message");
+  });
+});

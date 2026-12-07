@@ -1,6 +1,13 @@
 import type { AuthError, Session } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureSession, type SessionAuth } from "../../src/features/auth/ensureSession";
+import { endGuestSession, releaseWrites } from "../../src/features/auth/endSession";
+import {
+  ensureSession,
+  resumeSession,
+  type SessionAuth,
+} from "../../src/features/auth/ensureSession";
+import { isSessionEnded, markSessionEnded } from "../../src/features/auth/sessionMark";
+import { createQueryClient } from "../../src/lib/queryClient";
 
 type AuthResult = { data: { session: Session | null }; error: AuthError | null };
 
@@ -168,5 +175,85 @@ describe("ensureSession", () => {
 
     expect(a).toBe(b);
     expect(browser.signIns).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("after a guest ends their session on purpose", () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("resuming finds no session and creates none", async () => {
+    const browser = makeBrowser();
+    markSessionEnded();
+
+    expect(await resumeSession(browser.tab())).toBeNull();
+    expect(browser.signIns).not.toHaveBeenCalled();
+    expect(isSessionEnded()).toBe(true);
+  });
+
+  it("resuming without the mark is a first visit and creates a guest", async () => {
+    const browser = makeBrowser();
+
+    expect((await resumeSession(browser.tab()))?.user.id).toBe("guest-1");
+    expect(browser.signIns).toHaveBeenCalledTimes(1);
+  });
+
+  it("resuming keeps a stored session whether or not the mark is there", async () => {
+    const browser = makeBrowser();
+    await ensureSession(browser.tab());
+    markSessionEnded();
+
+    expect((await resumeSession(browser.tab()))?.user.id).toBe("guest-1");
+    expect(browser.signIns).toHaveBeenCalledTimes(1);
+  });
+
+  it("starting from Sign in creates the new guest and clears the mark", async () => {
+    const browser = makeBrowser();
+    markSessionEnded();
+
+    expect((await ensureSession(browser.tab())).user.id).toBe("guest-1");
+    expect(isSessionEnded()).toBe(false);
+  });
+
+  it("starting from Sign in keeps the mark when the sign-in fails", async () => {
+    markSessionEnded();
+    const auth: SessionAuth = {
+      getSession: () => Promise.resolve({ data: { session: null }, error: null }),
+      signInAnonymously: () => Promise.reject(new Error("offline")),
+    };
+
+    await expect(ensureSession(auth)).rejects.toThrow();
+    expect(isSessionEnded()).toBe(true);
+  });
+
+  it("a tab resuming while another ends its session waits, then sees the end", async () => {
+    installFakeLocks();
+    const browser = makeBrowser();
+    await ensureSession(browser.tab());
+    let finishSignOut!: () => void;
+    const signedOut = new Promise<void>((resolve) => {
+      finishSignOut = resolve;
+    });
+    const ending = endGuestSession(
+      createQueryClient(),
+      {
+        signOut: async () => {
+          await signedOut;
+          browser.store.session = null;
+          return { error: null };
+        },
+      },
+      () => undefined,
+    );
+    await Promise.resolve();
+
+    const other = resumeSession(browser.tab());
+    finishSignOut();
+
+    expect(await ending).toEqual({ ended: true });
+    expect(await other).toBeNull();
+    expect(browser.signIns).toHaveBeenCalledTimes(1);
+    releaseWrites();
   });
 });
