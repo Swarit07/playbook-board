@@ -33,6 +33,8 @@ const { taskMutationKey } = await import("../../src/features/board/data/mutation
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { useSubtaskWrites } = await import("../../src/features/task/data/useSubtaskWrites");
+const { useCommentWrites, useFailedCommentDraft } =
+  await import("../../src/features/task/data/useCommentWrites");
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const T1 = uuid(1);
@@ -1176,5 +1178,323 @@ describe("subtask moves", () => {
     await settled();
     expect(server.writes()).toEqual([]);
     expect(serverRow(C)?.position).toBe(500);
+  });
+});
+
+describe("comment send", () => {
+  const BODY = "A private thought, two lines\nlong";
+
+  function useDrawer() {
+    return {
+      comments: useTaskComments(T1),
+      activity: useTaskActivity(T1),
+      writes: useCommentWrites(),
+      draft: useFailedCommentDraft(T1),
+      toasts: useToasts(),
+      saveT1: useTaskSaveStatus(T1),
+    };
+  }
+
+  async function open() {
+    const view = renderHook(useDrawer, { wrapper });
+    await waitFor(() => {
+      expect(view.result.current.comments.isPending).toBe(false);
+      expect(view.result.current.activity.isPending).toBe(false);
+    });
+    server.calls.length = 0;
+    return view;
+  }
+
+  type Drawer = Awaited<ReturnType<typeof open>>;
+  const bodies = (view: Drawer) => view.result.current.comments.comments.map((c) => c.body);
+  const toastsOf = (view: Drawer) => view.result.current.toasts;
+  const serverBodies = () => server.db.comments.filter((c) => c.task_id === T1).map((c) => c.body);
+  const send = (view: Drawer, body = BODY) => {
+    let sent = false;
+    act(() => {
+      sent = view.result.current.writes.send(T1, body);
+    });
+    return sent;
+  };
+  async function failOnce(view: Drawer) {
+    once(isWrite("comments", "insert"), () => failure(503));
+    send(view);
+    await waitFor(() => {
+      expect(view.result.current.draft).not.toBeNull();
+    });
+    await settled();
+  }
+
+  it("append one comment at once and send it with the browser's id, never user_id", async () => {
+    const view = await open();
+    expect(send(view, "  Looks good \n")).toBe(true);
+    await waitFor(() => {
+      expect(bodies(view)).toEqual(["First", "Second", "Looks good"]);
+    });
+    await settled();
+    expect(server.writes().map((w) => [w.table, w.op, w.values])).toEqual([
+      [
+        "comments",
+        "insert",
+        {
+          id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+          task_id: T1,
+          body: "Looks good",
+        },
+      ],
+    ]);
+    expect(serverBodies()).toEqual(["Second", "First", "Looks good"]);
+    // No trigger records a comment, so the activity is not refetched.
+    expect(reads().map((r) => r.table)).toEqual(["comments"]);
+  });
+
+  it("refuse a blank or too long body, another task id, or a task waiting to be deleted", async () => {
+    const view = await open();
+    pendingDeletes(client).set(T1, { phase: "sending" });
+    const results = [send(view, " \n "), send(view, "a".repeat(4001)), send(view)];
+    pendingDeletes(client).remove(T1);
+    act(() => {
+      results.push(view.result.current.writes.send("not-a-task", BODY));
+    });
+    expect(results).toEqual([false, false, false, false]);
+    await settled();
+    expect(server.calls).toEqual([]);
+  });
+
+  it("refuse a send while the task's comments have not loaded", async () => {
+    const view = renderHook(() => useCommentWrites(), { wrapper });
+    let sent = true;
+    act(() => {
+      sent = view.result.current.send(T1, BODY);
+    });
+    expect(sent).toBe(false);
+    await settled();
+    expect(server.calls).toEqual([]);
+  });
+
+  it("a failed send leaves the list, keeps its text as a draft, and says so without the text", async () => {
+    const view = await open();
+    await failOnce(view);
+    expect(bodies(view)).toEqual(["First", "Second"]);
+    expect(view.result.current.draft?.body).toBe(BODY);
+    expect(toastsOf(view).map((t) => t.message)).toEqual([
+      "Could not send the comment. Retry in a moment.",
+    ]);
+    expect(
+      toastsOf(view)
+        .map((t) => t.message)
+        .join(" "),
+    ).not.toMatch(/private|raw database/i);
+  });
+
+  it("Retry from the toast sends the same comment once and clears the draft", async () => {
+    const view = await open();
+    await failOnce(view);
+    const first = server.writes()[0]?.values;
+    act(() => {
+      toastsOf(view).at(-1)?.action?.onAction();
+    });
+    await settled();
+    expect(view.result.current.draft).toBeNull();
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(server.writes().map((w) => w.values)).toEqual([first, first]);
+    expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+    expect(bodies(view).at(-1)).toBe(BODY);
+  });
+
+  it("Retry from the drawer sends once, closes the toast, and the toast's Retry then does nothing", async () => {
+    const view = await open();
+    await failOnce(view);
+    const toastRetry = toastsOf(view).at(-1)?.action?.onAction;
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(toastsOf(view)).toEqual([]);
+    expect(view.result.current.draft).toBeNull();
+    act(() => {
+      toastRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(2);
+    expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+  });
+
+  it("Discard clears the draft and its toast and sends nothing", async () => {
+    const view = await open();
+    await failOnce(view);
+    const toastRetry = toastsOf(view).at(-1)?.action?.onAction;
+    act(() => {
+      view.result.current.draft?.discard();
+    });
+    expect(view.result.current.draft).toBeNull();
+    expect(toastsOf(view)).toEqual([]);
+    act(() => {
+      toastRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(1);
+    expect(serverBodies()).not.toContain(BODY);
+  });
+
+  it("a later send of the same text that saves clears the draft, and the old Retry sends nothing", async () => {
+    const view = await open();
+    await failOnce(view);
+    const toastRetry = toastsOf(view).at(-1)?.action?.onAction;
+    send(view);
+    await settled();
+    expect(view.result.current.draft).toBeNull();
+    expect(toastsOf(view)).toEqual([]);
+    act(() => {
+      toastRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(2);
+    expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+  });
+
+  it("closing the drawer keeps the draft, and its Retry still works when it opens again", async () => {
+    const view = await open();
+    await failOnce(view);
+    view.unmount();
+    const again = await open();
+    expect(again.result.current.draft?.body).toBe(BODY);
+    act(() => {
+      again.result.current.draft?.retry();
+    });
+    await settled();
+    expect(again.result.current.draft).toBeNull();
+    expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+  });
+
+  it("show one draft at a time, oldest first, so no failed text is lost", async () => {
+    const view = await open();
+    server.state.intercept = (call) =>
+      isWrite("comments", "insert")(call) ? failure(503) : undefined;
+    send(view, "One");
+    send(view, "Two");
+    await settled();
+    expect(view.result.current.draft?.body).toBe("One");
+    act(() => {
+      view.result.current.draft?.discard();
+    });
+    expect(view.result.current.draft?.body).toBe("Two");
+  });
+
+  it("a send that committed but timed out is not posted twice: the duplicate reads back as saved", async () => {
+    const view = await open();
+    let holdList = true;
+    let committed = false;
+    server.state.intercept = (call) => {
+      if (isWrite("comments", "insert")(call) && !committed) {
+        committed = true;
+        server.commit(call);
+        return never();
+      }
+      if (call.table === "comments" && call.op === "select" && call.filters.length === 1) {
+        return holdList ? never() : undefined;
+      }
+      return undefined;
+    };
+    await timeOut(() => {
+      view.result.current.writes.send(T1, BODY);
+    });
+    await waitFor(() => {
+      expect(view.result.current.draft).not.toBeNull();
+    });
+    expect(toastsOf(view).map((t) => t.message)).toEqual([
+      "Could not send the comment. Check your connection and retry.",
+    ]);
+    holdList = false;
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(server.writes().map((w) => w.op)).toEqual(["insert", "insert"]);
+    expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+    expect(bodies(view).filter((b) => b === BODY)).toHaveLength(1);
+    expect(view.result.current.draft).toBeNull();
+    expect(toastsOf(view)).toEqual([]);
+  });
+
+  it("a send that committed but timed out and is listed again needs no request on Retry", async () => {
+    const view = await open();
+    once(isWrite("comments", "insert"), (call) => {
+      server.commit(call);
+      return never();
+    });
+    await timeOut(() => {
+      view.result.current.writes.send(T1, BODY);
+    });
+    await waitFor(() => {
+      expect(view.result.current.draft).not.toBeNull();
+    });
+    await settled();
+    expect(bodies(view).at(-1)).toBe(BODY);
+    server.calls.length = 0;
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(view.result.current.draft).toBeNull();
+    expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+  });
+
+  it("a send to a task deleted elsewhere says the task is gone, with no Retry and no draft", async () => {
+    const view = await open();
+    server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
+    send(view);
+    await settled();
+    expect(toastsOf(view).map((t) => t.message)).toEqual(["This task no longer exists."]);
+    expect(toastsOf(view).at(-1)?.action).toBeUndefined();
+    expect(view.result.current.draft).toBeNull();
+  });
+
+  it("a Retry is refused, keeping the draft, while the task waits to be deleted or its comments are not loaded", async () => {
+    const view = await open();
+    await failOnce(view);
+    server.calls.length = 0;
+    pendingDeletes(client).set(T1, { phase: "sending" });
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    pendingDeletes(client).remove(T1);
+    view.unmount();
+    client.removeQueries({ queryKey: queryKeys.taskComments(T1) });
+    const bare = renderHook(() => useFailedCommentDraft(T1), { wrapper });
+    act(() => {
+      bare.result.current?.retry();
+    });
+    await settled();
+    expect(server.calls).toEqual([]);
+    expect(bare.result.current?.body).toBe(BODY);
+  });
+
+  it("wait behind earlier task writes and light the task's save indicator", async () => {
+    const view = await open();
+    const held = deferred<undefined>();
+    const earlier = renderHook(
+      () =>
+        useMutation({
+          mutationKey: [...taskMutationKey, "earlier"],
+          mutationFn: () => held.promise,
+        }),
+      { wrapper },
+    );
+    act(() => {
+      earlier.result.current.mutate();
+    });
+    send(view);
+    await waitFor(() => {
+      expect(view.result.current.saveT1).toBe("saving");
+    });
+    expect(server.writes()).toEqual([]);
+    held.resolve(undefined);
+    await settled();
+    expect(server.writes()).toHaveLength(1);
   });
 });

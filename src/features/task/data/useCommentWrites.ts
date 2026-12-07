@@ -1,0 +1,125 @@
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { queryKeys } from "../../../lib/queryKeys";
+import { isPendingDelete } from "../../board/data/pendingDeletes";
+import { LinkGoneError, failureToast, holdLists, releaseLists } from "../../team/data/writeSupport";
+import type { Comment } from "../types";
+import { insertComment } from "./api";
+import { failedDrafts } from "./failedDrafts";
+import { newCommentSchema, type NewComment } from "./schemas";
+import { COMMENT_COPY, commentWriteKey } from "./support";
+
+/*
+ * A send is one insert of one new row with the id the browser chose: it can never change or
+ * remove another comment. No trigger records comments, so a send does not refetch the activity.
+ */
+
+interface SendRequest {
+  /** The task, read by the save indicator. */
+  id: string;
+  row: NewComment;
+}
+
+export interface CommentWrites {
+  /**
+   * Sends a comment and shows it at once. False if the body is invalid, the task is waiting to be
+   * deleted, or its comments have not loaded.
+   */
+  send: (taskId: string, body: string) => boolean;
+}
+
+export interface FailedCommentDraft {
+  body: string;
+  /** Sends it again, once; the toast's Retry then does nothing. */
+  retry: () => void;
+  /** Forgets it and closes its toast. */
+  discard: () => void;
+}
+
+const listOf = (client: QueryClient, taskId: string) =>
+  client.getQueryData<Comment[]>(queryKeys.taskComments(taskId));
+
+/** Whether a comment can be sent for the task now. */
+const sendable = (client: QueryClient, taskId: string) =>
+  listOf(client, taskId) !== undefined && !isPendingDelete(client, taskId);
+
+export function useCommentWrites(): CommentWrites {
+  const client = useQueryClient();
+  const drafts = failedDrafts(client);
+
+  const { mutate } = useMutation({
+    mutationKey: commentWriteKey,
+    mutationFn: ({ row }: SendRequest) => insertComment(row),
+    onMutate: async ({ id: taskId, row }) => {
+      const key = queryKeys.taskComments(taskId);
+      await holdLists(client, [key]);
+      client.setQueryData<Comment[]>(key, (rows) =>
+        rows && !rows.some((r) => r.id === row.id)
+          ? [...rows, { ...row, user_id: "", created_at: new Date().toISOString() }]
+          : rows,
+      );
+    },
+    onSuccess: (_data, { id: taskId, row }) => {
+      // The same text, now saved, needs no draft: its Retry would post it twice.
+      drafts.remove((draft) => draft.taskId === taskId && draft.body === row.body);
+    },
+    onError: (error, { id: taskId, row }) => {
+      client.setQueryData<Comment[]>(queryKeys.taskComments(taskId), (rows) =>
+        rows?.filter((r) => r.id !== row.id),
+      );
+      if (error instanceof LinkGoneError) {
+        void client.invalidateQueries({ queryKey: queryKeys.tasks() });
+        failureToast(COMMENT_COPY, error, () => undefined);
+        return;
+      }
+      const retry = () => {
+        if (!drafts.find(row.id) || !sendable(client, taskId)) return;
+        drafts.remove((draft) => draft.commentId === row.id);
+        // A send that timed out may have been saved: once the refetch lists it, nothing is left to
+        // send. Otherwise the same id goes again, and a duplicate reads back as saved.
+        if (!listOf(client, taskId)?.some((r) => r.id === row.id)) mutate({ id: taskId, row });
+      };
+      const toastId = isPendingDelete(client, taskId)
+        ? null
+        : failureToast(COMMENT_COPY, error, retry);
+      drafts.add({ commentId: row.id, taskId, body: row.body, toastId, retry });
+    },
+    onSettled: (_data, _error, { id: taskId }) => {
+      releaseLists(client, [queryKeys.taskComments(taskId)]);
+    },
+  });
+
+  const send = useCallback(
+    (taskId: string, body: string) => {
+      if (!sendable(client, taskId)) return false;
+      const row = newCommentSchema.safeParse({ id: crypto.randomUUID(), task_id: taskId, body });
+      if (!row.success) return false;
+      mutate({ id: taskId, row: row.data });
+      return true;
+    },
+    [client, mutate],
+  );
+
+  return { send };
+}
+
+/**
+ * The task's oldest comment whose send failed, or null: its text, a Retry, and a way to let it
+ * go. It outlives the drawer, so closing the drawer does not lose the text.
+ */
+export function useFailedCommentDraft(taskId: string): FailedCommentDraft | null {
+  const client = useQueryClient();
+  const drafts = failedDrafts(client);
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.first(taskId));
+  return useMemo(
+    () =>
+      draft && {
+        body: draft.body,
+        retry: draft.retry,
+        discard: () => {
+          drafts.remove((entry) => entry.commentId === draft.commentId);
+        },
+      },
+    [draft, drafts],
+  );
+}
