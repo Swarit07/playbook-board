@@ -11,6 +11,11 @@ export interface BoardFilters {
   assigneeIds: string[];
   /** Any of these labels. */
   labelIds: string[];
+  /**
+   * Only these tasks: a quick answer's "Show these tasks", as a snapshot. Left out, like an empty
+   * list, when not narrowing by task. Ids that no longer exist match nothing.
+   */
+  taskIds?: string[];
 }
 
 export const NO_FILTERS: BoardFilters = { text: "", quick: "all", assigneeIds: [], labelIds: [] };
@@ -21,7 +26,7 @@ export const TEXT_MAX = 200;
 const IDS_MAX = 50;
 
 /** Short, stable query parameter names. */
-const PARAM = { text: "q", quick: "f", assignees: "a", labels: "l" } as const;
+const PARAM = { text: "q", quick: "f", assignees: "a", labels: "l", tasks: "t" } as const;
 
 /** Quick filters as they appear in the URL. */
 const QUICK_IN_URL: Readonly<Record<Exclude<QuickFilter, "all">, string>> = {
@@ -38,7 +43,8 @@ export function isFiltering(filters: BoardFilters): boolean {
     filters.text.trim() !== "" ||
     filters.quick !== "all" ||
     filters.assigneeIds.length > 0 ||
-    filters.labelIds.length > 0
+    filters.labelIds.length > 0 ||
+    (filters.taskIds?.length ?? 0) > 0
   );
 }
 
@@ -58,6 +64,9 @@ export function matchesFilters(
   filters: BoardFilters,
   today: string,
 ): boolean {
+  const taskIds = filters.taskIds ?? [];
+  if (taskIds.length > 0 && !taskIds.includes(task.id)) return false;
+
   const query = filters.text.trim().toLocaleLowerCase();
   if (query && !task.title.toLocaleLowerCase().includes(query)) return false;
 
@@ -103,11 +112,13 @@ export function filtersFromSearch(params: URLSearchParams): BoardFilters {
   const text = Array.from((params.get(PARAM.text) ?? "").replace(CONTROL, ""))
     .slice(0, TEXT_MAX)
     .join("");
+  const taskIds = readIds(params.get(PARAM.tasks));
   return {
     text,
     quick: readQuick(params.get(PARAM.quick)),
     assigneeIds: readIds(params.get(PARAM.assignees)),
     labelIds: readIds(params.get(PARAM.labels)),
+    ...(taskIds.length > 0 ? { taskIds } : {}),
   };
 }
 
@@ -119,5 +130,6 @@ export function filtersToSearch(filters: BoardFilters, base: URLSearchParams): U
   if (filters.quick !== "all") params.set(PARAM.quick, QUICK_IN_URL[filters.quick]);
   if (filters.assigneeIds.length > 0) params.set(PARAM.assignees, filters.assigneeIds.join(","));
   if (filters.labelIds.length > 0) params.set(PARAM.labels, filters.labelIds.join(","));
+  if (filters.taskIds?.length) params.set(PARAM.tasks, filters.taskIds.join(","));
   return params;
 }
