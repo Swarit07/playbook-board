@@ -8,16 +8,19 @@ import { useCallback } from "react";
 import type * as z from "zod";
 import { LABEL_COLORS } from "../../../lib/colors";
 import { queryKeys } from "../../../lib/queryKeys";
+import { WRITE_TIMEOUT_MS } from "../../../lib/withDeadline";
 import { isPendingDelete } from "../../board/data/pendingDeletes";
+import { saveFailures } from "../../board/data/saveFailures";
 import { dropRow, listOf, nameTaken, optimisticRow, putRow } from "./namedRowWrites";
 import { joinChangeSchema, type NewNamedRow } from "./schemas";
 import {
   LinkGoneError,
-  failureToast,
   holdLists,
+  isFinal,
   isLatest,
   nextAttempt,
   releaseLists,
+  reportFailure,
   writeKey,
   type JoinRow,
   type WriteCopy,
@@ -100,6 +103,8 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
   const client = useQueryClient();
   const { kind, joinKey, listKey, copy, api } = config;
   const pairKey = (taskId: string, refId: string) => `${kind}:${taskId}:${refId}`;
+  /** A failure's field in the drawer: one per id, so a change to Dee leaves Bo's Retry. */
+  const fieldOf = (refId: string) => `${kind}:${refId}`;
 
   /**
    * Ids that exist in the list or are being added to it, so a member added a moment ago can be
@@ -141,6 +146,8 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       for (const refId of [...add, ...remove]) {
         request.attempts[refId] = nextAttempt(pairKey(taskId, refId));
       }
+      // A new change closes earlier failures of the ids it touches, and any notice of this kind.
+      saveFailures(client).edited(taskId, [kind, ...[...add, ...remove].map(fieldOf)]);
       await holdLists(client, request.row ? [listKey, joinKey] : [joinKey]);
       const current = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
       for (const refId of [...add, ...remove]) request.before[refId] = current.includes(refId);
@@ -161,34 +168,86 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
         const on = (request.before[refId] ?? false) && known([refId]).length > 0;
         place(client, joinKey, taskId, refId, on);
       }
+      const refGone = error instanceof LinkGoneError && error.gone === "ref";
+      let refetched: Promise<unknown> = Promise.resolve();
       if (error instanceof LinkGoneError) {
         const gone = error.gone === "task" ? queryKeys.tasks() : listKey;
-        void client.invalidateQueries({ queryKey: gone });
+        refetched = client.invalidateQueries({ queryKey: gone });
       }
-      const add = request.add.filter(latest);
-      const remove = request.remove.filter(latest);
-      // Later changes own every id; a task waiting to be deleted needs no toast.
-      if ((add.length === 0 && remove.length === 0) || isPendingDelete(client, taskId)) return;
       const retryable = () => loaded() && !isPendingDelete(client, taskId);
+      /** What the failure still concerns; null once later changes own every id. */
+      const pending = () => {
+        const add = request.add.filter(latest);
+        const remove = request.remove.filter(latest);
+        // A task waiting to be deleted needs no word either.
+        if ((add.length === 0 && remove.length === 0) || isPendingDelete(client, taskId)) {
+          return null;
+        }
+        return { add, remove };
+      };
+      const spotFor = (ids: readonly string[]) => ({ taskId, fields: ids.map(fieldOf) });
+
       if (row && !created) {
-        failureToast(copy.create, error, () => {
+        const ids = pending();
+        if (!ids) return;
+        const retryCreate = () => {
           if (!retryable() || !latest(row.id)) return;
           // A create that timed out may have been saved: the refetch then lists the row, and
           // only the attach is left. Otherwise the row is sent again with the same id; a
           // duplicate reads back as saved.
           const listed = listOf(client, listKey).some((r) => r.id === row.id);
           mutate(change(taskId, [row.id], [], listed ? undefined : row));
-        });
+        };
+        const retry = isFinal(error) ? null : retryCreate;
+        reportFailure(client, copy.create, error, retry, spotFor([...ids.add, ...ids.remove]));
         return;
       }
-      failureToast(row ? copy.attach : copy.set, error, () => {
-        if (!retryable()) return;
-        // The same delta again, for the ids no later change has touched since.
-        const stillAdd = known(add.filter(latest));
-        const stillRemove = remove.filter(latest);
-        if (stillAdd.length > 0 || stillRemove.length > 0) {
-          mutate(change(taskId, stillAdd, stillRemove));
-        }
+
+      /** Says the failure; `afterRefetch` is whether the list has been read again since. */
+      const report = (afterRefetch: boolean) => {
+        const ids = pending();
+        if (!ids) return;
+        // The same delta again, for the ids no later change has touched and that still exist.
+        const rest = () => ({
+          add: known(ids.add.filter(latest)),
+          remove: ids.remove.filter(latest),
+        });
+        const resend = () => {
+          if (!retryable()) return;
+          const still = rest();
+          if (still.add.length > 0 || still.remove.length > 0) {
+            mutate(change(taskId, still.add, still.remove));
+          }
+        };
+        const left = rest();
+        // Without a fresh list Retry is offered anyway: it checks again what exists when pressed.
+        const canRetry = refGone
+          ? !afterRefetch || left.add.length > 0 || left.remove.length > 0
+          : !isFinal(error);
+        const spot = spotFor([...ids.add, ...ids.remove]);
+        reportFailure(client, row ? copy.attach : copy.set, error, canRetry ? resend : null, spot);
+      };
+
+      if (!refGone) {
+        report(false);
+        return;
+      }
+      // A gone member or label: say it once the list has been read again, so Retry offers only
+      // the rest. Not awaited here, so the write queue moves on; bounded by the write deadline.
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      void Promise.race([
+        refetched.then(
+          () => true,
+          () => false,
+        ),
+        new Promise<boolean>((resolve) => {
+          deadline = setTimeout(() => {
+            resolve(false);
+          }, WRITE_TIMEOUT_MS);
+        }),
+      ]).then((afterRefetch) => {
+        clearTimeout(deadline);
+        report(afterRefetch);
       });
     },
     onSettled: (_data, _error, request) => {

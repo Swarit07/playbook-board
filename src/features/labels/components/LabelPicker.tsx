@@ -9,6 +9,8 @@ interface LabelPickerProps extends LabelEdits {
   selectedIds: readonly string[];
   onChange: (ids: string[]) => void;
   onCreate: (name: string) => void;
+  /** Set while the labels cannot be used yet: the picker and Edit labels are disabled. */
+  status?: "loading" | "unavailable";
 }
 
 /** The task's labels: tags on the trigger, a searchable list in the popup, and Edit labels. */
@@ -17,11 +19,13 @@ export function LabelPicker({
   selectedIds,
   onChange,
   onCreate,
+  status,
   ...edits
 }: LabelPickerProps) {
   return (
     <div className="flex min-w-0 items-center gap-1">
       <MultiPicker
+        {...(status ? { status } : {})}
         label="Labels"
         entries={labels}
         selectedIds={selectedIds}
@@ -33,7 +37,7 @@ export function LabelPicker({
         renderValue={(chosen) => chosen.map((label) => <LabelTag key={label.id} label={label} />)}
         renderEntry={(label) => <LabelTag label={label} />}
       />
-      <LabelEditor labels={labels} {...edits} />
+      <LabelEditor labels={labels} {...(status ? { status } : {})} {...edits} />
     </div>
   );
 }

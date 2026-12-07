@@ -7,6 +7,7 @@ import {
 import { useCallback } from "react";
 import { sameName } from "../../../lib/names";
 import { queryKeys } from "../../../lib/queryKeys";
+import { saveFailures } from "../../board/data/saveFailures";
 import type { Task } from "../../board/data/types";
 import type { Member } from "../types";
 import { colorSchema, type NamedRowPatch, type NewNamedRow } from "./schemas";
@@ -15,9 +16,11 @@ import {
   RowMissingError,
   failureToast,
   holdLists,
+  isFinal,
   isLatest,
   nextAttempt,
   releaseLists,
+  reportFailure,
   writeKey,
   type JoinRow,
   type WriteCopy,
@@ -79,6 +82,8 @@ interface AddRequest {
 
 interface EditRequest {
   rowId: string;
+  /** The task whose drawer the edit was made from, so a failure is said there too. */
+  taskId?: string;
   patch: NamedRowPatch;
   attempts: Partial<Record<Field, number>>;
   previous: NamedRowPatch;
@@ -86,19 +91,27 @@ interface EditRequest {
 
 interface RemoveRequest {
   rowId: string;
+  /** The task whose drawer the removal was made from, so a failure is said there too. */
+  taskId?: string;
   removed: { row: NamedRow | null; joins: JoinRow[] };
 }
 
 export interface NamedRowWrites {
   /** Adds a row and returns its id, or null when the name is invalid or, for labels, taken. */
   add: (input: { name: string; color: string }) => string | null;
-  /** False when the name is invalid or taken; nothing is sent. */
-  rename: (id: string, name: string) => boolean;
-  recolor: (id: string, color: string) => boolean;
-  remove: (id: string) => void;
+  /**
+   * False when the name is invalid or taken; nothing is sent. Given `taskId`, the drawer the
+   * change was made from, a failure is also said there.
+   */
+  rename: (id: string, name: string, taskId?: string) => boolean;
+  recolor: (id: string, color: string, taskId?: string) => boolean;
+  remove: (id: string, taskId?: string) => void;
 }
 
 const editKey = (kind: string, id: string, field: Field) => `${kind}:${id}:${field}`;
+/** Where a failure from a task's drawer is said, and what a later write of it replaces. */
+const spotOf = (taskId: string | undefined, field: string) =>
+  taskId === undefined ? undefined : { taskId, fields: [field] };
 const fieldsOf = (patch: NamedRowPatch) => Object.keys(patch) as Field[];
 /** The named fields of a patch or a row. A stored color reads back as one of the six. */
 const pick = (source: Partial<Record<Field, string>>, fields: Field[]): NamedRowPatch =>
@@ -139,6 +152,10 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       for (const field of fieldsOf(request.patch)) {
         request.attempts[field] = nextAttempt(editKey(kind, request.rowId, field));
       }
+      if (request.taskId !== undefined) {
+        const fields = fieldsOf(request.patch).map((f) => editKey(kind, request.rowId, f));
+        saveFailures(client).edited(request.taskId, fields);
+      }
       await holdLists(client, [listKey, joinKey]);
       client.setQueryData<NamedRow[]>(listKey, (rows) =>
         rows?.map((row) => {
@@ -149,14 +166,15 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       );
     },
     onError: (error, request) => {
-      const { rowId, patch, attempts, previous } = request;
+      const { rowId, patch, attempts, previous, taskId } = request;
       const which = patch.name === undefined ? copy.recolor : copy.rename;
+      const spot = spotOf(taskId, editKey(kind, rowId, fieldsOf(patch)[0] ?? "name"));
       if (error instanceof RowMissingError) {
         // Gone for this guest: drop it here too. Silent if this tab had already taken it out.
         const known = listOf(client, listKey).some((row) => row.id === rowId);
         dropRow(client, listKey, rowId);
         client.setQueryData<JoinRow[]>(joinKey, (rows) => rows?.filter((r) => r.refId !== rowId));
-        if (known) failureToast(which, error, () => undefined);
+        if (known) reportFailure(client, which, error, null, spot);
         return;
       }
       const current = fieldsOf(patch).filter((field) =>
@@ -166,12 +184,13 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       client.setQueryData<NamedRow[]>(listKey, (rows) =>
         rows?.map((row) => (row.id === rowId ? { ...row, ...pick(previous, current) } : row)),
       );
-      failureToast(which, error, () => {
+      const retry = () => {
         const still = current.filter((field) =>
           isLatest(editKey(kind, rowId, field), attempts[field] ?? -1),
         );
-        if (still.length > 0) mutateEdit(editRequest(rowId, pick(patch, still)));
-      });
+        if (still.length > 0) mutateEdit(editRequest(rowId, pick(patch, still), taskId));
+      };
+      reportFailure(client, which, error, isFinal(error) ? null : retry, spot);
     },
     onSettled: () => {
       releaseLists(client, [listKey, joinKey]);
@@ -182,6 +201,9 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
     mutationKey: writeKey(kind),
     mutationFn: ({ rowId }: RemoveRequest) => api.remove(rowId),
     onMutate: async (request) => {
+      if (request.taskId !== undefined) {
+        saveFailures(client).edited(request.taskId, [`${kind}:${request.rowId}:remove`]);
+      }
       await holdLists(client, [listKey, joinKey]);
       request.removed = {
         row: listOf(client, listKey).find((row) => row.id === request.rowId) ?? null,
@@ -208,11 +230,13 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
         );
         return [...rows, ...back];
       });
-      failureToast(copy.remove, error, () => {
+      const retry = () => {
         if (listOf(client, listKey).some((r) => r.id === request.rowId)) {
-          mutateRemove(removeRequest(request.rowId));
+          mutateRemove(removeRequest(request.rowId, request.taskId));
         }
-      });
+      };
+      const spot = spotOf(request.taskId, `${kind}:${request.rowId}:remove`);
+      reportFailure(client, copy.remove, error, isFinal(error) ? null : retry, spot);
     },
     onSettled: (_data, _error, { removed }) => {
       releaseLists(client, [listKey, joinKey]);
@@ -235,38 +259,38 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
   );
 
   const edit = useCallback(
-    (id: string, patch: NamedRowPatch) => {
+    (id: string, patch: NamedRowPatch, taskId?: string) => {
       const row = listOf(client, listKey).find((r) => r.id === id);
       if (!row) return false;
       const changed = fieldsOf(patch).filter((field) => row[field] !== patch[field]);
-      if (changed.length > 0) mutateEdit(editRequest(id, pick(patch, changed)));
+      if (changed.length > 0) mutateEdit(editRequest(id, pick(patch, changed), taskId));
       return true;
     },
     [client, listKey, mutateEdit],
   );
 
   const rename = useCallback(
-    (id: string, raw: string) => {
+    (id: string, raw: string, taskId?: string) => {
       const name = config.name.safeParse(raw);
       if (!name.success) return false;
       if (config.uniqueNames && nameTaken(listOf(client, listKey), name.data, id)) return false;
-      return edit(id, { name: name.data });
+      return edit(id, { name: name.data }, taskId);
     },
     [client, config, edit, listKey],
   );
 
   const recolor = useCallback(
-    (id: string, raw: string) => {
+    (id: string, raw: string, taskId?: string) => {
       const color = colorSchema.safeParse(raw);
-      return color.success && edit(id, { color: color.data });
+      return color.success && edit(id, { color: color.data }, taskId);
     },
     [edit],
   );
 
   const remove = useCallback(
-    (id: string) => {
+    (id: string, taskId?: string) => {
       if (listOf(client, listKey).some((row) => row.id === id)) {
-        mutateRemove(removeRequest(id));
+        mutateRemove(removeRequest(id, taskId));
       }
     },
     [client, listKey, mutateRemove],
@@ -275,10 +299,14 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
   return { add, rename, recolor, remove };
 }
 
-function editRequest(rowId: string, patch: NamedRowPatch): EditRequest {
-  return { rowId, patch, attempts: {}, previous: {} };
+function editRequest(rowId: string, patch: NamedRowPatch, taskId?: string): EditRequest {
+  return { rowId, patch, attempts: {}, previous: {}, ...(taskId === undefined ? {} : { taskId }) };
 }
 
-function removeRequest(rowId: string): RemoveRequest {
-  return { rowId, removed: { row: null, joins: [] } };
+function removeRequest(rowId: string, taskId?: string): RemoveRequest {
+  return {
+    rowId,
+    removed: { row: null, joins: [] },
+    ...(taskId === undefined ? {} : { taskId }),
+  };
 }

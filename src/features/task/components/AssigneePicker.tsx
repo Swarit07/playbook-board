@@ -9,12 +9,21 @@ interface AssigneePickerProps {
   selectedIds: readonly string[];
   onChange: (ids: string[]) => void;
   onCreate: (name: string) => void;
+  /** Set while the team cannot be used yet: the picker is disabled and says why. */
+  status?: "loading" | "unavailable";
 }
 
 /** The task's assignees: avatars on the trigger, a searchable list of the team in the popup. */
-export function AssigneePicker({ members, selectedIds, onChange, onCreate }: AssigneePickerProps) {
+export function AssigneePicker({
+  members,
+  selectedIds,
+  onChange,
+  onCreate,
+  status,
+}: AssigneePickerProps) {
   return (
     <MultiPicker
+      {...(status ? { status } : {})}
       label="Assignees"
       entries={members}
       selectedIds={selectedIds}

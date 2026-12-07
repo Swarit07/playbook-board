@@ -2,6 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { showToast } from "../../../components/toast/toastStore";
 import { classifyDataError } from "../../board/data/errors";
 import { taskMutationKey } from "../../board/data/mutationSupport";
+import { saveFailures } from "../../board/data/saveFailures";
 
 /*
  * What the team and label writes share. Their mutation keys sit under the task write key, so
@@ -69,7 +70,8 @@ export interface WriteCopy {
 }
 
 const TASK_GONE = "This task no longer exists.";
-const NAME_TAKEN = "A label with that name already exists.";
+/** Said when a label name is already used, ignoring case. */
+export const NAME_TAKEN = "A label with that name already exists.";
 
 const NEXT = {
   offline: "Check your connection and retry.",
@@ -94,6 +96,41 @@ export function failureToast(copy: WriteCopy, error: unknown, retry: () => void)
     message: describeWriteError(copy, error),
     ...(isFinal(error) ? {} : { action: { label: "Retry", onAction: retry } }),
   });
+}
+
+/** Where a write was made from a task's drawer: the task, and what the write changed there. */
+export interface FailureSpot {
+  taskId: string;
+  /** What a later write of the same things replaces, such as an assignee or a label's name. */
+  fields: string[];
+}
+
+/**
+ * Reports a failed write. Made from a task's drawer, it is also said in the drawer, where the
+ * toast cannot be reached; one Retry serves both and runs once. `retry` null offers none.
+ */
+export function reportFailure(
+  client: QueryClient,
+  copy: WriteCopy,
+  error: unknown,
+  retry: (() => void) | null,
+  spot?: FailureSpot,
+): void {
+  if (!spot) {
+    if (retry) failureToast(copy, error, retry);
+    else showToast({ tone: "error", message: describeWriteError(copy, error) });
+    return;
+  }
+  const message = describeWriteError(copy, error);
+  const failure = saveFailures(client).add(spot.taskId, spot.fields, message, retry);
+  const onAction = failure.retry;
+  failure.setToast(
+    showToast({
+      tone: "error",
+      message,
+      ...(onAction ? { action: { label: "Retry", onAction } } : {}),
+    }),
+  );
 }
 
 /**

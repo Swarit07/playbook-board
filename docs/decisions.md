@@ -149,6 +149,7 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | "Send magic link" by email | Not in the first version | Listed as a next step |
 | One label per task | Several. Cards show two tags then "+N" | Tasks often belong to more than one category |
 | No people | Team section in the sidebar, Assignees in the drawer, avatars on cards | Work needs owners |
+| The collapsed sidebar is a rail of icons | The Team section shows in the expanded sidebar and the phone drawer, not on the collapsed rail | The rail has no room for names or the add form |
 | No comments | Comments section in the drawer with a pinned composer | |
 | Due dates only turn amber | Overdue, today, and soon each have a color, an icon, and a word | Urgency must not rely on color alone |
 | Due date typed as text | A date picker storing a real date | |

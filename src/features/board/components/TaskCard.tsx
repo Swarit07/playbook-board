@@ -7,6 +7,7 @@ import { splitOverflow } from "../../../lib/people";
 import { LabelTag } from "../../labels/components/LabelTag";
 import type { Label } from "../../labels/types";
 import type { Member } from "../../team/types";
+import { useCardPeople } from "../boardPeople";
 import { DueDate } from "./DueDate";
 import { PriorityMeter } from "./PriorityMeter";
 import type { StatusInfo, Task } from "./statuses";
@@ -30,9 +31,9 @@ interface TaskCardProps {
    * "overlay": the lifted copy under the pointer, not interactive.
    */
   appearance?: "resting" | "source" | "overlay";
-  /** The task's labels, in the order to show them. */
+  /** The task's labels, in the order to show them. By default, the board's (CardPeopleContext). */
   labels?: readonly Label[];
-  /** The task's assignees, in the order to show them. */
+  /** The task's assignees, in the order to show them. By default, the board's. */
   assignees?: readonly Member[];
   /** Subtasks done and in all; null or a total of zero shows nothing. */
   subtaskCount?: { done: number; total: number } | null;
@@ -63,10 +64,13 @@ export function TaskCard({
   onOpen,
   drag,
   appearance = "resting",
-  labels = [],
-  assignees = [],
+  labels: labelsGiven,
+  assignees: assigneesGiven,
   subtaskCount = null,
 }: TaskCardProps) {
+  const fromBoard = useCardPeople(task.id);
+  const labels = labelsGiven ?? fromBoard.labels;
+  const assignees = assigneesGiven ?? fromBoard.assignees;
   const overlay = appearance === "overlay";
   const resting = appearance === "resting";
   const titleId = useId();

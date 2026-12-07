@@ -1004,8 +1004,8 @@ describe("a failed edit's Retry", () => {
     expect(result.current.other).toBeNull();
 
     act(() => {
-      result.current.error?.onRetry();
-      result.current.error?.onRetry();
+      result.current.error?.onRetry?.();
+      result.current.error?.onRetry?.();
     });
 
     await waitFor(() => {

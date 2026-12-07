@@ -14,10 +14,13 @@ export interface LabelEdits {
 
 interface LabelEditorProps extends LabelEdits {
   labels: readonly Label[];
+  /** Set while the labels cannot be used yet: disabled, and its name says why. */
+  status?: "loading" | "unavailable";
 }
 
 /** "Edit labels": a popover listing every label with rename, recolor and delete. */
-export function LabelEditor({ labels, onRename, onRecolor, onDelete }: LabelEditorProps) {
+export function LabelEditor({ labels, onRename, onRecolor, onDelete, status }: LabelEditorProps) {
+  const name = status ? `Edit labels: ${status}` : "Edit labels";
   const listRef = useRef<HTMLUListElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const deletedAt = useRef<{ id: string; index: number } | null>(null);
@@ -33,8 +36,9 @@ export function LabelEditor({ labels, onRename, onRecolor, onDelete }: LabelEdit
   return (
     <Popover.Root>
       <Popover.Trigger
-        aria-label="Edit labels"
-        title="Edit labels"
+        disabled={status !== undefined}
+        aria-label={name}
+        title={name}
         className="control grid min-h-(--target-min) min-w-(--target-min) flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-fg-2 pointer-coarse:-my-2.5 pointer-coarse:min-h-(--target-touch) pointer-coarse:min-w-(--target-touch)"
       >
         <PencilIcon />

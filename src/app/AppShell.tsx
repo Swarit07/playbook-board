@@ -62,6 +62,7 @@ export function AppShell({
       </a>
 
       <Sidebar
+        team={commands}
         isPhone={isPhone}
         collapsed={collapsed}
         onToggleCollapsed={() => {

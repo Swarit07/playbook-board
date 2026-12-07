@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ComponentType, type SVGProps } from "react";
 import { NavLink } from "react-router";
 import { BoardIcon, InsightsIcon, LogoIcon, SidebarIcon } from "../components/icons";
+import { TeamSection } from "../features/team/components/TeamSection";
+import { useMemberWrites, useMembers } from "../features/team/data/useMembers";
 
 interface NavItem {
   to: string;
@@ -22,9 +24,18 @@ interface SidebarProps {
   open: boolean;
   /** Closes the drawer. `returnFocus` sends focus back to the button that opened it. */
   onClose: (returnFocus: boolean) => void;
+  /** Whether to show the team, which needs a guest session. Shown only while expanded. */
+  team?: boolean;
 }
 
-export function Sidebar({ isPhone, collapsed, onToggleCollapsed, open, onClose }: SidebarProps) {
+export function Sidebar({
+  isPhone,
+  collapsed,
+  onToggleCollapsed,
+  open,
+  onClose,
+  team = false,
+}: SidebarProps) {
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
   const showLabels = isPhone || !collapsed;
   const hidden = isPhone && !open;
@@ -91,6 +102,52 @@ export function Sidebar({ isPhone, collapsed, onToggleCollapsed, open, onClose }
           </NavLink>
         ))}
       </nav>
+      {team && showLabels && <SidebarTeam />}
     </aside>
+  );
+}
+
+/** The team, read and changed here. A failure says so in a toast, with Retry where it helps. */
+function SidebarTeam() {
+  const { members, isPending, error, reload } = useMembers();
+  const { add, rename, remove } = useMemberWrites();
+  const frame = "min-h-0 overflow-y-auto border-t border-sidebar-border px-1.5 pt-3";
+  if (isPending) {
+    return (
+      <p role="status" className={`${frame} m-0 text-meta text-fg-2`}>
+        Loading the team…
+      </p>
+    );
+  }
+  if (error && members.length === 0) {
+    return (
+      // The board says it as an alert; here it is plain text, so it is announced once.
+      <div className={`${frame} flex flex-col items-start gap-2 text-meta text-fg-2`}>
+        Could not load the team.
+        <button
+          type="button"
+          onClick={() => {
+            void reload();
+          }}
+          className="control h-(--control-height-sm) cursor-pointer rounded-control border-0 bg-accent px-3 font-(--weight-semibold) text-accent-ink"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className={frame}>
+      <TeamSection
+        members={members}
+        onAdd={(member) => {
+          add(member);
+        }}
+        onRename={(id, name) => {
+          rename(id, name);
+        }}
+        onRemove={remove}
+      />
+    </div>
   );
 }

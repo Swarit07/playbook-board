@@ -2,12 +2,15 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { dismissToast } from "../../../components/toast/toastStore";
 
-/** A failed edit the person can still retry: from its toast, or from the open drawer. */
+/** A failed edit, said in its toast and in the open drawer. */
 export interface SaveError {
   /** Fixed copy, the same as the toast's. */
   message: string;
-  /** Sends the failed fields again once, and clears the error in both places. */
-  onRetry: () => void;
+  /**
+   * Sends the failed fields again once, and clears the error in both places. Absent for a
+   * failure Retry cannot fix, such as a name already taken.
+   */
+  onRetry?: () => void;
 }
 
 interface Failure extends SaveError {
@@ -36,8 +39,12 @@ function storeOf(client: QueryClient): Store {
 function publish(store: Store) {
   const latest = new Map<string, SaveError>();
   for (const [id, list] of store.failures) {
-    const last = list.at(-1);
-    if (last) latest.set(id, { message: last.message, onRetry: last.onRetry });
+    // A notice never hides a failure that Retry can still fix.
+    const last = list.findLast((failure) => failure.onRetry !== undefined) ?? list.at(-1);
+    if (last) {
+      const { message, onRetry } = last;
+      latest.set(id, onRetry ? { message, onRetry } : { message });
+    }
   }
   store.latest = latest;
   for (const listener of store.listeners) listener();
@@ -56,28 +63,38 @@ export function saveFailures(client: QueryClient) {
   return {
     /**
      * Records a failure. `retry` is wrapped so it runs once, from either place, and clears the
-     * failure and its toast first. Returns the wrapped retry, for the toast.
+     * failure and its toast first. Returns the wrapped retry, for the toast. With `retry` null
+     * the failure is a notice: no Retry anywhere, and it closes with the drawer (closeNotices).
      */
-    add(id: string, fields: readonly string[], message: string, retry: () => void) {
+    add(id: string, fields: readonly string[], message: string, retry: (() => void) | null) {
+      const onRetry = retry
+        ? () => {
+            if (!(store.failures.get(id) ?? []).includes(failure)) return;
+            drop(store, id, failure);
+            publish(store);
+            retry();
+          }
+        : null;
       const failure: Failure = {
         message,
         toastId: -1,
         remaining: new Set(fields),
-        onRetry: () => {
-          if (!(store.failures.get(id) ?? []).includes(failure)) return;
-          drop(store, id, failure);
-          publish(store);
-          retry();
-        },
+        ...(onRetry ? { onRetry } : {}),
       };
       store.failures.set(id, [...(store.failures.get(id) ?? []), failure]);
       publish(store);
       return {
-        retry: failure.onRetry,
+        retry: onRetry,
         setToast: (toastId: number) => {
           failure.toastId = toastId;
         },
       };
+    },
+    /** The drawer closed or moved to another task: its notices are said and done. */
+    closeNotices(id: string) {
+      const notices = (store.failures.get(id) ?? []).filter((failure) => !failure.onRetry);
+      for (const notice of notices) drop(store, id, notice);
+      if (notices.length > 0) publish(store);
     },
     /** A new edit of these fields: a failure all of whose fields are edited again is closed. */
     edited(id: string, fields: readonly string[]) {
