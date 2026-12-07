@@ -66,6 +66,8 @@ interface TaskDrawerProps {
   onRecolorLabel?: (id: string, color: LabelColor) => void;
   /** Deletes the label everywhere; the picker has already asked. */
   onDeleteLabel?: (id: string) => void;
+  /** Set while the team and labels cannot be used: both pickers are disabled and say why. */
+  peopleStatus?: "loading" | "unavailable";
   /** The task's subtasks. Without it the Subtasks section is not shown. */
   subtasks?: readonly Subtask[];
   onSubtaskAdd?: (title: string) => void;
@@ -151,6 +153,7 @@ function DrawerPanel({
   onRenameLabel = ignore,
   onRecolorLabel = ignore,
   onDeleteLabel = ignore,
+  peopleStatus,
   subtasks,
   onSubtaskAdd = ignore,
   onSubtaskToggle = ignore,
@@ -311,6 +314,7 @@ function DrawerPanel({
                     selectedIds={assigneeIds}
                     onChange={onAssigneesChange}
                     onCreate={onCreateMember}
+                    {...(peopleStatus ? { status: peopleStatus } : {})}
                   />
                 </>
               )}
@@ -327,6 +331,7 @@ function DrawerPanel({
                     onRename={onRenameLabel}
                     onRecolor={onRecolorLabel}
                     onDelete={onDeleteLabel}
+                    {...(peopleStatus ? { status: peopleStatus } : {})}
                   />
                 </>
               )}

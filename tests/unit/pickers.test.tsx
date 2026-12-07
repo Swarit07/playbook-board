@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { LabelPicker } from "../../src/features/labels/components/LabelPicker";
 import { AssigneePicker } from "../../src/features/task/components/AssigneePicker";
 import type { Member } from "../../src/features/team/types";
-import { makeMember } from "./helpers/people";
+import { makeLabel, makeMember } from "./helpers/people";
 
 async function settled() {
   await act(async () => {
@@ -129,5 +130,61 @@ describe("AssigneePicker", () => {
     renderAssignees([ada, bo], [ada.id, bo.id]);
     const trigger = screen.getByRole("combobox", { name: /^Assignees/ });
     expect(within(trigger).getByText("AO")).toBeInTheDocument();
+  });
+});
+
+describe("a picker that cannot be used yet", () => {
+  const noop = () => undefined;
+
+  it.each([
+    ["loading", "Loading…"],
+    ["unavailable", "Unavailable"],
+  ] as const)(
+    "says %s in its name and in words, disabled, and does not open",
+    async (status, words) => {
+      render(
+        <AssigneePicker
+          members={[ada]}
+          selectedIds={[ada.id]}
+          onChange={noop}
+          onCreate={noop}
+          status={status}
+        />,
+      );
+      const trigger = screen.getByRole("combobox", { name: `Assignees: ${status}` });
+      // Still announced, with its state in words rather than color.
+      expect(trigger).toHaveTextContent(words);
+      expect(trigger).toBeDisabled();
+      trigger.focus();
+      key(trigger, "ArrowDown");
+      fireEvent.click(trigger);
+      await settled();
+      expect(screen.queryByRole("combobox", { name: "Search assignees" })).toBeNull();
+    },
+  );
+
+  it.each(["loading", "unavailable"] as const)(
+    "disables the label picker and Edit labels while %s",
+    (status) => {
+      render(
+        <LabelPicker
+          labels={[makeLabel({ name: "Bug" })]}
+          selectedIds={[]}
+          onChange={noop}
+          onCreate={noop}
+          onRename={noop}
+          onRecolor={noop}
+          onDelete={noop}
+          status={status}
+        />,
+      );
+      expect(screen.getByRole("combobox", { name: `Labels: ${status}` })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Edit labels" })).toBeDisabled();
+    },
+  );
+
+  it("works as usual with no status", () => {
+    render(<AssigneePicker members={[ada]} selectedIds={[]} onChange={noop} onCreate={noop} />);
+    expect(screen.getByRole("combobox", { name: "Assignees: none" })).toBeEnabled();
   });
 });

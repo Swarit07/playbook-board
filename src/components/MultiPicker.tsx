@@ -36,7 +36,14 @@ interface MultiPickerProps<T extends PickerEntry> {
   /** Said when there is nothing to choose from yet. */
   emptyText: string;
   searchPlaceholder: string;
+  /**
+   * Why the picker cannot be used yet, if it cannot: the trigger is disabled, says so in its
+   * name and in words on it, and stays in the accessibility tree.
+   */
+  status?: "loading" | "unavailable";
 }
+
+const STATUS_WORDS = { loading: "Loading…", unavailable: "Unavailable" } as const;
 
 const matches = (name: string, query: string) =>
   name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
@@ -61,6 +68,7 @@ export function MultiPicker<T extends PickerEntry>({
   renderEntry,
   emptyText,
   searchPlaceholder,
+  status,
 }: MultiPickerProps<T>) {
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
@@ -85,6 +93,7 @@ export function MultiPicker<T extends PickerEntry>({
   return (
     <Combobox.Root<Row<T>, true>
       multiple
+      disabled={status !== undefined}
       items={rows}
       filter={null}
       value={chosen}
@@ -115,11 +124,17 @@ export function MultiPicker<T extends PickerEntry>({
       }}
     >
       <Combobox.Trigger
-        aria-label={`${label}: ${names || "none"}`}
-        data-active={selected.length > 0 ? "" : undefined}
-        className={triggerClassName}
+        aria-label={`${label}: ${status ?? (names || "none")}`}
+        data-active={selected.length > 0 && !status ? "" : undefined}
+        className={`${triggerClassName} disabled:cursor-default`}
       >
-        {selected.length > 0 ? renderValue(selected) : emptyValue}
+        {status ? (
+          <span className="text-fg-3">{STATUS_WORDS[status]}</span>
+        ) : selected.length > 0 ? (
+          renderValue(selected)
+        ) : (
+          emptyValue
+        )}
       </Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={6} align="start" className="z-50">
