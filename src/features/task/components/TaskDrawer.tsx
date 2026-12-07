@@ -1,0 +1,167 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { CloseIcon } from "../../../components/icons";
+import { IconButton } from "../../../components/IconButton";
+import { TaskKey } from "../../board/components/TaskKey";
+import type { Task } from "../../board/data/types";
+import "./drawer.css";
+import { TITLE_COUNT_FROM, TITLE_MAX, useTitleDraft } from "./useTitleDraft";
+
+export type SaveStatus = "idle" | "saving" | "saved";
+
+interface TaskDrawerProps {
+  /** The open task; null closes the drawer. */
+  task: Task | null;
+  /** Right after create: the title opens focused with its text selected. */
+  selectTitleOnOpen: boolean;
+  /** Close button, Escape, or a press outside. */
+  onClose: () => void;
+  /** A changed title of 1 to 200 characters, trimmed, on blur or Enter. */
+  onTitleCommit: (title: string) => void;
+  /** Drives the quiet "Saved" next to the title. */
+  status: SaveStatus;
+}
+
+/**
+ * The task drawer: a floating panel on the right with a sticky header (key, then room for
+ * status, Delete and Close) and the editable title. Later sections go in the scroll area.
+ */
+export function TaskDrawer({ task, onClose, ...props }: TaskDrawerProps) {
+  // The last open task stays rendered while the drawer animates out.
+  const [shown, setShown] = useState(task);
+  if (task && task !== shown) setShown(task);
+  /** Set by the open panel: undoes an unsaved title edit, and says whether it did. */
+  const escapeRef = useRef<(() => boolean) | null>(null);
+
+  return (
+    <Dialog.Root
+      open={task !== null}
+      // Focus stays in the drawer until it closes, but the board behind it still scrolls
+      // and takes clicks. Fully non-modal would close the drawer whenever focus left it.
+      modal="trap-focus"
+      onOpenChange={(open, details) => {
+        if (open) return;
+        // The first Escape on an edited title puts the title back; the next one closes.
+        if (details.reason === "escape-key" && escapeRef.current?.()) {
+          details.cancel();
+          return;
+        }
+        onClose();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) setShown(null);
+      }}
+    >
+      {shown && <DrawerPanel key={shown.id} task={shown} escapeRef={escapeRef} {...props} />}
+    </Dialog.Root>
+  );
+}
+
+function DrawerPanel({
+  task,
+  escapeRef,
+  selectTitleOnOpen,
+  onTitleCommit,
+  status,
+}: Omit<TaskDrawerProps, "onClose"> & {
+  task: Task;
+  escapeRef: RefObject<(() => boolean) | null>;
+}) {
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const messageId = useId();
+  const title = useTitleDraft(task.title, onTitleCommit);
+
+  useEffect(() => {
+    escapeRef.current = () => {
+      if (!title.dirty) return false;
+      title.restore();
+      return true;
+    };
+  });
+
+  return (
+    <Dialog.Portal>
+      <Dialog.Popup
+        initialFocus={() => {
+          const field = titleRef.current;
+          if (field && selectTitleOnOpen) {
+            field.focus();
+            field.select();
+          }
+          return field;
+        }}
+        className={[
+          "drawer-surface fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
+          "transition-[opacity,translate] duration-(--duration-drawer) ease-out",
+          "data-ending-style:translate-x-(--slide-drawer) data-ending-style:opacity-0 data-starting-style:translate-x-(--slide-drawer) data-starting-style:opacity-0",
+        ].join(" ")}
+      >
+        <Dialog.Title className="sr-only">{task.title}</Dialog.Title>
+
+        <header className="flex h-(--drawer-header-height) flex-none items-center gap-1.5 bg-(--drawer-header) pr-2 pl-4.5 shadow-(--header-edge)">
+          <span className="text-meta">
+            <TaskKey number={task.number} />
+          </span>
+          {/* Status menu (Milestone 2) goes here, after the key. */}
+          <div data-slot="status" className="flex items-center" />
+          {/* Delete (Milestone 2) goes here, before Close. */}
+          <div data-slot="actions" className="ml-auto flex items-center gap-0.5" />
+          <Dialog.Close
+            render={
+              <IconButton label="Close task" className="size-7.5 bg-transparent text-fg-1">
+                <CloseIcon />
+              </IconButton>
+            }
+          />
+        </header>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-4.5 pt-3.5 pb-6">
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col">
+              <span className="sr-only">Title</span>
+              <textarea
+                ref={titleRef}
+                value={title.draft}
+                rows={2}
+                maxLength={TITLE_MAX}
+                aria-describedby={title.message ? messageId : undefined}
+                onChange={(event) => {
+                  title.change(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  title.commit();
+                }}
+                onBlur={() => {
+                  title.commit();
+                }}
+                className="-mx-2 resize-none rounded-control border border-transparent bg-transparent px-2 py-1 font-[inherit] text-(length:--text-drawer-title) leading-(--leading-drawer-title) font-(--weight-semibold) tracking-(--tracking-drawer-title) text-fg-1 [field-sizing:content] hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:bg-(--control-fill) focus:outline-none"
+              />
+            </label>
+            <div className="flex min-h-5 items-center gap-2 text-meta text-fg-3">
+              <p id={messageId} className="m-0 text-fg-2">
+                {title.message}
+              </p>
+              <p
+                data-testid="drawer-save-status"
+                role="status"
+                aria-live="polite"
+                className="m-0 ml-auto"
+              >
+                {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}
+              </p>
+              {title.draft.length >= TITLE_COUNT_FROM && (
+                <span className="font-mono">
+                  {title.draft.length}/{TITLE_MAX}
+                </span>
+              )}
+            </div>
+          </div>
+          {/* Property block, description, subtasks, comments and activity (Milestone 2 on) go here. */}
+          <div data-slot="sections" className="flex flex-col gap-4.5" />
+        </div>
+      </Dialog.Popup>
+    </Dialog.Portal>
+  );
+}

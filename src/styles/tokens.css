@@ -168,6 +168,8 @@
   --drawer-inset: 10px;
   --drawer-top: 60px;
   --drawer-inset-phone: 10px; /* full width minus 20 px */
+  --drawer-header-height: 50px;
+  --drawer-header: rgba(20, 23, 27, 0.9); /* nearly opaque, so the title scrolls under it cleanly */
   --command-width: 600px;
   --command-top: 14vh;
   --target-min: 24px;
