@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DataRequestError,
+  TaskMissingError,
   assertOk,
   classifyDataError,
   describeDataError,
@@ -42,6 +43,12 @@ describe("classifyDataError", () => {
     expect(classifyDataError(new DataRequestError(401, ""), true)).toBe("session_expired");
     expect(classifyDataError(new DataRequestError(403, "42501"), true)).toBe("forbidden");
     expect(classifyDataError(new DataRequestError(400, "42501"), true)).toBe("forbidden");
+  });
+
+  it("reports a missing task as missing, even offline", () => {
+    expect(classifyDataError(new TaskMissingError(), true)).toBe("missing");
+    expect(classifyDataError(new TaskMissingError(), false)).toBe("missing");
+    expect(describeDataError("move", "missing")).toBe("This task no longer exists.");
   });
 
   it("is unknown for anything else", () => {

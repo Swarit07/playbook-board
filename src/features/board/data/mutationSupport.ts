@@ -29,19 +29,22 @@ export async function writeOptimistically(
   return { previous };
 }
 
-/** Restores the snapshot and offers Retry with human copy. */
+/**
+ * Restores the snapshot and shows the failure in human copy, with Retry when `retry` is given.
+ * Returns the toast's id.
+ */
 export function rollBack(
   client: QueryClient,
   snapshot: TasksSnapshot | undefined,
   error: unknown,
   action: DataAction,
-  retry: () => void,
-): void {
+  retry: (() => void) | null,
+): number {
   if (snapshot?.previous) client.setQueryData(queryKeys.tasks(), snapshot.previous);
-  showToast({
+  return showToast({
     tone: "error",
     message: describeDataError(action, classifyDataError(error, navigator.onLine)),
-    action: { label: "Retry", onAction: retry },
+    ...(retry ? { action: { label: "Retry", onAction: retry } } : {}),
   });
 }
 

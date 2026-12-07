@@ -2,7 +2,7 @@ import { QueryClientProvider, onlineManager, type QueryClient } from "@tanstack/
 import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dismissAllToasts } from "../../src/components/toast/toastStore";
+import { dismissAllToasts, useToasts } from "../../src/components/toast/toastStore";
 import { Toaster } from "../../src/components/toast/Toaster";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
@@ -22,8 +22,14 @@ const failure = (status: number, code = ""): Result => ({
 const handlers = {
   select: vi.fn<() => Promise<Result>>(),
   insert: vi.fn<(row: Record<string, unknown>) => Promise<Result>>(),
-  update: vi.fn<(values: Record<string, unknown>, id: unknown) => Promise<Result>>(),
+  update:
+    vi.fn<(values: Record<string, unknown>, id: unknown, returning?: string) => Promise<Result>>(),
 };
+
+/** What PostgREST answers for an update, with or without `.select()`. */
+function updated(id: unknown, returning?: string): Result {
+  return returning ? ok([{ id }]) : ok(null, 204);
+}
 
 const fakeClient = {
   from: (table: string) => {
@@ -34,7 +40,11 @@ const fakeClient = {
         select: () => ({ single: () => handlers.insert(row) }),
       }),
       update: (values: Record<string, unknown>) => ({
-        eq: (_column: string, id: unknown) => handlers.update(values, id),
+        eq: (_column: string, id: unknown) => ({
+          select: (columns: string) => handlers.update(values, id, columns),
+          then: <T,>(onFulfilled: (result: Result) => T, onRejected?: (reason: unknown) => T) =>
+            handlers.update(values, id).then(onFulfilled, onRejected),
+        }),
       }),
     };
   },
@@ -108,7 +118,9 @@ beforeEach(() => {
   client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
   handlers.select.mockReset().mockResolvedValue(ok([]));
   handlers.insert.mockReset();
-  handlers.update.mockReset().mockResolvedValue(ok(null, 204));
+  handlers.update
+    .mockReset()
+    .mockImplementation((_values, id, returning) => Promise.resolve(updated(id, returning)));
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   for (const method of ["log", "info", "warn", "error"] as const) {
     const spy = vi.spyOn(console, method);
@@ -235,6 +247,25 @@ describe("useCreateTask", () => {
   });
 });
 
+describe("useCreateTask after a lost answer", () => {
+  it("treats a duplicate id as saved: no error toast, and the list refetches", async () => {
+    seed([]);
+    handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useCreateTask(), { wrapper });
+
+    act(() => {
+      result.current({ status: "todo" });
+    });
+
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.tasks() });
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(cached()).toHaveLength(1);
+  });
+});
+
 describe("useMoveTask", () => {
   it("moves a card at once and writes one row", async () => {
     seed([task(ID.a, "todo", 1000), task(ID.b, "done", 1000)]);
@@ -253,7 +284,7 @@ describe("useMoveTask", () => {
     await waitFor(() => {
       expect(handlers.update).toHaveBeenCalledTimes(1);
     });
-    expect(handlers.update).toHaveBeenCalledWith({ status: "done", position: 2000 }, ID.a);
+    expect(handlers.update).toHaveBeenCalledWith({ status: "done", position: 2000 }, ID.a, "id");
   });
 
   it("invalidates the tasks and the task's activity when it settles", async () => {
@@ -318,12 +349,12 @@ describe("useMoveTask", () => {
     const unsubscribe = client.getQueryCache().subscribe(() => {
       seen.push(cached()?.find((t) => t.id === ID.a));
     });
-    first.resolve(ok(null, 204));
+    first.resolve(updated(ID.a, "id"));
     await act(async () => {
       await first.promise;
     });
     expect(handlers.select).not.toHaveBeenCalled();
-    second.resolve(ok(null, 204));
+    second.resolve(updated(ID.a, "id"));
 
     await waitFor(() => {
       expect(handlers.select).toHaveBeenCalledTimes(1);
@@ -349,7 +380,7 @@ describe("useMoveTask", () => {
     });
 
     first.resolve(failure(500));
-    second.resolve(ok(null, 204));
+    second.resolve(updated(ID.b, "id"));
 
     await waitFor(() => {
       expect(handlers.select).toHaveBeenCalledTimes(1);
@@ -368,7 +399,7 @@ describe("useMoveTask", () => {
       expect(handlers.update).toHaveBeenCalledTimes(2);
     });
     expect(handlers.update.mock.calls).toEqual([
-      [{ status: "done", position: 2000 }, ID.a],
+      [{ status: "done", position: 2000 }, ID.a, "id"],
       [{ position: 3000 }, ID.c],
     ]);
     expect(cached()?.map((t) => [t.id, t.status, t.position])).toEqual([
@@ -378,13 +409,14 @@ describe("useMoveTask", () => {
     ]);
   });
 
-  it("rolls back a re-space that fails midway, refetches at once, and Retry resends the full set", async () => {
+  it("rolls back a re-space that fails midway, refetches at once, and Retry re-plans the full set", async () => {
     const before = [
       task(ID.a, "todo", 1000),
       task(ID.b, "done", 1000),
       task(ID.c, "done", 1000 + 4e-7),
     ];
     seed(before);
+    handlers.select.mockResolvedValue(ok(structuredClone(before)));
     const slowTail = deferred<Result>();
     handlers.update.mockResolvedValueOnce(failure(500)).mockReturnValueOnce(slowTail.promise);
 
@@ -414,7 +446,7 @@ describe("useMoveTask", () => {
     ];
     seed(before);
     const snapshot = structuredClone(before);
-    handlers.update.mockResolvedValueOnce(ok(null, 204)).mockResolvedValueOnce(failure(500));
+    handlers.update.mockResolvedValueOnce(updated(ID.a, "id")).mockResolvedValueOnce(failure(500));
     handlers.select.mockReturnValue(new Promise(() => undefined));
 
     const { result } = renderHook(() => useMoveTask(), { wrapper });
@@ -424,6 +456,87 @@ describe("useMoveTask", () => {
 
     await screen.findByRole("alert");
     expect(cached()).toEqual(snapshot);
+  });
+
+  it("drops an earlier failure's Retry once the card is moved again", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockResolvedValueOnce(failure(503));
+    const { result } = renderHook(() => ({ move: useBoard(), toasts: useToasts() }), { wrapper });
+
+    act(() => {
+      result.current.move({ id: ID.a, status: "done", position: 1000 });
+    });
+    await screen.findByRole("alert");
+    const staleRetry = result.current.toasts[0]?.action?.onAction;
+    expect(staleRetry).toBeTypeOf("function");
+
+    act(() => {
+      result.current.move({ id: ID.a, status: "in_review", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+
+    act(() => {
+      staleRetry?.();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.update).toHaveBeenCalledTimes(2);
+    expect(handlers.update.mock.calls.filter(([values]) => values.status === "done")).toHaveLength(
+      1,
+    );
+  });
+
+  it("re-plans a Retry from the board as it is now", async () => {
+    seed([task(ID.a, "todo", 1000), task(ID.b, "done", 1000), task(ID.c, "done", 1000 + 4e-7)]);
+    handlers.update.mockResolvedValueOnce(failure(503)).mockResolvedValueOnce(updated(ID.c));
+    handlers.select.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useMoveTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "done", position: 1000 + 2e-7 });
+    });
+    await screen.findByRole("alert");
+
+    act(() => {
+      client.setQueryData<Task[]>(queryKeys.tasks(), [
+        task(ID.a, "todo", 1000),
+        task(ID.b, "done", 1000),
+        task(ID.c, "done", 8000),
+      ]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(3);
+    });
+    expect(handlers.update.mock.calls[2]).toEqual([
+      { status: "done", position: 1000 + 2e-7 },
+      ID.a,
+      "id",
+    ]);
+  });
+
+  it("says a missing card no longer exists, rolls back and refetches, without Retry", async () => {
+    const before = [task(ID.a, "todo", 1000)];
+    seed(before);
+    const snapshot = structuredClone(before);
+    handlers.update.mockResolvedValueOnce(ok([]));
+    handlers.select.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useBoard(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "done", position: 1000 });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This task no longer exists.");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(cached()).toEqual(snapshot);
+    expect(handlers.select).toHaveBeenCalledTimes(1);
   });
 
   it("pauses while offline and sends the move on reconnect", async () => {
