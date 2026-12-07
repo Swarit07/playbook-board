@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlusIcon } from "../../components/icons";
+import { OfflineBanner } from "../../components/OfflineBanner";
 import { sortByPosition, positionBetween } from "../../lib/position";
 import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
@@ -14,7 +15,6 @@ import type { Task } from "./data/types";
 import { useTasks } from "./data/useTasks";
 import { useTaskSaveStatus } from "./data/useTaskSaveStatus";
 import { useUpdateTask } from "./data/useUpdateTask";
-import { OfflineNotice } from "./OfflineNotice";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
 
@@ -137,7 +137,7 @@ export function BoardPage() {
           New task
         </button>
       </div>
-      {online ? null : <OfflineNotice />}
+      {online ? null : <OfflineBanner />}
       <section
         ref={boardRef}
         tabIndex={-1}

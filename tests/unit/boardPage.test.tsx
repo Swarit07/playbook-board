@@ -169,7 +169,7 @@ describe("BoardPage states", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("says quietly that changes will be sent when the connection returns", () => {
+  it("shows the offline banner while offline, with the board still there", () => {
     state.tasks = [task({})];
     renderPage();
     expect(screen.queryByText(/connection returns/)).not.toBeInTheDocument();
@@ -179,8 +179,14 @@ describe("BoardPage states", () => {
     });
 
     expect(
-      screen.getByText("You are offline. Changes will be sent when the connection returns."),
-    ).toBeInTheDocument();
+      screen
+        .getAllByRole("status")
+        .some((region) =>
+          /^You are offline\. Your changes are kept and will be sent when the connection returns\.$/.test(
+            region.textContent.replace(/\s+/g, " ").trim(),
+          ),
+        ),
+    ).toBe(true);
     expect(screen.getByRole("article", { name: "Write the brief" })).toBeInTheDocument();
 
     act(() => {
