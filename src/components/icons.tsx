@@ -96,3 +96,37 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function AlertIcon(props: IconProps) {
+  return (
+    <Icon width="12" height="12" strokeWidth={2} data-icon="alert" {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5h.01" />
+    </Icon>
+  );
+}
+
+export function ClockIcon(props: IconProps) {
+  return (
+    <Icon width="12" height="12" strokeWidth={2} data-icon="clock" {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </Icon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon width="13" height="13" strokeWidth={2.4} {...props}>
+      <path d="m5 12 5 5 9-10" />
+    </Icon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <Icon width="12" height="12" strokeWidth={2} {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  );
+}

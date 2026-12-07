@@ -3,8 +3,12 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { CloseIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
 import { TaskKey } from "../../board/components/TaskKey";
-import type { Task } from "../../board/data/types";
-import "./drawer.css";
+import type { Task, TaskStatus } from "../../board/data/types";
+import { DescriptionField } from "./DescriptionField";
+import { DueDateField } from "./DueDateField";
+import { PriorityControl, type Priority } from "./PriorityControl";
+import { StatusMenu } from "./StatusMenu";
+import "../../../components/surfaces.css";
 import { TITLE_COUNT_FROM, TITLE_MAX, useTitleDraft } from "./useTitleDraft";
 
 export type SaveStatus = "idle" | "saving" | "saved";
@@ -20,6 +24,12 @@ interface TaskDrawerProps {
   onTitleCommit: (title: string) => void;
   /** Drives the quiet "Saved" next to the title. */
   status: SaveStatus;
+  onStatusChange: (status: TaskStatus) => void;
+  onPriorityChange: (priority: Priority) => void;
+  /** "YYYY-MM-DD", or null to clear. A calendar date, no time zone. */
+  onDueDateChange: (date: string | null) => void;
+  /** On blur, only when changed; empty becomes null. */
+  onDescriptionCommit: (text: string | null) => void;
 }
 
 /**
@@ -63,12 +73,17 @@ function DrawerPanel({
   selectTitleOnOpen,
   onTitleCommit,
   status,
+  onStatusChange,
+  onPriorityChange,
+  onDueDateChange,
+  onDescriptionCommit,
 }: Omit<TaskDrawerProps, "onClose"> & {
   task: Task;
   escapeRef: RefObject<(() => boolean) | null>;
 }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const messageId = useId();
+  const priorityLabelId = useId();
   const title = useTitleDraft(task.title, onTitleCommit);
 
   useEffect(() => {
@@ -91,7 +106,7 @@ function DrawerPanel({
           return field;
         }}
         className={[
-          "drawer-surface fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
+          "surface-float fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
           "transition-[opacity,translate] duration-(--duration-drawer) ease-out",
           "data-ending-style:translate-x-(--slide-drawer) data-ending-style:opacity-0 data-starting-style:translate-x-(--slide-drawer) data-starting-style:opacity-0",
         ].join(" ")}
@@ -102,9 +117,10 @@ function DrawerPanel({
           <span className="text-meta">
             <TaskKey number={task.number} />
           </span>
-          {/* Status menu (Milestone 2) goes here, after the key. */}
-          <div data-slot="status" className="flex items-center" />
-          {/* Delete (Milestone 2) goes here, before Close. */}
+          <div data-slot="status" className="flex items-center">
+            <StatusMenu status={task.status} onChange={onStatusChange} />
+          </div>
+          {/* Actions on the whole task, such as Delete, go here, before Close. */}
           <div data-slot="actions" className="ml-auto flex items-center gap-0.5" />
           <Dialog.Close
             render={
@@ -158,8 +174,28 @@ function DrawerPanel({
               )}
             </div>
           </div>
-          {/* Property block, description, subtasks, comments and activity (Milestone 2 on) go here. */}
-          <div data-slot="sections" className="flex flex-col gap-4.5" />
+          {/* The task's sections, in reading order: properties, description, then subtasks, comments and activity. */}
+          <div data-slot="sections" className="flex flex-col gap-4.5">
+            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well bg-well px-2.5 py-2 text-control shadow-(--well-ring)">
+              <span id={priorityLabelId} className="text-fg-2">
+                Priority
+              </span>
+              <PriorityControl
+                priority={task.priority}
+                labelledBy={priorityLabelId}
+                onChange={onPriorityChange}
+              />
+              <span aria-hidden="true" className="text-fg-2">
+                Due
+              </span>
+              <DueDateField
+                dueDate={task.due_date}
+                done={task.status === "done"}
+                onChange={onDueDateChange}
+              />
+            </div>
+            <DescriptionField description={task.description} onCommit={onDescriptionCommit} />
+          </div>
         </div>
       </Dialog.Popup>
     </Dialog.Portal>
