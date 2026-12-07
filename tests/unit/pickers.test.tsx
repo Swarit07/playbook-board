@@ -179,7 +179,8 @@ describe("a picker that cannot be used yet", () => {
         />,
       );
       expect(screen.getByRole("combobox", { name: `Labels: ${status}` })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Edit labels" })).toBeDisabled();
+      // Its name says why, like the picker's.
+      expect(screen.getByRole("button", { name: `Edit labels: ${status}` })).toBeDisabled();
     },
   );
 

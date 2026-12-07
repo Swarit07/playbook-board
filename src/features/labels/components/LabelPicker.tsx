@@ -37,7 +37,7 @@ export function LabelPicker({
         renderValue={(chosen) => chosen.map((label) => <LabelTag key={label.id} label={label} />)}
         renderEntry={(label) => <LabelTag label={label} />}
       />
-      <LabelEditor labels={labels} disabled={status !== undefined} {...edits} />
+      <LabelEditor labels={labels} {...(status ? { status } : {})} {...edits} />
     </div>
   );
 }
