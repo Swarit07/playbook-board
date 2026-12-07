@@ -120,3 +120,48 @@ export const formatMonth = (date: string) => monthYear.format(instantOf(date));
 
 /** "Tuesday, December 8, 2026", for screen readers. */
 export const formatLongDate = (date: string) => longDate.format(instantOf(date));
+
+/** "Dec 9" in `year`, "Jan 4, 2027" in any other year. Never "Today": for history. */
+export function formatDay(date: string, year: number): string {
+  const [dateYear] = parts(date);
+  return (dateYear === year ? monthDay : monthDayYear).format(instantOf(date));
+}
+
+/** Whether a string is a real "YYYY-MM-DD" calendar date. */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return fromDayNumber(dayNumber(value)) === value;
+}
+
+const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+const WEEK_DAYS = 7;
+
+const plural = (count: number, unit: string) =>
+  `${String(count)} ${unit}${count === 1 ? "" : "s"} ago`;
+
+/**
+ * When something happened, said the short way: "Just now", "5 minutes ago", "3 hours ago",
+ * "Yesterday", "4 days ago", then the date. A time ahead of `now`, from clock skew, is "Just
+ * now". A malformed time gives an empty string.
+ */
+export function relativeTime(iso: string, now: Date): string {
+  const then = new Date(iso);
+  const elapsed = now.getTime() - then.getTime();
+  if (Number.isNaN(elapsed)) return "";
+  if (elapsed < MINUTE_MS) return "Just now";
+  if (elapsed < HOUR_MS) return plural(Math.floor(elapsed / MINUTE_MS), "minute");
+  if (elapsed < DAY_MS) return plural(Math.floor(elapsed / HOUR_MS), "hour");
+  const days = dayNumber(todayLocal(now)) - dayNumber(todayLocal(then));
+  if (days <= 1) return "Yesterday";
+  if (days < WEEK_DAYS) return plural(days, "day");
+  return formatDay(todayLocal(then), now.getFullYear());
+}
+
+const exact = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+/** "Dec 7, 2026, 3:05 PM" in the viewer's time zone, or "" for a malformed time. */
+export function exactTime(iso: string): string {
+  const then = new Date(iso);
+  return Number.isNaN(then.getTime()) ? "" : exact.format(then);
+}
