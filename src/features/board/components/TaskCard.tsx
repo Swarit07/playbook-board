@@ -1,6 +1,7 @@
 import { useId, type HTMLAttributes, type Ref } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
+import { DueDate } from "./DueDate";
 import { PriorityMeter } from "./PriorityMeter";
 import type { StatusInfo, Task } from "./statuses";
 import { TaskKey } from "./TaskKey";
@@ -35,9 +36,9 @@ export interface CardDrag {
 }
 
 /**
- * A task card (design system section 8) with the fields that exist so far: key, title, priority.
- * Label tags go before the key in the top row; due date, subtask count and avatars follow the
- * priority in the bottom row.
+ * A task card (design system section 8) with the fields that exist so far: key, title,
+ * priority and due date. Label tags go before the key in the top row; subtask count and
+ * avatars follow the due date in the bottom row.
  */
 export function TaskCard({
   task,
@@ -128,6 +129,7 @@ export function TaskCard({
 
       <div className="flex items-center gap-2 text-meta text-fg-2">
         <PriorityMeter priority={task.priority} />
+        {task.due_date && <DueDate dueDate={task.due_date} done={done} />}
       </div>
     </article>
   );
