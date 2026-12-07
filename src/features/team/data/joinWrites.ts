@@ -51,7 +51,7 @@ interface SetRequest {
   /** Every member or label the task should have. */
   desired: string[];
   attempt: number;
-  /** The task's ids before this write, for its rollback. */
+  /** What this tab showed on the task before this write: its rollback, and all it may delete. */
   previous: string[];
   /** Set for create-and-attach: the row to create first. */
   row?: NewNamedRow;
@@ -89,14 +89,20 @@ function setRefs(client: QueryClient, key: QueryKey, taskId: string, ids: readon
 }
 
 /**
- * Brings one task's rows on the server to `desired`, sending only the difference from what the
- * server holds now: one delete for the rows to go, one ON CONFLICT DO NOTHING insert for the rows
- * to add. Reading first makes it right even when an earlier write failed partway or committed
- * after its deadline, and makes Retry converge.
+ * Brings one task's rows on the server toward `desired`, sending only the difference from what
+ * the server holds now: one delete, one ON CONFLICT DO NOTHING insert. Only rows in `shown` (what
+ * this tab showed on the task when the write was made) can be deleted, so a row another tab added
+ * is never removed by a tab that did not show it. Reading first makes it right even when an
+ * earlier write failed partway or committed after its deadline, and makes Retry converge.
  */
-async function syncJoin(api: JoinConfig["api"], taskId: string, desired: readonly string[]) {
+async function syncJoin(
+  api: JoinConfig["api"],
+  taskId: string,
+  desired: readonly string[],
+  shown: readonly string[],
+) {
   const current = await api.read(taskId);
-  const gone = current.filter((id) => !desired.includes(id));
+  const gone = current.filter((id) => !desired.includes(id) && shown.includes(id));
   const added = desired.filter((id) => !current.includes(id));
   if (gone.length > 0) await api.remove(taskId, gone);
   if (added.length > 0) await api.add(taskId, added);
@@ -129,10 +135,11 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
   );
 
   /**
-   * The ids a set may send for a task. Invariant: a set never deletes a row the caller listed.
-   * An id the task already has in the join cache is always kept, even if this tab's list is out
-   * of date (another tab added it, or a refetch failed); only ids new to the task must be known.
-   * A member or label removed in this tab has already left the join cache, so it is dropped.
+   * The ids a set may send for a task. Invariant: a set deletes only rows that this tab showed on
+   * the task and the caller left out; it never deletes a row the caller listed, and never one this
+   * tab did not show (syncJoin enforces the second half). An id the task already shows is kept
+   * even if this tab's list is out of date; only ids new to the task must be known. A member or
+   * label removed in this tab has already left the join cache, so it is dropped.
    */
   const keep = useCallback(
     (taskId: string, ids: readonly string[]) => {
@@ -158,7 +165,7 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
         await api.insertRow(request.row);
         request.created = true;
       }
-      await syncJoin(api, request.id, request.desired);
+      await syncJoin(api, request.id, request.desired, request.previous);
     },
     onMutate: async (request) => {
       request.attempt = nextAttempt(attemptKey(request.id));
