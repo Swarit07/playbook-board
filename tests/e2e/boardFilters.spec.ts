@@ -155,6 +155,10 @@ test("the summary matches the board before and after a move", async ({ page }) =
   await expect(summary(page)).toContainText("0 done");
   await expect(summary(page)).toContainText("1 overdue");
 
+  // Clear of the sticky top bar and of toasts, so the pointer lands on the card itself.
+  await card(page, "Overdue report").evaluate((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  });
   await card(page, "Overdue report").hover();
   await page.getByRole("button", { name: "Move Overdue report right to Done" }).click();
 

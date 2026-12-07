@@ -159,6 +159,10 @@ test("offline shows the banner, and a move made offline saves on reconnect", asy
   await context.setOffline(true);
   await expect(offlineBanner(page)).toBeVisible();
 
+  // Clear of the sticky top bar and of toasts, so the pointer lands on the card itself.
+  await card(page, "Ship the beta").evaluate((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  });
   await card(page, "Ship the beta").hover();
   await page.getByRole("button", { name: "Move Ship the beta right to In Progress" }).click();
   await expect(
