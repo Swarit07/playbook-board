@@ -6,11 +6,13 @@ import { isPendingDelete } from "../../board/data/pendingDeletes";
 import {
   LinkGoneError,
   RowMissingError,
-  failureToast,
   holdLists,
+  isFinal,
   isLatest,
   nextAttempt,
+  reportFailure,
 } from "../../team/data/writeSupport";
+import { saveFailures } from "../../board/data/saveFailures";
 import type { Subtask } from "../types";
 import { deleteSubtask, insertSubtask, updateSubtask, updateSubtaskPositions } from "./api";
 import {
@@ -23,7 +25,9 @@ import {
 import {
   newSubtaskSchema,
   positionSchema,
+  refusalOf,
   subtaskTitleSchema,
+  type TextWriteResult,
   type NewSubtask,
   type SubtaskPatch,
 } from "./schemas";
@@ -90,11 +94,11 @@ interface MoveRequest {
 }
 
 export interface SubtaskWrites {
-  /** Adds a subtask at the end of the task's list. False if the title is invalid or refused. */
-  add: (taskId: string, title: string) => boolean;
+  /** Adds a subtask at the end of the task's list, or says why not. */
+  add: (taskId: string, title: string) => TextWriteResult;
   toggle: (taskId: string, subtaskId: string, done: boolean) => void;
-  /** False if the title is invalid or the subtask is not in this tab's list. */
-  rename: (taskId: string, subtaskId: string, title: string) => boolean;
+  /** Renames a subtask, or says why not (also refused when it is not in this tab's list). */
+  rename: (taskId: string, subtaskId: string, title: string) => TextWriteResult;
   remove: (taskId: string, subtaskId: string) => void;
   /** Moves a subtask to `position`, strictly between its new neighbours' positions. */
   move: (taskId: string, subtaskId: string, position: number) => void;
@@ -182,11 +186,30 @@ export function useSubtaskWrites(): SubtaskWrites {
     [client],
   );
 
+  /**
+   * Says a failure in the toast and in the task's drawer, with one Retry for both; `retry` null
+   * offers none. A later write of the same subtask field closes it.
+   */
+  const report = (
+    copy: Parameters<typeof reportFailure>[1],
+    error: unknown,
+    retry: (() => void) | null,
+    taskId: string,
+    field: string,
+  ) => {
+    reportFailure(client, copy, error, isFinal(error) ? null : retry, { taskId, fields: [field] });
+  };
+  /** A new write of these subtask fields closes their earlier failures in the drawer. */
+  const edited = (taskId: string, fields: string[]) => {
+    saveFailures(client).edited(taskId, fields);
+  };
+
   const { mutate: mutateAdd } = useMutation({
     mutationKey: subtaskWriteKey,
     mutationFn: ({ row }: AddRequest) => insertSubtask(row),
     onMutate: async (request) => {
       request.attempt = nextAttempt(fieldKey(request.row.id, "exists"));
+      edited(request.id, [fieldKey(request.row.id, "exists")]);
       await holdLists(client, [listKey]);
       put(client, {
         ...request.row,
@@ -205,14 +228,15 @@ export function useSubtaskWrites(): SubtaskWrites {
       if (!latest()) return;
       drop(client, row.id);
       if (isPendingDelete(client, taskId)) return;
-      failureToast(SUBTASK_COPY.add, error, () => {
+      const retry = () => {
         // An add that timed out may have been saved: once the refetch lists it, nothing is left
         // to send. Otherwise the same row goes again; a duplicate reads back as saved.
         const listed = rowsOf(client)?.some((r) => r.id === row.id) ?? true;
         if (latest() && !listed && !isPendingDelete(client, taskId)) {
           mutateAdd(addRequest(taskId, row));
         }
-      });
+      };
+      report(SUBTASK_COPY.add, error, retry, taskId, fieldKey(row.id, "exists"));
     },
     onSettled: (_data, _error, { id }) => {
       settleSubtaskWrite(client, id);
@@ -225,6 +249,7 @@ export function useSubtaskWrites(): SubtaskWrites {
       updateSubtask(id, subtaskId, patchOf(edit)),
     onMutate: async (request) => {
       request.attempt = nextAttempt(fieldKey(request.subtaskId, request.edit.field));
+      edited(request.id, [fieldKey(request.subtaskId, request.edit.field)]);
       await holdLists(client, [listKey]);
       const row = rowOf(client, request.id, request.subtaskId);
       request.before = row ? valueOf(row, request.edit.field) : null;
@@ -237,7 +262,7 @@ export function useSubtaskWrites(): SubtaskWrites {
         const wasShown = rowOf(client, taskId, subtaskId) !== undefined;
         drop(client, subtaskId);
         if (wasShown && !isPendingDelete(client, taskId)) {
-          failureToast(SUBTASK_COPY.edit, error, () => undefined);
+          report(SUBTASK_COPY.edit, error, null, taskId, fieldKey(subtaskId, edit.field));
         }
         return;
       }
@@ -245,11 +270,12 @@ export function useSubtaskWrites(): SubtaskWrites {
       if (!latest()) return;
       if (before) setField(client, subtaskId, before);
       if (isPendingDelete(client, taskId)) return;
-      failureToast(SUBTASK_COPY.edit, error, () => {
+      const retry = () => {
         if (latest() && shownRow(taskId, subtaskId)) {
           mutateEdit(editRequest(taskId, subtaskId, edit));
         }
-      });
+      };
+      report(SUBTASK_COPY.edit, error, retry, taskId, fieldKey(subtaskId, edit.field));
     },
     onSettled: (_data, _error, { id }) => {
       settleSubtaskWrite(client, id);
@@ -261,6 +287,7 @@ export function useSubtaskWrites(): SubtaskWrites {
     mutationFn: ({ id, subtaskId }: RemoveRequest) => deleteSubtask(id, subtaskId),
     onMutate: async (request) => {
       request.attempt = nextAttempt(fieldKey(request.subtaskId, "exists"));
+      edited(request.id, [fieldKey(request.subtaskId, "exists")]);
       await holdLists(client, [listKey]);
       request.removed = rowOf(client, request.id, request.subtaskId) ?? null;
       drop(client, request.subtaskId);
@@ -271,11 +298,12 @@ export function useSubtaskWrites(): SubtaskWrites {
       if (!latest()) return;
       if (removed) put(client, removed);
       if (isPendingDelete(client, taskId)) return;
-      failureToast(SUBTASK_COPY.remove, error, () => {
+      const retry = () => {
         if (latest() && shownRow(taskId, subtaskId)) {
           mutateRemove(removeRequest(taskId, subtaskId));
         }
-      });
+      };
+      report(SUBTASK_COPY.remove, error, retry, taskId, fieldKey(subtaskId, "exists"));
     },
     onSettled: (_data, _error, { id }) => {
       settleSubtaskWrite(client, id);
@@ -287,6 +315,7 @@ export function useSubtaskWrites(): SubtaskWrites {
     mutationFn: ({ id, plan }: MoveRequest) => updateSubtaskPositions(id, plan),
     onMutate: async (request) => {
       const { id: taskId, subtaskId, position } = request;
+      edited(taskId, [fieldKey(subtaskId, "position")]);
       await holdLists(client, [listKey]);
       const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
       request.plan = planSubtaskMove(rows, subtaskId, position);
@@ -320,18 +349,20 @@ export function useSubtaskWrites(): SubtaskWrites {
       if (missing) drop(client, subtaskId);
       if (isPendingDelete(client, taskId)) return;
       if (missing) {
-        if (wasShown) failureToast(SUBTASK_COPY.move, error, () => undefined);
+        if (wasShown)
+          report(SUBTASK_COPY.move, error, null, taskId, fieldKey(subtaskId, "position"));
         return;
       }
       if (!latest(subtaskId)) return;
-      failureToast(SUBTASK_COPY.move, error, () => {
+      const retry = () => {
         if (!latest(subtaskId) || !shownRow(taskId, subtaskId)) return;
         // The numbers may have changed since (another tab re-spaced the list): place the row as
         // the person did, among the rows as they are now.
         const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
         const again = place ? positionAtPlace(rows, subtaskId, place) : position;
         mutateMove(moveRequest(taskId, subtaskId, again));
-      });
+      };
+      report(SUBTASK_COPY.move, error, retry, taskId, fieldKey(subtaskId, "position"));
     },
     onSettled: (_data, _error, { id }) => {
       settleSubtaskWrite(client, id);
@@ -341,7 +372,7 @@ export function useSubtaskWrites(): SubtaskWrites {
   const add = useCallback(
     (taskId: string, title: string) => {
       const rows = rowsOf(client);
-      if (!rows || isPendingDelete(client, taskId)) return false;
+      if (!rows || isPendingDelete(client, taskId)) return "refused";
       const last = rows
         .filter((row) => row.task_id === taskId)
         .reduce<number | null>(
@@ -354,9 +385,9 @@ export function useSubtaskWrites(): SubtaskWrites {
         title,
         position: positionBetween(last, null),
       });
-      if (!parsed.success) return false;
+      if (!parsed.success) return refusalOf(title);
       mutateAdd(addRequest(taskId, parsed.data));
-      return true;
+      return "sent";
     },
     [client, mutateAdd],
   );
@@ -375,11 +406,12 @@ export function useSubtaskWrites(): SubtaskWrites {
     (taskId: string, subtaskId: string, raw: string) => {
       const title = subtaskTitleSchema.safeParse(raw);
       const row = shownRow(taskId, subtaskId);
-      if (!title.success || !row) return false;
+      if (!title.success) return refusalOf(raw);
+      if (!row) return "refused";
       if (row.title !== title.data) {
         mutateEdit(editRequest(taskId, subtaskId, { field: "title", value: title.data }));
       }
-      return true;
+      return "sent";
     },
     [mutateEdit, shownRow],
   );
