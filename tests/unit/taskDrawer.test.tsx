@@ -199,6 +199,49 @@ describe("TaskDrawer", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("moves focus on close where finalFocus says, when the opener is gone", async () => {
+    const task = makeTask({ title: "Moved card" });
+    function Harness() {
+      const [open, setOpen] = useState<Task | null>(null);
+      return (
+        <>
+          {open === null && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(task);
+              }}
+            >
+              Open task
+            </button>
+          )}
+          <button type="button">Card now</button>
+          <TaskDrawer
+            {...fieldCallbacks()}
+            task={open}
+            selectTitleOnOpen={false}
+            onClose={() => {
+              setOpen(null);
+            }}
+            onTitleCommit={vi.fn()}
+            status="idle"
+            finalFocus={() => screen.getByRole("button", { name: "Card now", hidden: true })}
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Open task" }));
+    await settled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await settled();
+    expect(screen.getByRole("button", { name: "Card now" })).toHaveFocus();
+  });
+
   it("says Saved quietly in a polite live region", async () => {
     const task = makeTask({ title: "Saving" });
     const { rerender } = renderDrawer({ task, status: "saving" });

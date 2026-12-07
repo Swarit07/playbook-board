@@ -37,6 +37,8 @@ interface TaskDrawerProps {
   onDescriptionCommit: (text: string | null) => void;
   /** The Delete button. No confirmation: the page undoes it from a toast (D19). */
   onDelete: () => void;
+  /** Where focus goes once the drawer closes; by default, the control that opened it. */
+  finalFocus?: () => HTMLElement | null;
   /** The whole team, for the assignee picker. */
   members?: readonly Member[];
   assigneeIds?: readonly string[];
@@ -106,6 +108,7 @@ function DrawerPanel({
   onDueDateChange,
   onDescriptionCommit,
   onDelete,
+  finalFocus,
   members = none,
   assigneeIds = none,
   onAssigneesChange,
@@ -137,6 +140,7 @@ function DrawerPanel({
   return (
     <Dialog.Portal>
       <Dialog.Popup
+        finalFocus={finalFocus}
         initialFocus={() => {
           const field = titleRef.current;
           if (field && selectTitleOnOpen) {
