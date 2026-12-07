@@ -87,7 +87,7 @@
   --status-radius: 2px;
 
   /* 3. Priority meter */
-  --priority-bar: var(--text-2);
+  --priority-bar: var(--text-1); /* lit bars; unlit ones use --priority-bar-off */
   --priority-urgent: var(--danger);
   --priority-bar-off: #3a4048;
   --priority-bar-radius: 1px;
