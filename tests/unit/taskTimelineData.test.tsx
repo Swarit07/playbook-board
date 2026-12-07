@@ -1694,6 +1694,34 @@ describe("comment send", () => {
     expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
   });
 
+  it("Discard, a successful Retry, or the same text saved leave no failed send holding the text", async () => {
+    const failedBodies = () =>
+      client
+        .getMutationCache()
+        .findAll({ status: "error" })
+        .map((m) => (m.state.variables as { row?: { body?: string } } | undefined)?.row?.body);
+    const view = await open();
+    await failOnce(view);
+    expect(failedBodies()).toEqual([BODY]);
+    act(() => {
+      view.result.current.draft?.discard();
+    });
+    expect(failedBodies()).toEqual([]);
+
+    await failOnce(view);
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(failedBodies()).toEqual([]);
+
+    await failOnce(view);
+    send(view);
+    await settled();
+    expect(view.result.current.draft).toBeNull();
+    expect(failedBodies()).toEqual([]);
+  });
+
   it("closing the drawer keeps the draft, and its Retry still works when it opens again", async () => {
     const view = await open();
     await failOnce(view);
