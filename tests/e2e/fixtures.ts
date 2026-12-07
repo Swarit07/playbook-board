@@ -1,5 +1,5 @@
 import { test as base, expect, type Route } from "@playwright/test";
-import { TasksBackend } from "./tasksBackend.ts";
+import { TABLES, TasksBackend } from "./tasksBackend.ts";
 
 /** The fake backend the e2e build points at. Reserved test domain: it never resolves. */
 export const AUTH_ORIGIN = "https://playbook-e2e.test";
@@ -119,7 +119,10 @@ export const test = base.extend<{ auth: AuthBackend; tasks: TasksBackend }>({
             await route.fulfill({ status: 200, json: fakeSession(id) });
             return;
           }
-          if (url.origin === AUTH_ORIGIN && url.pathname === "/rest/v1/tasks") {
+          if (
+            url.origin === AUTH_ORIGIN &&
+            TABLES.some((table) => url.pathname === `/rest/v1/${table}`)
+          ) {
             await tasks.handle(route, url);
             return;
           }

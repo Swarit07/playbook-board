@@ -17,6 +17,33 @@ export interface TaskRow {
 
 export type SeedTask = Pick<TaskRow, "title" | "status" | "position"> & Partial<TaskRow>;
 
+/** A team member or a label: the same columns. */
+export interface NamedRow {
+  id: string;
+  user_id: string;
+  name: string;
+  color: string;
+  created_at: string;
+}
+
+/** A task's member or label, in either join table. */
+export interface JoinRow {
+  task_id: string;
+  /** `member_id` or `label_id`. */
+  ref_id: string;
+  user_id: string;
+}
+
+/** The tables this fake answers for, under `/rest/v1/`. */
+export const TABLES = ["tasks", "team_members", "labels", "task_assignees", "task_labels"] as const;
+type Table = (typeof TABLES)[number];
+
+const NAMED = { team_members: "members", labels: "labels" } as const;
+const JOINS = {
+  task_assignees: { rows: "assignees", ref: "member_id", refers: "team_members" },
+  task_labels: { rows: "taskLabels", ref: "label_id", refers: "labels" },
+} as const;
+
 interface Gate {
   released: Promise<void>;
   release: () => void;
@@ -29,6 +56,14 @@ interface Gate {
  */
 export class TasksBackend {
   rows: TaskRow[] = [];
+  /** The `team_members` table. */
+  members: NamedRow[] = [];
+  /** The `labels` table: names unique per guest, ignoring case. */
+  labels: NamedRow[] = [];
+  /** The `task_assignees` table. */
+  assignees: JoinRow[] = [];
+  /** The `task_labels` table. */
+  taskLabels: JoinRow[] = [];
   /**
    * Every write, in the order it was applied: `PATCH <id> <json body>`, `POST <id>`,
    * `POST <n> rows` for a multi-row insert, or `DELETE <id>`.
@@ -39,6 +74,7 @@ export class TasksBackend {
 
   #failNextWrite: number | null = null;
   #failLoads: { status: number; times: number } | null = null;
+  #failPeopleLoads: { status: number; times: number } | null = null;
   #holdNextWrite: Gate | null = null;
   #stallNextWrite = false;
   #holdNextLoad: Gate | null = null;
@@ -46,6 +82,21 @@ export class TasksBackend {
   /** Puts tasks in place before the page loads. */
   seed(tasks: SeedTask[], userId = "any"): void {
     for (const task of tasks) this.#insert({ user_id: userId, ...task });
+  }
+
+  /** Puts team members in place before the page loads, oldest first. Returns their ids. */
+  seedMembers(names: string[], userId = "any"): string[] {
+    return names.map((name) => this.#named(this.members, name, userId));
+  }
+
+  /** Puts labels in place before the page loads, oldest first. Returns their ids. */
+  seedLabels(names: string[], userId = "any"): string[] {
+    return names.map((name) => this.#named(this.labels, name, userId));
+  }
+
+  /** The next `times` reads of the team, labels or their links are refused with this status. */
+  failPeopleLoads(times: number, status = 500): void {
+    this.#failPeopleLoads = { status, times };
   }
 
   /** The next insert or update is refused with this status, and changes nothing. */
@@ -84,8 +135,10 @@ export class TasksBackend {
       return;
     }
     const method = request.method();
+    const table = url.pathname.replace("/rest/v1/", "") as Table;
     if (method === "GET") {
-      await this.#read(route, url, userId);
+      if (table === "tasks") await this.#read(route, url, userId);
+      else await this.#readPeople(route, url, userId, table);
       return;
     }
     if (method !== "POST" && method !== "PATCH" && method !== "DELETE") {
@@ -106,9 +159,167 @@ export class TasksBackend {
       await route.fulfill({ status, json: { code: "", message: "raw server text" } });
       return;
     }
+    if (table === "team_members" || table === "labels") {
+      await this.#writeNamed(route, url, userId, table, method);
+      return;
+    }
+    if (table === "task_assignees" || table === "task_labels") {
+      await this.#writeJoin(route, url, userId, table, method);
+      return;
+    }
     if (method === "POST") await this.#create(route, url, userId);
     else if (method === "DELETE") await this.#delete(route, url, userId);
     else await this.#update(route, url, userId);
+  }
+
+  async #readPeople(route: Route, url: URL, userId: string, table: Table) {
+    const failing = this.#failPeopleLoads;
+    if (failing && failing.times > 0) {
+      failing.times -= 1;
+      await route.fulfill({
+        status: failing.status,
+        json: { code: "", message: "raw server text" },
+      });
+      return;
+    }
+    if (table === "team_members" || table === "labels") {
+      const id = equals(url, "id");
+      const rows = this[NAMED[table]]
+        .filter((row) => ownsRow(row, userId) && (id === null || row.id === id))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+      await route.fulfill({ status: 200, json: rows });
+      return;
+    }
+    const join = JOINS[table as keyof typeof JOINS];
+    const rows = this[join.rows]
+      .filter((row) => ownsRow(row, userId))
+      .map((row) => ({ task_id: row.task_id, [join.ref]: row.ref_id }));
+    await route.fulfill({ status: 200, json: rows });
+  }
+
+  /** Inserts, renames and recolors, and deletes members or labels, like PostgREST. */
+  async #writeNamed(
+    route: Route,
+    url: URL,
+    userId: string,
+    table: "team_members" | "labels",
+    method: string,
+  ) {
+    const list = this[NAMED[table]];
+    const mine = list.filter((row) => ownsRow(row, userId));
+    const taken = (name: string, except?: string) =>
+      table === "labels" &&
+      mine.some((row) => row.id !== except && row.name.toLowerCase() === name.toLowerCase());
+    const unique = async () => {
+      await route.fulfill({ status: 409, json: { code: "23505", message: "raw server text" } });
+    };
+    if (method === "POST") {
+      const body = route.request().postDataJSON() as Partial<NamedRow>;
+      if (list.some((row) => row.id === body.id) || taken(body.name ?? "")) {
+        await unique();
+        return;
+      }
+      const row: NamedRow = {
+        id: body.id ?? crypto.randomUUID(),
+        name: body.name ?? "",
+        color: body.color ?? "blue",
+        user_id: userId,
+        created_at: new Date().toISOString(),
+      };
+      list.push(row);
+      this.writes.push(`POST ${table} ${row.id}`);
+      await route.fulfill({ status: 201, json: [{ id: row.id }] });
+      return;
+    }
+    const id = equals(url, "id");
+    const row = mine.find((r) => r.id === id);
+    if (method === "PATCH") {
+      const body = route.request().postDataJSON() as Partial<NamedRow>;
+      if (row && body.name !== undefined && taken(body.name, row.id)) {
+        await unique();
+        return;
+      }
+      if (row) {
+        if (body.name !== undefined) row.name = body.name;
+        if (body.color !== undefined) row.color = body.color;
+        this.writes.push(`PATCH ${table} ${row.id}`);
+      }
+      await route.fulfill({ status: 200, json: row ? [{ id: row.id }] : [] });
+      return;
+    }
+    if (row) {
+      list.splice(list.indexOf(row), 1);
+      // The database's cascade: the row leaves every task.
+      for (const join of Object.values(JOINS)) {
+        if (join.refers === table) {
+          this[join.rows] = this[join.rows].filter((r) => r.ref_id !== row.id);
+        }
+      }
+      this.writes.push(`DELETE ${table} ${row.id}`);
+    }
+    await route.fulfill({ status: 200, json: row ? [{ id: row.id }] : [] });
+  }
+
+  /** Adds (skipping duplicates, checking foreign keys) and removes a task's members or labels. */
+  async #writeJoin(
+    route: Route,
+    url: URL,
+    userId: string,
+    table: "task_assignees" | "task_labels",
+    method: string,
+  ) {
+    const join = JOINS[table];
+    if (method === "DELETE") {
+      const taskId = equals(url, "task_id");
+      const refs = oneOf(url, join.ref) ?? new Set<string>();
+      const before = this[join.rows].length;
+      this[join.rows] = this[join.rows].filter(
+        (row) => !(ownsRow(row, userId) && row.task_id === taskId && refs.has(row.ref_id)),
+      );
+      this.writes.push(`DELETE ${table} ${String(before - this[join.rows].length)} rows`);
+      await route.fulfill({ status: 204, body: "" });
+      return;
+    }
+    const body = route.request().postDataJSON() as Partial<Record<string, string>>[];
+    const wanted = body.map((item) => ({
+      task_id: item.task_id ?? "",
+      ref_id: item[join.ref] ?? "",
+    }));
+    const refs = this[NAMED[join.refers]];
+    const missing = wanted.some(
+      (item) =>
+        !this.rows.some((task) => task.id === item.task_id && owns(task, userId)) ||
+        !refs.some((ref) => ref.id === item.ref_id && ownsRow(ref, userId)),
+    );
+    if (missing) {
+      // One statement: a foreign key refusal adds none of the rows.
+      await route.fulfill({ status: 409, json: { code: "23503", message: "raw server text" } });
+      return;
+    }
+    let added = 0;
+    for (const item of wanted) {
+      const there = this[join.rows].some(
+        (row) => row.task_id === item.task_id && row.ref_id === item.ref_id,
+      );
+      if (!there) {
+        this[join.rows].push({ ...item, user_id: userId });
+        added += 1;
+      }
+    }
+    this.writes.push(`POST ${table} ${String(added)} rows`);
+    await route.fulfill({ status: 201, body: "" });
+  }
+
+  #named(list: NamedRow[], name: string, userId: string): string {
+    const row: NamedRow = {
+      id: crypto.randomUUID(),
+      name,
+      color: "blue",
+      user_id: userId,
+      created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, list.length)).toISOString(),
+    };
+    list.push(row);
+    return row.id;
   }
 
   async #read(route: Route, url: URL, userId: string) {
@@ -195,6 +406,9 @@ export class TasksBackend {
     const row = this.rows.find((r) => r.id === id && owns(r, userId));
     if (row) {
       this.rows = this.rows.filter((r) => r !== row);
+      // The database's cascade: the task's links go with it.
+      this.assignees = this.assignees.filter((r) => r.task_id !== row.id);
+      this.taskLabels = this.taskLabels.filter((r) => r.task_id !== row.id);
       this.writes.push(`DELETE ${row.id}`);
     }
     await route.fulfill({ status: 200, json: row ? [{ id: row.id }] : [] });
@@ -229,6 +443,12 @@ function gate(): Gate {
 
 /** Seeded rows belong to whichever guest signs in. */
 function owns(row: TaskRow, userId: string): boolean {
+  if (row.user_id === "any") row.user_id = userId;
+  return row.user_id === userId;
+}
+
+/** Seeded people rows belong to whichever guest signs in, like seeded tasks. */
+function ownsRow(row: { user_id: string }, userId: string): boolean {
   if (row.user_id === "any") row.user_id = userId;
   return row.user_id === userId;
 }
