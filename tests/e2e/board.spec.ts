@@ -1,7 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
+import { DEMO_TASKS } from "./demoTasks.ts";
 import { expect, test } from "./fixtures.ts";
 
 const COLUMNS = ["To Do", "In Progress", "In Review", "Done"];
+
+test.beforeEach(({ tasks }) => {
+  tasks.seed(DEMO_TASKS);
+});
 
 const board = (page: Page) => page.getByRole("region", { name: "Board" });
 const column = (page: Page, name: string) =>
@@ -20,12 +25,14 @@ test("the board shows four columns in order, To Do first", async ({ page }) => {
   await expect(headings).toHaveText(COLUMNS);
 });
 
-test("the skeleton and the loaded board share the same column box", async ({ page }) => {
+test("the skeleton and the loaded board share the same column box", async ({ page, tasks }) => {
+  const load = tasks.holdNextLoad();
   await page.goto("/");
   const skeletonColumn = page.locator("[data-skeleton-column]").first();
   await expect(skeletonColumn).toBeVisible();
   const before = await box(skeletonColumn);
 
+  load.release();
   const loadedColumn = column(page, "To Do");
   await expect(loadedColumn).toBeVisible();
   const after = await box(loadedColumn);
@@ -33,13 +40,15 @@ test("the skeleton and the loaded board share the same column box", async ({ pag
   expect(after).toEqual(before);
 });
 
-test("a card moves across all four columns by keyboard alone", async ({ page }) => {
+test("a card moves across all four columns by keyboard alone", async ({ page, tasks }) => {
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
   const title = "Write onboarding checklist";
 
-  // From the main landmark: the To Do column's "+", then the first card's right arrow.
+  // From the main landmark: New task, the To Do column's "+", then the first card's right arrow.
   await page.locator("main").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "New task" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Add task to To Do" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -60,4 +69,8 @@ test("a card moves across all four columns by keyboard alone", async ({ page }) 
     // At the last column there is no right arrow, so focus rests on the card's title.
     await expect(card.getByRole("button", { name: title, exact: true })).toBeFocused();
   }
+
+  await expect.poll(() => tasks.writes.length).toBe(3);
+  await page.reload();
+  await expect(column(page, "Done").getByRole("article", { name: title })).toBeVisible();
 });

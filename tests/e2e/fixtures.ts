@@ -1,4 +1,5 @@
 import { test as base, expect, type Route } from "@playwright/test";
+import { TasksBackend } from "./tasksBackend.ts";
 
 /** The fake backend the e2e build points at. Reserved test domain: it never resolves. */
 export const AUTH_ORIGIN = "https://playbook-e2e.test";
@@ -61,14 +62,30 @@ export interface AuthBackend {
   unmocked: string[];
   /** Every request the page made, with its Authorization header, for leak checks. */
   requests: string[];
+  /** The `tasks` REST endpoints, in memory, fresh for each test. */
+  tasks: TasksBackend;
 }
 
 let guestNumber = 0;
 
-export const test = base.extend<{ auth: AuthBackend }>({
+export const test = base.extend<{ auth: AuthBackend; tasks: TasksBackend }>({
+  /** Shorthand for `auth.tasks`. */
+  tasks: [
+    async ({ auth }, use) => {
+      await use(auth.tasks);
+    },
+    { scope: "test" },
+  ],
   auth: [
     async ({ context }, use) => {
-      const auth: AuthBackend = { signups: 0, reply: "session", unmocked: [], requests: [] };
+      const tasks = new TasksBackend();
+      const auth: AuthBackend = {
+        signups: 0,
+        reply: "session",
+        unmocked: [],
+        requests: [],
+        tasks,
+      };
       context.on("request", (request) => {
         const { authorization = "" } = request.headers() as Partial<Record<string, string>>;
         auth.requests.push(`${request.method()} ${request.url()} ${authorization}`);
@@ -102,6 +119,10 @@ export const test = base.extend<{ auth: AuthBackend }>({
             await route.fulfill({ status: 200, json: fakeSession(id) });
             return;
           }
+          if (url.origin === AUTH_ORIGIN && url.pathname === "/rest/v1/tasks") {
+            await tasks.handle(route, url);
+            return;
+          }
           auth.unmocked.push(`${request.method()} ${request.url()}`);
           await route.abort("blockedbyclient");
         },
@@ -109,6 +130,7 @@ export const test = base.extend<{ auth: AuthBackend }>({
 
       await use(auth);
       expect(auth.unmocked, "requests that left the machine").toEqual([]);
+      expect(tasks.unauthenticated, "REST requests made without a guest session").toEqual([]);
     },
     { auto: true },
   ],
