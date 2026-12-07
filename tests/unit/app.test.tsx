@@ -13,6 +13,8 @@ vi.mock("../../src/lib/supabase", () => ({
         getSession: () =>
           Promise.resolve({ data: { session: { user: { id: "guest-1" } } }, error: null }),
         signInAnonymously: () => Promise.reject(new Error("a stored session exists")),
+        signOut: () => Promise.resolve({ error: null }),
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
       },
     },
   },
