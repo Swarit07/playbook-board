@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter, useLocation, useNavigationType } from "react-router";
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from "react-router";
 import { describe, expect, it } from "vitest";
 import { useBoardFilters } from "../../src/features/board/useBoardFilters";
 import { NO_FILTERS } from "../../src/lib/filters";
@@ -13,7 +13,12 @@ function setup(initial: string) {
     <MemoryRouter initialEntries={[initial]}>{children}</MemoryRouter>
   );
   return renderHook(
-    () => ({ hook: useBoardFilters(), location: useLocation(), type: useNavigationType() }),
+    () => ({
+      hook: useBoardFilters(),
+      location: useLocation(),
+      type: useNavigationType(),
+      navigate: useNavigate(),
+    }),
     { wrapper },
   );
 }
@@ -70,5 +75,33 @@ describe("useBoardFilters", () => {
       result.current.hook.update({ ...result.current.hook.filters });
     });
     expect(result.current.location.key).toBe(before);
+  });
+
+  it("follows Back to a filter it wrote earlier", () => {
+    const { result } = setup("/");
+    act(() => {
+      result.current.hook.update({ ...NO_FILTERS, quick: "urgent_high" });
+    });
+    act(() => {
+      result.current.hook.update({ ...NO_FILTERS, quick: "all" });
+    });
+    expect(result.current.hook.filters.quick).toBe("all");
+
+    act(() => {
+      void result.current.navigate(-1);
+    });
+
+    expect(result.current.hook.filters.quick).toBe("urgent_high");
+  });
+
+  it("keeps every typed letter while the URL catches up", () => {
+    const { result } = setup("/");
+    act(() => {
+      result.current.hook.update({ ...NO_FILTERS, text: "A" });
+      result.current.hook.update({ ...NO_FILTERS, text: "Al" });
+      result.current.hook.update({ ...NO_FILTERS, text: "Alp" });
+    });
+    expect(result.current.hook.filters.text).toBe("Alp");
+    expect(new URLSearchParams(result.current.location.search).get("q")).toBe("Alp");
   });
 });
