@@ -28,11 +28,10 @@ const newRowSchema = (name: z.ZodType<string>) =>
 export const newMemberSchema = newRowSchema(memberNameSchema);
 export const newLabelSchema = newRowSchema(labelNameSchema);
 
-/** A task and the full set of members or labels it should have. */
-export const joinSetSchema = z.object({
-  taskId: z.uuid(),
-  ids: z.array(z.uuid()).transform((ids) => [...new Set(ids)]),
-});
+const ids = z.array(z.uuid()).transform((list) => [...new Set(list)]);
+
+/** A change to a task's members or labels: the selection after it, and as it was shown. */
+export const joinChangeSchema = z.object({ taskId: z.uuid(), next: ids, shown: ids });
 
 export type NewNamedRow = z.infer<typeof newMemberSchema>;
 export interface NamedRowPatch {

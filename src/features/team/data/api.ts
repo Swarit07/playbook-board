@@ -73,19 +73,6 @@ export async function deleteMember(id: string): Promise<void> {
   assertOk(response);
 }
 
-/** The members assigned to one task, as the server holds them now. */
-export async function readTaskAssignees(taskId: string): Promise<string[]> {
-  const response = await withDeadline((signal) =>
-    boardClient()
-      .from("task_assignees")
-      .select("member_id")
-      .eq("task_id", taskId)
-      .abortSignal(signal),
-  );
-  assertOk(response);
-  return (response.data ?? []).map((row) => row.member_id);
-}
-
 export async function deleteTaskAssignees(taskId: string, memberIds: string[]): Promise<void> {
   const response = await withDeadline((signal) =>
     boardClient()

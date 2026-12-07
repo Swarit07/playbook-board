@@ -14,7 +14,6 @@ import {
   fetchLabels,
   fetchTaskLabels,
   insertLabel,
-  readTaskLabels,
   updateLabel,
   upsertTaskLabels,
 } from "./api";
@@ -82,7 +81,6 @@ const TASK_LABELS: JoinConfig = {
     },
   },
   api: {
-    read: readTaskLabels,
     remove: deleteTaskLabels,
     add: upsertTaskLabels,
     insertRow: insertLabel,

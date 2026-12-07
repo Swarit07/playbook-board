@@ -106,6 +106,13 @@ const assigned = (view: View, task: string) =>
   [...(view.result.current.assignees.assignees.get(task) ?? [])].sort();
 const labelled = (view: View, task: string) =>
   [...(view.result.current.taskLabels.taskLabels.get(task) ?? [])].sort();
+/** Calls set as the picker will: with the selection it rendered as `shown`. */
+const pickAssignees = (view: View, taskId: string, next: string[]) => {
+  view.result.current.assigneeWrites.set(taskId, next, assigned(view, taskId));
+};
+const pickLabels = (view: View, taskId: string, next: string[]) => {
+  view.result.current.taskLabelWrites.set(taskId, next, labelled(view, taskId));
+};
 const toastText = (view: View) => view.result.current.toasts.map((t) => t.message);
 const lastToast = (view: View) => view.result.current.toasts.at(-1);
 
@@ -182,7 +189,7 @@ describe("the shared task write key", () => {
     act(() => {
       view.result.current.memberWrites.add({ name: "Dee", color: "gray" });
       view.result.current.labelWrites.recolor(BUG, "blue");
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      pickAssignees(view, T1, [ADA, BO]);
     });
     await waitFor(() => {
       expect(view.result.current.taskWrites).toBe(3);
@@ -438,7 +445,7 @@ describe("member writes", () => {
       () => held.promise,
     );
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, CY]);
+      pickAssignees(view, T1, [ADA, CY]);
     });
     act(() => {
       view.result.current.memberWrites.remove(CY);
@@ -469,7 +476,7 @@ describe("member writes", () => {
       return undefined;
     };
     act(() => {
-      view.result.current.assigneeWrites.set(T2, [BO]);
+      pickAssignees(view, T2, [BO]);
     });
     act(() => {
       view.result.current.memberWrites.remove(ADA);
@@ -602,7 +609,7 @@ describe("join writes", () => {
   it("send only the difference, as one delete and one insert that skips duplicates", async () => {
     const view = await mount();
     act(() => {
-      view.result.current.assigneeWrites.set(T2, [BO, CY]);
+      pickAssignees(view, T2, [BO, CY]);
     });
     await waitFor(() => {
       expect(assigned(view, T2)).toEqual([BO, CY].sort());
@@ -628,8 +635,8 @@ describe("join writes", () => {
   it("send nothing when the set does not change, and drop unknown ids", async () => {
     const view = await mount();
     act(() => {
-      view.result.current.assigneeWrites.set(T2, [BO, ADA, uuid(99)]);
-      view.result.current.taskLabelWrites.set(T1, [BUG, BUG]);
+      pickAssignees(view, T2, [BO, ADA, uuid(99)]);
+      pickLabels(view, T1, [BUG, BUG]);
     });
     await settled();
     expect(server.calls).toHaveLength(0);
@@ -639,7 +646,7 @@ describe("join writes", () => {
     const view = await mount();
     pendingDeletes(client).set(T1, { phase: "sending" });
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [BO]);
+      pickAssignees(view, T1, [BO]);
     });
     await settled();
     expect(server.calls).toHaveLength(0);
@@ -650,7 +657,7 @@ describe("join writes", () => {
     const view = await mount();
     once(isWrite("task_assignees", "upsert"), () => failure(503));
     act(() => {
-      view.result.current.assigneeWrites.set(T2, [BO, CY]);
+      pickAssignees(view, T2, [BO, CY]);
     });
     await settled();
     // The delete of Ada landed, the insert of Cy did not: the card shows what the server holds.
@@ -679,7 +686,7 @@ describe("join writes", () => {
       return new Promise<Result>(() => undefined);
     });
     act(() => {
-      view.result.current.taskLabelWrites.set(T1, [BUG, UI]);
+      pickLabels(view, T1, [BUG, UI]);
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
@@ -702,7 +709,7 @@ describe("join writes", () => {
     const view = await mount();
     server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      pickAssignees(view, T1, [ADA, BO]);
     });
     await settled();
     expect(lastToast(view)?.message).toBe("This task no longer exists.");
@@ -711,7 +718,7 @@ describe("join writes", () => {
     server.db.tasks.push({ id: T1 });
     server.db.team_members = server.db.team_members.filter((m) => m.id !== CY);
     act(() => {
-      view.result.current.assigneeWrites.set(T2, [ADA, BO, CY]);
+      pickAssignees(view, T2, [ADA, BO, CY]);
     });
     await settled();
     expect(lastToast(view)?.message).toBe(
@@ -721,18 +728,19 @@ describe("join writes", () => {
     expect(assigned(view, T2)).toEqual([ADA, BO].sort());
   });
 
-  it("stale join: a held first change that fails late leaves the later one in place", async () => {
+  it("stale join: a held first change that fails late leaves the later change to the same ids", async () => {
     const view = await mount();
     const held = deferred<Result>();
-    once(
-      (call) => call.table === "task_assignees",
-      () => held.promise,
-    );
+    once(isWrite("task_assignees", "upsert"), () => held.promise);
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
+    });
+    // The user then takes Ada and Bo off and adds Cy, from what the picker now shows.
+    await waitFor(() => {
+      expect(assigned(view, T1)).toEqual([ADA, BO].sort());
     });
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [CY]);
+      view.result.current.assigneeWrites.set(T1, [CY], [ADA, BO]);
     });
     held.resolve(failure(503));
     await settled();
@@ -742,7 +750,6 @@ describe("join writes", () => {
     ).toEqual([CY]);
     expect(toastText(view)).toEqual([]);
   });
-
   it("a failure undoes only its own task, never a concurrent write", async () => {
     const view = await mount();
     const held = deferred<Result>();
@@ -751,8 +758,8 @@ describe("join writes", () => {
       () => held.promise,
     );
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
-      view.result.current.assigneeWrites.set(T2, [CY]);
+      pickAssignees(view, T1, [ADA, BO]);
+      pickAssignees(view, T2, [CY]);
       view.result.current.labelWrites.rename(UI, "Design");
     });
     held.resolve(failure(503));
@@ -772,7 +779,7 @@ describe("join writes", () => {
     });
     const { id } = made;
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, id]);
+      pickAssignees(view, T1, [ADA, id]);
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(server.calls.map((c) => c.table)).toEqual(["team_members"]);
@@ -884,10 +891,10 @@ describe("before the lists load", () => {
       const people = table !== "labels";
       act(() => {
         if (people) {
-          view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+          pickAssignees(view, T1, [ADA, BO]);
           expect(view.result.current.assigneeWrites.createAndAttach(T1, "Dee")).toBe(false);
         } else {
-          view.result.current.taskLabelWrites.set(T1, [BUG, UI]);
+          pickLabels(view, T1, [BUG, UI]);
           expect(view.result.current.taskLabelWrites.createAndAttach(T1, "Docs")).toBe(false);
         }
       });
@@ -967,16 +974,17 @@ describe("guards checked before any refetch", () => {
     };
   }
 
-  it("an old toast's Retry never overwrites a newer set", async () => {
+  it("an old toast's Retry sends nothing for an id a later change has touched", async () => {
     const view = await mount();
     once(isWrite("task_assignees", "upsert"), () => failure(503));
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
     });
     await settled();
     const oldRetry = lastToast(view)?.action?.onAction;
+    // The user adds Bo again from the picker, and this time it saves.
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [CY]);
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
     });
     await settled();
     server.calls.length = 0;
@@ -985,25 +993,25 @@ describe("guards checked before any refetch", () => {
     });
     await settled();
     expect(server.writes()).toEqual([]);
-    expect(assigned(view, T1)).toEqual([CY]);
+    expect(assigned(view, T1)).toEqual([ADA, BO].sort());
   });
-
-  it("a stale join failure does not roll back over the newer set", async () => {
+  it("a stale join failure does not roll back an id a newer change took over", async () => {
     const view = await mount();
     const first = deferred<Result>();
-    let reads = 0;
+    let upserts = 0;
     server.state.intercept = (call) => {
       if (call.table !== "task_assignees") return undefined;
-      if (call.op === "select" && call.filters.length > 0 && reads++ === 0) return first.promise;
-      if (call.op === "select" && call.filters.length === 0)
-        return new Promise<Result>(() => undefined);
+      if (call.op === "upsert" && upserts++ === 0) return first.promise;
       return new Promise<Result>(() => undefined);
     };
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
+    });
+    await waitFor(() => {
+      expect(assigned(view, T1)).toEqual([ADA, BO].sort());
     });
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [CY]);
+      view.result.current.assigneeWrites.set(T1, [CY], [ADA, BO]);
     });
     await waitFor(() => {
       expect(assigned(view, T1)).toEqual([CY]);
@@ -1011,6 +1019,47 @@ describe("guards checked before any refetch", () => {
     first.resolve(failure(503));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(assigned(view, T1)).toEqual([CY]);
+  });
+  it("a failure never rolls back an id a later change still holds", async () => {
+    const view = await mount();
+    const first = deferred<Result>();
+    let upserts = 0;
+    server.state.intercept = (call) => {
+      if (call.table !== "task_assignees") return undefined;
+      if (call.op === "upsert" && upserts++ === 0) return first.promise;
+      return new Promise<Result>(() => undefined);
+    };
+    // Two taps adding Bo from one rendered selection: the second is the later change to Bo.
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
+    });
+    await waitFor(() => {
+      expect(assigned(view, T1)).toEqual([ADA, BO].sort());
+    });
+    first.resolve(failure(503));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(assigned(view, T1)).toEqual([ADA, BO].sort());
+  });
+
+  it("Retry never adds a member removed in this tab since the failure", async () => {
+    const view = await mount();
+    once(isWrite("task_assignees", "upsert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO], [ADA]);
+    });
+    await settled();
+    const retry = lastToast(view)?.action?.onAction;
+    act(() => {
+      view.result.current.memberWrites.remove(BO);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      retry?.();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
   });
 
   it("a failed remove restores assignments only on tasks that still exist", async () => {
@@ -1051,7 +1100,7 @@ describe("sameName", () => {
   });
 });
 
-describe("probe table: a set deletes only rows this tab showed and the caller left out", () => {
+describe("acceptance: changes are deltas of what the picker showed", () => {
   interface Family {
     name: string;
     joinTable: "task_assignees" | "task_labels";
@@ -1059,13 +1108,19 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
     column: "member_id" | "label_id";
     listKey: readonly unknown[];
     joinKey: readonly unknown[];
-    writes: (view: View) => { set: (taskId: string, ids: readonly string[]) => void };
+    writes: (view: View) => {
+      set: (taskId: string, next: readonly string[], shown: readonly string[]) => void;
+      createAndAttach: (taskId: string, name: string) => boolean;
+    };
+    shownOn: (view: View, taskId: string) => string[];
     /** On T1 in the seed. */
     a: string;
     b: string;
+    /** Known, on no task. */
     c: string;
     /** Exists only where a test puts it. */
     d: string;
+    newName: string;
   }
 
   const FAMILIES: Family[] = [
@@ -1077,10 +1132,12 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
       listKey: queryKeys.members(),
       joinKey: queryKeys.taskAssignees(),
       writes: (view) => view.result.current.assigneeWrites,
+      shownOn: assigned,
       a: ADA,
       b: BO,
       c: CY,
       d: uuid(14),
+      newName: "Dee",
     },
     {
       name: "labels",
@@ -1090,10 +1147,12 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
       listKey: queryKeys.labels(),
       joinKey: queryKeys.taskLabels(),
       writes: (view) => view.result.current.taskLabelWrites,
+      shownOn: labelled,
       a: BUG,
       b: UI,
       c: uuid(24),
       d: uuid(23),
+      newName: "Docs",
     },
   ];
 
@@ -1105,12 +1164,13 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
           .map((r) => r[f.column])
           .sort();
       const deletes = () => server.writes().filter((c) => c.op === "delete");
+      const sorted = (...ids: string[]) => [...ids].sort();
 
       /** A row on the server only, as another tab made it. */
-      function serverRow(id: string) {
+      function serverRow(id: string, name = `Other ${id.slice(-2)}`) {
         server.db[f.listTable].push({
           id,
-          name: `Other ${id.slice(-2)}`,
+          name,
           color: "gray",
           created_at: "2026-12-09T00:00:00Z",
         });
@@ -1125,20 +1185,18 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
             ? new Promise<Result>(() => undefined)
             : undefined;
       }
-
       async function mountWithC() {
-        // C is a known row of the list, on no task.
         serverRow(f.c);
         return mount();
       }
 
-      it("PA: a stale empty list keeps the task's row and sends nothing", async () => {
+      it("PA: a new id this tab does not know is not added, and nothing is sent", async () => {
         const view = await mountWithC();
         act(() => {
           client.setQueryData(f.listKey, []);
         });
         act(() => {
-          f.writes(view).set(T1, [f.a, f.b]);
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
         });
         await new Promise((resolve) => setTimeout(resolve, 20));
         await settled();
@@ -1146,146 +1204,139 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
         expect(onT1()).toEqual([f.a]);
       });
 
-      it("PB: a row another tab added, shown on the task here, is kept", async () => {
+      it("PB: a row another tab added and this picker showed is kept", async () => {
         const view = await mountWithC();
         serverRow(f.d);
         serverJoin(f.d);
         holdListReloads();
         act(() => {
-          client.setQueryData(
-            f.joinKey,
-            (rows: { taskId: string; refId: string }[] | undefined) => [
-              ...(rows ?? []),
-              { taskId: T1, refId: f.d },
-            ],
-          );
-        });
-        act(() => {
-          f.writes(view).set(T1, [f.a, f.d, f.b]);
+          f.writes(view).set(T1, [f.a, f.d, f.b], [f.a, f.d]);
         });
         await waitFor(() => {
           expect(server.writes()).toHaveLength(1);
         });
         expect(deletes()).toEqual([]);
-        expect(onT1()).toEqual([f.a, f.b, f.d].sort());
+        expect(onT1()).toEqual(sorted(f.a, f.b, f.d));
       });
 
-      it("PD: a row another tab removed but this tab shows and the caller lists is written back", async () => {
+      it("PD: a row another tab removed is not added back by a change that did not touch it", async () => {
         const view = await mountWithC();
         server.db[f.joinTable] = server.db[f.joinTable].filter((r) => r.task_id !== T1);
         act(() => {
-          f.writes(view).set(T1, [f.a, f.b]);
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
         });
-        await waitFor(() => {
-          expect(server.writes()).toHaveLength(1);
-        });
-        expect(deletes()).toEqual([]);
-        expect(onT1()).toEqual([f.a, f.b].sort());
+        await settled();
+        expect(onT1()).toEqual([f.b]);
+        expect(f.shownOn(view, T1)).toEqual([f.b]);
       });
 
-      it("PE: a row another tab added, not shown here, is never deleted", async () => {
+      it("PE: a row another tab added, not shown here, is kept", async () => {
         const view = await mountWithC();
         serverJoin(f.c);
         act(() => {
-          f.writes(view).set(T1, [f.a, f.b]);
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
         });
-        await waitFor(() => {
-          expect(server.writes()).toHaveLength(1);
-        });
+        await settled();
         expect(deletes()).toEqual([]);
-        expect(onT1()).toEqual([f.a, f.b, f.c].sort());
+        expect(onT1()).toEqual(sorted(f.a, f.b, f.c));
       });
 
-      it("PF: a listed row in neither cache is never deleted", async () => {
+      it("PF: a row in neither cache that the caller lists is kept", async () => {
         const view = await mountWithC();
         serverRow(f.d);
         serverJoin(f.d);
         holdListReloads();
         act(() => {
-          f.writes(view).set(T1, [f.a, f.d, f.b]);
+          f.writes(view).set(T1, [f.a, f.d, f.b], [f.a]);
         });
         await waitFor(() => {
           expect(server.writes()).toHaveLength(1);
         });
         expect(deletes()).toEqual([]);
-        expect(onT1()).toEqual([f.a, f.b, f.d].sort());
+        expect(onT1()).toEqual(sorted(f.a, f.b, f.d));
       });
 
-      it("a row this tab showed and the caller left out is deleted", async () => {
+      it("S1: an add then a remove in the same tick are both sent, ending as before", async () => {
         const view = await mountWithC();
         act(() => {
-          f.writes(view).set(T1, [f.b]);
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
+          f.writes(view).set(T1, [f.a], [f.a, f.b]);
+        });
+        await settled();
+        expect(server.writes().map((c) => c.op)).toEqual(["upsert", "delete"]);
+        expect(onT1()).toEqual([f.a]);
+        expect(f.shownOn(view, T1)).toEqual([f.a]);
+      });
+
+      it("S2: create-and-attach then a change from the older selection keeps both", async () => {
+        const view = await mountWithC();
+        act(() => {
+          f.writes(view).createAndAttach(T1, f.newName);
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
+        });
+        await settled();
+        const made = server.db[f.listTable].find((r) => r.name === f.newName)?.id ?? "";
+        expect(deletes()).toEqual([]);
+        expect(onT1()).toEqual(sorted(f.a, f.b, made));
+      });
+
+      it("S3: a second pick from a selection one render behind keeps the first pick", async () => {
+        const view = await mountWithC();
+        act(() => {
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
+        });
+        await waitFor(() => {
+          expect(f.shownOn(view, T1)).toEqual(sorted(f.a, f.b));
+        });
+        act(() => {
+          f.writes(view).set(T1, [f.a, f.c], [f.a]);
+        });
+        await settled();
+        expect(deletes()).toEqual([]);
+        expect(onT1()).toEqual(sorted(f.a, f.b, f.c));
+      });
+
+      it("S4: Retry resends the same add only, keeping a row another tab added since", async () => {
+        const view = await mountWithC();
+        once(isWrite(f.joinTable, "upsert"), () => failure(503));
+        act(() => {
+          f.writes(view).set(T1, [f.a, f.b], [f.a]);
+        });
+        await settled();
+        serverJoin(f.c);
+        // The other tab's row reaches this tab before Retry.
+        await act(async () => {
+          await client.invalidateQueries({ queryKey: f.joinKey });
+        });
+        await waitFor(() => {
+          expect(f.shownOn(view, T1)).toEqual(sorted(f.a, f.c));
+        });
+        server.calls.length = 0;
+        act(() => {
+          lastToast(view)?.action?.onAction();
+        });
+        await settled();
+        expect(server.writes()).toHaveLength(1);
+        expect(server.writes()[0]).toMatchObject({
+          op: "upsert",
+          values: [{ task_id: T1, [f.column]: f.b }],
+        });
+        expect(onT1()).toEqual(sorted(f.a, f.b, f.c));
+      });
+
+      it("a row this picker showed and the user took off is deleted", async () => {
+        const view = await mountWithC();
+        act(() => {
+          f.writes(view).set(T1, [f.b], [f.a]);
         });
         await settled();
         expect(deletes()).toHaveLength(1);
         expect(onT1()).toEqual([f.b]);
       });
-
-      it("a second queued set sees the first's rows as shown, and removes them", async () => {
-        const view = await mountWithC();
-        const held = deferred<Result>();
-        once(
-          (call) => call.table === f.joinTable && call.op === "select" && call.filters.length > 0,
-          () => held.promise,
-        );
-        act(() => {
-          f.writes(view).set(T1, [f.a, f.b]);
-        });
-        // The first set's rows are on screen before the user's next toggle.
-        await waitFor(() => {
-          expect(
-            client
-              .getQueryData<{ taskId: string; refId: string }[]>(f.joinKey)
-              ?.filter((r) => r.taskId === T1),
-          ).toHaveLength(2);
-        });
-        act(() => {
-          f.writes(view).set(T1, [f.a]);
-        });
-        held.resolve({ data: [{ [f.column]: f.a }], error: null, status: 200 });
-        await settled();
-        expect(onT1()).toEqual([f.a]);
-      });
-
-      it("the set Retry keeps a row the task already shows, like set", async () => {
-        const view = await mountWithC();
-        serverRow(f.d);
-        serverJoin(f.d);
-        server.state.intercept = (call) => {
-          if (call.table === f.listTable && call.op === "select")
-            return new Promise<Result>(() => undefined);
-          if (call.table === f.joinTable && call.op === "upsert" && !retrying) return failure(503);
-          return undefined;
-        };
-        let retrying = false;
-        act(() => {
-          client.setQueryData(
-            f.joinKey,
-            (rows: { taskId: string; refId: string }[] | undefined) => [
-              ...(rows ?? []),
-              { taskId: T1, refId: f.d },
-            ],
-          );
-        });
-        act(() => {
-          f.writes(view).set(T1, [f.a, f.d, f.b]);
-        });
-        await waitFor(() => {
-          expect(lastToast(view)?.action).toBeDefined();
-        });
-        retrying = true;
-        act(() => {
-          lastToast(view)?.action?.onAction();
-        });
-        await waitFor(() => {
-          expect(onT1()).toEqual([f.a, f.b, f.d].sort());
-        });
-        expect(deletes()).toEqual([]);
-      });
     });
   }
 
-  it("a member removed in this tab is still dropped from a set", async () => {
+  it("a member removed in this tab is never added by a change", async () => {
     const view = await mount();
     act(() => {
       view.result.current.memberWrites.remove(ADA);
@@ -1293,7 +1344,7 @@ describe("probe table: a set deletes only rows this tab showed and the caller le
     await settled();
     server.calls.length = 0;
     act(() => {
-      view.result.current.assigneeWrites.set(T2, [ADA, BO, CY]);
+      view.result.current.assigneeWrites.set(T2, [ADA, BO, CY], [BO]);
     });
     await settled();
     expect(server.writes().map((c) => c.op)).toEqual(["upsert"]);
@@ -1317,7 +1368,7 @@ describe("Retries wait for the lists", () => {
     const view = await mount();
     once(isWrite("task_assignees", "upsert"), () => failure(503));
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      pickAssignees(view, T1, [ADA, BO]);
     });
     await settled();
     // Without the join table, every id would look new to the task and Ada's row could go.

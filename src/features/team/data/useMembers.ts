@@ -6,7 +6,6 @@ import {
   fetchMembers,
   fetchTaskAssignees,
   insertMember,
-  readTaskAssignees,
   updateMember,
   upsertTaskAssignees,
 } from "./api";
@@ -76,7 +75,6 @@ const ASSIGNEES: JoinConfig = {
     },
   },
   api: {
-    read: readTaskAssignees,
     remove: deleteTaskAssignees,
     add: upsertTaskAssignees,
     insertRow: insertMember,

@@ -71,14 +71,6 @@ export async function deleteLabel(id: string): Promise<void> {
   assertOk(response);
 }
 
-export async function readTaskLabels(taskId: string): Promise<string[]> {
-  const response = await withDeadline((signal) =>
-    boardClient().from("task_labels").select("label_id").eq("task_id", taskId).abortSignal(signal),
-  );
-  assertOk(response);
-  return (response.data ?? []).map((row) => row.label_id);
-}
-
 export async function deleteTaskLabels(taskId: string, labelIds: string[]): Promise<void> {
   const response = await withDeadline((signal) =>
     boardClient()
