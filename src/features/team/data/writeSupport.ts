@@ -70,7 +70,8 @@ export interface WriteCopy {
 }
 
 const TASK_GONE = "This task no longer exists.";
-const NAME_TAKEN = "A label with that name already exists.";
+/** Said when a label name is already used, ignoring case. */
+export const NAME_TAKEN = "A label with that name already exists.";
 
 const NEXT = {
   offline: "Check your connection and retry.",

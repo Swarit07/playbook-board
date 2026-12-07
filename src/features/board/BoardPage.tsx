@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { PlusIcon } from "../../components/icons";
@@ -12,7 +13,11 @@ import { OpenTasksPane } from "../summary/components/OpenTasksPane";
 import { WorkByLabelPane } from "../summary/components/WorkByLabelPane";
 import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
-import { useBoardPeople } from "./boardPeople";
+import { useLabelWrites, useTaskLabelWrites } from "../labels/data/useLabels";
+import { nameTaken } from "../team/data/namedRowWrites";
+import { useAssigneeWrites } from "../team/data/useMembers";
+import { NAME_TAKEN } from "../team/data/writeSupport";
+import { CardPeopleContext, PEOPLE_LOAD_FAILED, useBoardPeople, usePeopleOf } from "./boardPeople";
 import { BoardSummary } from "./components/BoardSummary";
 import { FilterBar } from "./components/FilterBar";
 import { NoMatches } from "./components/NoMatches";
@@ -22,7 +27,7 @@ import { DemoDataTag } from "./components/DemoDataTag";
 import { EmptyBoard } from "./components/EmptyBoard";
 import { STATUSES } from "./components/statuses";
 import { usePendingDeletes } from "./data/pendingDeletes";
-import { useSaveError } from "./data/saveFailures";
+import { saveFailures, useSaveError } from "./data/saveFailures";
 import { useCreateTask } from "./data/useCreateTask";
 import { useDeleteTask } from "./data/useDeleteTask";
 import { useLoadSampleBoard } from "./data/useLoadSampleBoard";
@@ -47,6 +52,11 @@ export function BoardPage() {
   const url = useOpenTask();
   const online = useOnline();
   const people = useBoardPeople();
+  const peopleOf = usePeopleOf(people);
+  const assigneeWrites = useAssigneeWrites();
+  const taskLabelWrites = useTaskLabelWrites();
+  const labelWrites = useLabelWrites();
+  const client = useQueryClient();
   const { filters, update: updateFilters, clear: clearFilters } = useBoardFilters();
   const today = todayLocal();
   /** The task just created, whose drawer opens with its title selected. */
@@ -113,7 +123,15 @@ export function BoardPage() {
 
   const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
   const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
-  const saveError = useSaveError(openTask?.id ?? null);
+  const taskSaveError = useSaveError(openTask?.id ?? null);
+  // The board's alert for the team and labels is behind the drawer, so the drawer says it too.
+  const saveError =
+    taskSaveError ??
+    (people.loadFailed ? { message: PEOPLE_LOAD_FAILED, onRetry: people.reload } : null);
+  // What the pickers show. Each change is sent as the difference from exactly this selection,
+  // captured with it in this render, never re-read from the cache when the click lands.
+  const assigneeIds = (openTask && people.taskAssignees.get(openTask.id)) ?? NO_IDS;
+  const labelIds = (openTask && people.taskLabels.get(openTask.id)) ?? NO_IDS;
 
   /** The card focus returns to once the drawer closes, kept after the task leaves the URL. */
   const returnTo = useRef<Pick<Task, "id" | "status"> | null>(null);
@@ -200,7 +218,7 @@ export function BoardPage() {
   };
 
   return (
-    <>
+    <CardPeopleContext value={peopleOf}>
       <title>Board · Playbook</title>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
@@ -226,6 +244,7 @@ export function BoardPage() {
         </button>
       </div>
       {online ? null : <OfflineBanner />}
+      {people.loadFailed && !loadFailed && <PeopleLoadAlert onRetry={people.reload} />}
       {/* Shown on an empty board too, so the board below stays put when the sample arrives. */}
       {!loadFailed && (
         <div className="grid grid-cols-12 gap-3.5">
@@ -325,8 +344,62 @@ export function BoardPage() {
           edit({ description });
         }}
         onDelete={onDelete}
+        members={people.members}
+        assigneeIds={assigneeIds}
+        onAssigneesChange={(next) => {
+          if (openTask) assigneeWrites.set(openTask.id, next, assigneeIds);
+        }}
+        onCreateMember={(name) => {
+          if (openTask) assigneeWrites.createAndAttach(openTask.id, name);
+        }}
+        labels={people.labels}
+        labelIds={labelIds}
+        onLabelsChange={(next) => {
+          if (openTask) taskLabelWrites.set(openTask.id, next, labelIds);
+        }}
+        onCreateLabel={(name) => {
+          if (!openTask) return;
+          // Checked here too, so the drawer can say why nothing was created.
+          if (nameTaken(people.labels, name.trim())) {
+            saveFailures(client).notice(openTask.id, ["task-labels"], NAME_TAKEN);
+            return;
+          }
+          taskLabelWrites.createAndAttach(openTask.id, name);
+        }}
+        onRenameLabel={(id, name) => {
+          labelWrites.rename(id, name, openTask?.id);
+        }}
+        onRecolorLabel={(id, color) => {
+          labelWrites.recolor(id, color, openTask?.id);
+        }}
+        onDeleteLabel={(id) => {
+          labelWrites.remove(id, openTask?.id);
+        }}
       />
-    </>
+    </CardPeopleContext>
+  );
+}
+
+const NO_IDS: readonly string[] = [];
+
+/** Said once for the whole board when the team or labels could not load; the board still works. */
+function PeopleLoadAlert({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="surface-float flex items-center gap-2.5 rounded-card px-3.5 py-2.5 text-control text-fg-1"
+    >
+      <span className="min-w-0">
+        {PEOPLE_LOAD_FAILED} Cards show no assignees or labels until they load.
+      </span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="control ml-auto h-(--control-height-sm) shrink-0 cursor-pointer rounded-control border-0 bg-accent px-3 font-(--weight-semibold) text-accent-ink"
+      >
+        Retry
+      </button>
+    </div>
   );
 }
 

@@ -1525,7 +1525,7 @@ describe("failures from a task's drawer", () => {
     expect(lastToast(view)?.action).toBeUndefined();
     expect(view.result.current.drawerT1).toEqual({ message });
     expect(labelled(view, T1)).toEqual([BUG]);
-    expect(server.db.labels.filter((l) => l.name.toLowerCase() === "docs")).toHaveLength(1);
+    expect(server.db.labels.filter((l) => String(l.name).toLowerCase() === "docs")).toHaveLength(1);
     expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(1);
   });
 
