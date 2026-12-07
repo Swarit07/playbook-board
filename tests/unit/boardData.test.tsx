@@ -363,7 +363,7 @@ describe("useMoveTask", () => {
       result.current({ id: ID.a, status: "done", position: 3000 });
     });
     await waitFor(() => {
-      expect(handlers.update).toHaveBeenCalledTimes(2);
+      expect(cached()?.[0]).toMatchObject({ status: "done", position: 3000 });
     });
 
     const seen: (Task | undefined)[] = [];
@@ -371,8 +371,8 @@ describe("useMoveTask", () => {
       seen.push(cached()?.find((t) => t.id === ID.a));
     });
     first.resolve(updated(ID.a, "id"));
-    await act(async () => {
-      await first.promise;
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
     });
     expect(handlers.select).not.toHaveBeenCalled();
     second.resolve(updated(ID.a, "id"));
@@ -397,10 +397,13 @@ describe("useMoveTask", () => {
       result.current({ id: ID.b, status: "done", position: 2000 });
     });
     await waitFor(() => {
-      expect(handlers.update).toHaveBeenCalledTimes(2);
+      expect(handlers.update).toHaveBeenCalledTimes(1);
     });
 
     first.resolve(failure(500));
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
     second.resolve(updated(ID.b, "id"));
 
     await waitFor(() => {
@@ -527,10 +530,10 @@ describe("useMoveTask", () => {
     act(() => {
       result.current.move({ id: ID.a, status: "in_review", position: 1000 });
     });
+    held.resolve(failure(503));
     await waitFor(() => {
       expect(handlers.update).toHaveBeenCalledTimes(2);
     });
-    held.resolve(failure(503));
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     for (const toast of result.current.toasts) {
@@ -627,6 +630,68 @@ describe("useMoveTask", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(cached()).toEqual(snapshot);
     expect(handlers.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends task writes one after another, so the server ends with the last move", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const server: string[] = [];
+    const held = deferred<Result>();
+    handlers.update
+      .mockImplementationOnce(async (values, id, returning) => {
+        const answer = await held.promise;
+        server.push(String(values.status));
+        return answer.error ? answer : updated(id, returning);
+      })
+      .mockImplementationOnce((values, id, returning) => {
+        server.push(String(values.status));
+        return Promise.resolve(updated(id, returning));
+      });
+    const { result } = renderHook(() => useMoveTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "in_progress", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      result.current({ id: ID.a, status: "in_review", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(cached()?.[0]).toMatchObject({ status: "in_review" });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.update).toHaveBeenCalledTimes(1);
+
+    held.resolve(ok(null));
+    await waitFor(() => {
+      expect(server).toEqual(["in_progress", "in_review"]);
+    });
+  });
+
+  it("lets a queued later move go out after an earlier one fails, with no toast", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => useBoard(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "in_progress", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      result.current({ id: ID.a, status: "in_review", position: 1000 });
+    });
+
+    held.resolve(failure(500));
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(handlers.update.mock.calls[1]?.[0]).toMatchObject({ status: "in_review" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("pauses while offline and sends the move on reconnect", async () => {

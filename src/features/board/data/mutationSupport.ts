@@ -7,6 +7,13 @@ import type { Task } from "./types";
 export const taskMutationKey = [...queryKeys.tasks(), "mutation"] as const;
 
 /**
+ * Every task write shares this scope, so requests reach the server one after another in the
+ * order they were made: a slow first move cannot land after a second move of the same card.
+ * Optimistic updates still apply at once; only the requests queue.
+ */
+export const taskWriteScope = { id: "task-writes" };
+
+/**
  * Task mutations that have written optimistically and not yet settled, per query client. Counted
  * here rather than with isMutating(), which still includes mutations whose callbacks are running,
  * so two moves settling together would each wait for the other and neither would refetch.
