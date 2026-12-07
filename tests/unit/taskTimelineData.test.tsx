@@ -869,6 +869,7 @@ describe("subtask write guards and ordering", () => {
       writes(view).toggle(T1, A, false);
       writes(view).rename(T1, A, "Renamed");
       writes(view).remove(T1, A);
+      writes(view).move(T1, C, 1500);
       lastToast(view)?.action?.onAction();
     });
     await settled();
@@ -897,6 +898,7 @@ describe("subtask write guards and ordering", () => {
       added = bare.result.current.add(T1, "New");
       bare.result.current.toggle(T1, A, false);
       bare.result.current.remove(T1, A);
+      bare.result.current.move(T1, C, 1500);
       oldRetry?.();
     });
     await settled();
@@ -931,5 +933,248 @@ describe("subtask write guards and ordering", () => {
     await settled();
     expect(server.writes()).toHaveLength(1);
     expect(serverRow(B)?.is_done).toBe(true);
+  });
+});
+
+describe("subtask moves", () => {
+  const X = uuid(199);
+  /** A, then B a hair after it, then C: no midpoint is left between A and B. */
+  function crowd() {
+    const [a, b] = [serverRow(A), serverRow(B)];
+    if (a && b) {
+      a.position = 1000;
+      b.position = 1000 + 1e-7;
+    }
+  }
+  const between = 1000 + 5e-8;
+  const order = (view: Board) => shown(view).map((s) => s.id);
+  const sent = () => server.writes().map((w) => [w.filters[0]?.value, w.values]);
+
+  it("send only the moved row's position, and record no activity", async () => {
+    const view = await mountBoard();
+    act(() => {
+      writes(view).move(T1, C, 1500);
+    });
+    await waitFor(() => {
+      expect(order(view)).toEqual([A, C, B]);
+    });
+    await settled();
+    expect(server.writes().map((w) => [w.values, w.filters, w.returning])).toEqual([
+      [
+        { position: 1500 },
+        [
+          { column: "id", op: "eq", value: C },
+          { column: "task_id", op: "eq", value: T1 },
+        ],
+        "id",
+      ],
+    ]);
+    expect(serverKinds()).toEqual(["created", "subtask_added", "subtask_added"]);
+  });
+
+  it("refuse a position that is not finite, a row not loaded, another task's row, or no change", async () => {
+    const view = await mountBoard();
+    server.db.subtasks.push(subtask(X, T1, "Added elsewhere", 4000));
+    act(() => {
+      writes(view).move(T1, C, Number.NaN);
+      writes(view).move(T1, C, Number.POSITIVE_INFINITY);
+      writes(view).move(T1, X, 1500);
+      writes(view).move(T2, C, 1500);
+      writes(view).move(T1, C, 3000);
+    });
+    await settled();
+    expect(server.calls).toEqual([]);
+  });
+
+  it("re-space a crowded list: positions only, this task's loaded rows only, sent together", async () => {
+    crowd();
+    const view = await mountBoard();
+    server.db.subtasks.push(subtask(X, T1, "Added elsewhere", between, true));
+    const others = structuredClone(server.db.subtasks.filter((s) => s.id === X || s.id === D));
+    const held = deferred<undefined>();
+    server.state.intercept = (call) =>
+      isWrite("subtasks", "update")(call) && call.filters[0]?.value === C
+        ? held.promise.then(() => server.commit(call))
+        : undefined;
+    act(() => {
+      writes(view).move(T1, C, between);
+    });
+    // Both updates are sent before the first answers.
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(2);
+    });
+    held.resolve(undefined);
+    await settled();
+    expect(sent()).toEqual([
+      [C, { position: 2000 }],
+      [B, { position: 3000 }],
+    ]);
+    expect(server.db.subtasks.filter((s) => s.id === X || s.id === D)).toEqual(others);
+    expect(serverRow(A)).toEqual(subtask(A, T1, "Draft the outline", 1000, true));
+    expect(serverRow(B)).toEqual(subtask(B, T1, "Find the sources", 3000));
+    expect(serverRow(C)).toEqual(subtask(C, T1, "Write the copy", 2000));
+  });
+
+  it("plan the second of two moves in one tick against the first", async () => {
+    const view = await mountBoard();
+    act(() => {
+      writes(view).move(T1, C, between);
+      writes(view).move(T1, B, 1000 + 2.5e-8);
+    });
+    await settled();
+    expect(sent()).toEqual([
+      [C, { position: between }],
+      [B, { position: 2000 }],
+      [C, { position: 3000 }],
+    ]);
+    expect(order(view)).toEqual([A, B, C]);
+  });
+
+  it("a failed re-space restores every row it moved, refetches at once, and Retry plans again", async () => {
+    crowd();
+    const view = await mountBoard();
+    const later = deferred<undefined>();
+    let failed = false;
+    server.state.intercept = (call) => {
+      if (isWrite("subtasks", "update")(call) && call.filters[0]?.value === B && !failed) {
+        failed = true;
+        return failure(503);
+      }
+      if (isWrite("subtasks", "update")(call) && call.filters[0]?.value === A) {
+        return later.promise.then(() => server.commit(call));
+      }
+      return undefined;
+    };
+    act(() => {
+      writes(view).move(T1, C, between);
+      writes(view).rename(T1, A, "Outline, again");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    expect(toastText(view)).toEqual(["Could not move the subtask. Retry in a moment."]);
+    // The rename still holds its write, yet the list already shows what the server holds: the
+    // moved row was saved, its neighbour was not.
+    await waitFor(() => {
+      expect(shownRow(view, C)?.position).toBe(2000);
+    });
+    expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
+    later.resolve(undefined);
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(sent()).toEqual([
+      [C, { position: 2000 }],
+      [B, { position: 3000 }],
+    ]);
+    expect(order(view)).toEqual([A, C, B]);
+    expect(serverRow(A)?.title).toBe("Outline, again");
+  });
+
+  it("a failed re-space leaves a neighbour that a later move has placed", async () => {
+    crowd();
+    const view = await mountBoard();
+    const held = deferred<Result>();
+    let holdList = false;
+    server.state.intercept = (call) => {
+      if (isWrite("subtasks", "update")(call) && call.filters[0]?.value === C) {
+        return held.promise;
+      }
+      if (call.table === "subtasks" && call.op === "select" && holdList) return never();
+      return undefined;
+    };
+    act(() => {
+      writes(view).move(T1, C, between);
+    });
+    await waitFor(() => {
+      expect(shownRow(view, B)?.position).toBe(3000);
+    });
+    act(() => {
+      writes(view).move(T1, B, 500);
+    });
+    await waitFor(() => {
+      expect(shownRow(view, B)?.position).toBe(500);
+    });
+    holdList = true;
+    held.resolve(failure(503));
+    await waitFor(() => {
+      expect(shownRow(view, C)?.position).toBe(3000);
+    });
+    expect(shownRow(view, B)?.position).toBe(500);
+  });
+
+  it("a move of a row deleted elsewhere says so, with no Retry, and drops it", async () => {
+    const view = await mountBoard();
+    server.db.subtasks = server.db.subtasks.filter((s) => s.id !== C);
+    act(() => {
+      writes(view).move(T1, C, 1500);
+    });
+    await settled();
+    expect(toastText(view)).toEqual(["This subtask no longer exists."]);
+    expect(lastToast(view)?.action).toBeUndefined();
+    expect(shownRow(view, C)).toBeUndefined();
+  });
+
+  it("a neighbour deleted elsewhere during a re-space is not a failure", async () => {
+    crowd();
+    const view = await mountBoard();
+    server.db.subtasks = server.db.subtasks.filter((s) => s.id !== B);
+    act(() => {
+      writes(view).move(T1, C, between);
+    });
+    await settled();
+    expect(view.result.current.toasts).toEqual([]);
+    expect(order(view)).toEqual([A, C]);
+  });
+
+  it("a move that committed but timed out converges on Retry", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), (call) => {
+      server.commit(call);
+      return never();
+    });
+    await timeOut(() => {
+      writes(view).move(T1, C, 1500);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    expect(toastText(view)).toEqual([
+      "Could not move the subtask. Check your connection and retry.",
+    ]);
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(serverRow(C)?.position).toBe(1500);
+    expect(order(view)).toEqual([A, C, B]);
+  });
+
+  it("an old move Retry sends nothing once the row was moved again", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).move(T1, C, 1500);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    act(() => {
+      writes(view).move(T1, C, 500);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(serverRow(C)?.position).toBe(500);
   });
 });

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { queryKeys } from "../../../lib/queryKeys";
 import type { Subtask } from "../types";
 import { fetchSubtasks } from "./api";
+import { byPosition } from "./planMove";
 import { useRead, type ReadCopy } from "./useRead";
 
 export interface SubtaskProgress {
@@ -13,12 +14,6 @@ const COPY: ReadCopy = {
   failed: "Could not load the subtasks.",
   tooMany: "This board has more subtasks than can be loaded.",
 };
-
-/** Same position: the older first, then by id, so the order never flickers. */
-const byPosition = (a: Subtask, b: Subtask) =>
-  a.position - b.position ||
-  (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0) ||
-  (a.id < b.id ? -1 : 1);
 
 /**
  * Every task's subtasks, loaded with the board: each task's list in position order, and how many

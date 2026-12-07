@@ -9,6 +9,7 @@ import {
 } from "../../team/data/writeSupport";
 import type { ActivityRow, Comment, Subtask } from "../types";
 import { PAGE_SIZE, readAll } from "./readAll";
+import type { PositionUpdate } from "./planMove";
 import type { NewComment, NewSubtask, SubtaskPatch } from "./schemas";
 
 const SUBTASK_COLUMNS = "id, task_id, user_id, title, is_done, position, created_at";
@@ -117,4 +118,23 @@ export async function deleteSubtask(taskId: string, id: string) {
     boardClient().from("subtasks").delete().eq("id", id).eq("task_id", taskId).abortSignal(signal),
   );
   assertOk(response);
+}
+
+/**
+ * Writes a move: one position update per row, sent together, the moved row first. Only the moved
+ * row's id comes back, so a moved row that no longer exists is reported; a neighbour gone
+ * meanwhile needs no position. If any request fails, the whole move counts as failed.
+ */
+export async function updateSubtaskPositions(taskId: string, updates: readonly PositionUpdate[]) {
+  const [moved, ...neighbours] = updates;
+  if (!moved) return;
+  const place = ({ id, position }: PositionUpdate) =>
+    boardClient().from("subtasks").update({ position }).eq("id", id).eq("task_id", taskId);
+  const [movedResponse, ...neighbourResponses] = await Promise.all([
+    withDeadline((signal) => place(moved).select("id").abortSignal(signal)),
+    ...neighbours.map((update) => withDeadline((signal) => place(update).abortSignal(signal))),
+  ]);
+  assertOk(movedResponse);
+  for (const response of neighbourResponses) assertOk(response);
+  if ((movedResponse.data ?? []).length === 0) throw new RowMissingError();
 }

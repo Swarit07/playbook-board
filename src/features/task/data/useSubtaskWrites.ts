@@ -12,9 +12,11 @@ import {
   nextAttempt,
 } from "../../team/data/writeSupport";
 import type { Subtask } from "../types";
-import { deleteSubtask, insertSubtask, updateSubtask } from "./api";
+import { deleteSubtask, insertSubtask, updateSubtask, updateSubtaskPositions } from "./api";
+import { planSubtaskMove, type PositionUpdate } from "./planMove";
 import {
   newSubtaskSchema,
+  positionSchema,
   subtaskTitleSchema,
   type NewSubtask,
   type SubtaskPatch,
@@ -27,6 +29,11 @@ import { SUBTASK_COPY, settleSubtaskWrite, subtaskWriteKey } from "./support";
  * or deletes by task, so a row this tab has not loaded, or another tab created, is never changed
  * or removed, and a column another tab changed is never written back. A write is refused unless
  * the row is in this tab's list under that task.
+ *
+ * The single exception is a move's re-space: when no position is left between the moved row's new
+ * neighbours, it also sets `position`, and only `position`, on that task's other subtasks in this
+ * tab's list. It never sets a title or a check mark, never touches another task's subtasks, and
+ * never a row this tab has not loaded.
  */
 
 const listKey = queryKeys.subtasks();
@@ -62,6 +69,18 @@ interface RemoveRequest {
   removed: Subtask | null;
 }
 
+interface MoveRequest {
+  id: string;
+  subtaskId: string;
+  position: number;
+  /** Planned when the move starts, against the list as it is then, so a Retry plans again. */
+  plan: PositionUpdate[];
+  /** Each planned row's write number. */
+  attempts: Record<string, number>;
+  /** Each planned row's position as the list showed it before this move. */
+  before: Record<string, number>;
+}
+
 export interface SubtaskWrites {
   /** Adds a subtask at the end of the task's list. False if the title is invalid or refused. */
   add: (taskId: string, title: string) => boolean;
@@ -69,6 +88,8 @@ export interface SubtaskWrites {
   /** False if the title is invalid or the subtask is not in this tab's list. */
   rename: (taskId: string, subtaskId: string, title: string) => boolean;
   remove: (taskId: string, subtaskId: string) => void;
+  /** Moves a subtask to `position`, strictly between its new neighbours' positions. */
+  move: (taskId: string, subtaskId: string, position: number) => void;
 }
 
 const rowsOf = (client: QueryClient) => client.getQueryData<Subtask[]>(listKey);
@@ -89,6 +110,16 @@ function drop(client: QueryClient, id: string) {
 function setField(client: QueryClient, id: string, edit: Edit) {
   client.setQueryData<Subtask[]>(listKey, (rows) =>
     rows?.map((row) => (row.id === id ? { ...row, [edit.field]: edit.value } : row)),
+  );
+}
+
+function setPositions(client: QueryClient, updates: readonly PositionUpdate[]) {
+  const next = new Map(updates.map((update) => [update.id, update.position]));
+  client.setQueryData<Subtask[]>(listKey, (rows) =>
+    rows?.map((row) => {
+      const position = next.get(row.id);
+      return position === undefined ? row : { ...row, position };
+    }),
   );
 }
 
@@ -113,6 +144,15 @@ const removeRequest = (id: string, subtaskId: string): RemoveRequest => ({
   subtaskId,
   attempt: 0,
   removed: null,
+});
+
+const moveRequest = (id: string, subtaskId: string, position: number): MoveRequest => ({
+  id,
+  subtaskId,
+  position,
+  plan: [],
+  attempts: {},
+  before: {},
 });
 
 /**
@@ -233,6 +273,56 @@ export function useSubtaskWrites(): SubtaskWrites {
     },
   });
 
+  const { mutate: mutateMove } = useMutation({
+    mutationKey: subtaskWriteKey,
+    mutationFn: ({ id, plan }: MoveRequest) => updateSubtaskPositions(id, plan),
+    onMutate: async (request) => {
+      const { id: taskId, subtaskId, position } = request;
+      request.attempts[subtaskId] = nextAttempt(fieldKey(subtaskId, "position"));
+      await holdLists(client, [listKey]);
+      const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
+      request.plan = planSubtaskMove(rows, subtaskId, position);
+      for (const { id } of request.plan) {
+        if (id !== subtaskId) request.attempts[id] = nextAttempt(fieldKey(id, "position"));
+        const row = rows.find((r) => r.id === id);
+        if (row) request.before[id] = row.position;
+      }
+      setPositions(client, request.plan);
+    },
+    onError: (error, request) => {
+      const { id: taskId, subtaskId, position, plan, attempts, before } = request;
+      const latest = (id: string) => isLatest(fieldKey(id, "position"), attempts[id] ?? -1);
+      const missing = error instanceof RowMissingError;
+      const wasShown = rowOf(client, taskId, subtaskId) !== undefined;
+      // Each row goes back to where it was, unless a later write has placed it since.
+      setPositions(
+        client,
+        plan.flatMap(({ id }) => {
+          const previous = before[id];
+          return previous !== undefined && latest(id) ? [{ id, position: previous }] : [];
+        }),
+      );
+      if (missing) drop(client, subtaskId);
+      // Some of a re-space's rows may have been saved, or the moved row is gone: show what the
+      // server holds now rather than once the other writes settle.
+      if (missing || plan.length > 1) void client.invalidateQueries({ queryKey: listKey });
+      if (isPendingDelete(client, taskId)) return;
+      if (missing) {
+        if (wasShown) failureToast(SUBTASK_COPY.move, error, () => undefined);
+        return;
+      }
+      if (!latest(subtaskId)) return;
+      failureToast(SUBTASK_COPY.move, error, () => {
+        if (latest(subtaskId) && shownRow(taskId, subtaskId)) {
+          mutateMove(moveRequest(taskId, subtaskId, position));
+        }
+      });
+    },
+    onSettled: (_data, _error, { id }) => {
+      settleSubtaskWrite(client, id);
+    },
+  });
+
   const add = useCallback(
     (taskId: string, title: string) => {
       const rows = rowsOf(client);
@@ -286,5 +376,16 @@ export function useSubtaskWrites(): SubtaskWrites {
     [mutateRemove, shownRow],
   );
 
-  return { add, toggle, rename, remove };
+  const move = useCallback(
+    (taskId: string, subtaskId: string, raw: number) => {
+      const position = positionSchema.safeParse(raw);
+      const row = shownRow(taskId, subtaskId);
+      if (position.success && row && row.position !== position.data) {
+        mutateMove(moveRequest(taskId, subtaskId, position.data));
+      }
+    },
+    [mutateMove, shownRow],
+  );
+
+  return { add, toggle, rename, remove, move };
 }
