@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  UNSAVABLE_TEXT,
   commentBodySchema,
   newCommentSchema,
   newSubtaskSchema,
@@ -25,6 +26,25 @@ describe("subtask and comment schemas mirror the database's checks", () => {
     expect(commentBodySchema.safeParse("\n\t ").success).toBe(false);
     expect(commentBodySchema.safeParse("a".repeat(4000)).success).toBe(true);
     expect(commentBodySchema.safeParse("a".repeat(4001)).success).toBe(false);
+  });
+
+  it("refuse text the database cannot store, with copy that says so", () => {
+    for (const schema of [subtaskTitleSchema, commentBodySchema]) {
+      for (const text of [
+        "Before\u0000after",
+        "Lone \uD800 high",
+        "Lone \uDC00 low",
+        "\uDC00\uD800",
+      ]) {
+        const result = schema.safeParse(text);
+        expect(result.success).toBe(false);
+        expect(result.error?.issues.map((issue) => issue.message)).toEqual([UNSAVABLE_TEXT]);
+      }
+      expect(schema.safeParse("Paired 😀 and accents é").success).toBe(true);
+    }
+    expect(UNSAVABLE_TEXT).toBe(
+      "This text has a character that can't be saved. Remove it, then try again.",
+    );
   });
 
   it("accept only finite positions", () => {

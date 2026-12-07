@@ -3,14 +3,26 @@ import { COMMENT_MAX, SUBTASK_TITLE_MAX } from "../types";
 
 /*
  * Mirrors the database's checks for subtasks and comments; the database stays the authority.
- * Text is trimmed and counted in code points, as char_length counts it. Nothing else is accepted,
+ * Text is trimmed and counted in code points, as char_length counts it, and text the database
+ * cannot store at all is refused with UNSAVABLE_TEXT. Nothing else is accepted,
  * so `user_id` can never be sent.
  */
+
+/** Shown when text holds a character the database cannot store, so Retry would never succeed. */
+export const UNSAVABLE_TEXT =
+  "This text has a character that can't be saved. Remove it, then try again.";
+
+/** A surrogate with no partner: with the `u` flag, a paired one reads as one other character. */
+const LONE_SURROGATE = /\p{Cs}/u;
+
+/** Postgres text refuses U+0000, and its JSON input refuses a lone surrogate. */
+const storable = (text: string) => !text.includes("\u0000") && !LONE_SURROGATE.test(text);
 
 const trimmedText = (max: number) =>
   z
     .string()
     .trim()
+    .refine(storable, { error: UNSAVABLE_TEXT })
     .refine((text) => {
       const length = Array.from(text).length;
       return length >= 1 && length <= max;

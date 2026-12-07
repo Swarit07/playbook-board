@@ -407,6 +407,19 @@ describe("subtask writes", () => {
     });
   });
 
+  it("refuse a title the database cannot store, sending nothing", async () => {
+    const view = await mountBoard();
+    const results: boolean[] = [];
+    act(() => {
+      results.push(writes(view).add(T1, "Null\u0000byte"));
+      results.push(writes(view).rename(T1, B, "Lone \uD800 surrogate"));
+    });
+    expect(results).toEqual([false, false]);
+    await settled();
+    expect(server.calls).toEqual([]);
+    expect(view.result.current.toasts).toEqual([]);
+  });
+
   it("refuse an add that is blank, too long or not for a task, sending nothing", async () => {
     const view = await mountBoard();
     const results: boolean[] = [];
@@ -1499,6 +1512,15 @@ describe("comment send", () => {
     expect(results).toEqual([false, false, false, false]);
     await settled();
     expect(server.calls).toEqual([]);
+  });
+
+  it("refuse a body the database cannot store, keeping no draft", async () => {
+    const view = await open();
+    expect(send(view, "Null\u0000byte")).toBe(false);
+    expect(send(view, "Lone \uDC00 surrogate")).toBe(false);
+    await settled();
+    expect(server.calls).toEqual([]);
+    expect(view.result.current.draft).toBeNull();
   });
 
   it("refuse a send while the task's comments have not loaded", async () => {
