@@ -61,7 +61,7 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 
 const { useLoadSampleBoard } = await import("../../src/features/board/data/useLoadSampleBoard");
 const { useTasks } = await import("../../src/features/board/data/useTasks");
-const { WRITE_TIMEOUT_MS } = await import("../../src/features/board/data/api");
+const { WRITE_TIMEOUT_MS, hasOtherTasks } = await import("../../src/features/board/data/api");
 const { readDemoTaskIds } = await import("../../src/features/board/demoTasks");
 const { SAMPLE_TASKS } = await import("../../src/features/board/sampleBoard");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
@@ -266,6 +266,8 @@ describe("useLoadSampleBoard", () => {
 
   it("loads when the board's only task is waiting to be deleted", async () => {
     const leaving = ownTask("Leaving soon");
+    // Until its Undo toast goes, the delete is not sent: the row is still on the server.
+    server.push(leaving);
     client.setQueryData(queryKeys.tasks(), [leaving]);
     pendingDeletes(client).set(leaving.id, { phase: "waiting", toastId: -1 });
     const { result } = renderHook(() => useLoadSampleBoard(), { wrapper });
@@ -277,6 +279,7 @@ describe("useLoadSampleBoard", () => {
     await waitFor(() => {
       expect(handlers.insert).toHaveBeenCalledTimes(1);
     });
+    expect(handlers.others.mock.calls[0]?.[0]).toContain(leaving.id);
   });
 
   it("sends no insert when the guest already has tasks this tab has not seen, and refetches", async () => {
@@ -296,6 +299,43 @@ describe("useLoadSampleBoard", () => {
     expect(result.current.isLoading).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(readDemoTaskIds(GUEST)).toEqual([]);
+  });
+
+  it("builds the server check's filter from UUIDs only", async () => {
+    await expect(hasOtherTasks(["x) or (id.is.null"])).rejects.toThrow();
+    await expect(hasOtherTasks([])).rejects.toThrow();
+    expect(handlers.others).not.toHaveBeenCalled();
+  });
+
+  it("takes the sample back off at once when the guest already has tasks", async () => {
+    server.push(ownTask("Added in another tab"));
+    let answerRefetch: () => void = () => undefined;
+    // The refetch after the check waits, as it does behind another task write.
+    handlers.select.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerRefetch = () => {
+            resolve(ok(structuredClone(server)));
+          };
+        }),
+    );
+    const { result } = renderHook(() => useBoard(), { wrapper });
+
+    act(() => {
+      result.current.load();
+    });
+
+    await waitFor(() => {
+      expect(handlers.others).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(cached()).toEqual([]);
+    });
+    expect(handlers.insert).not.toHaveBeenCalled();
+    answerRefetch();
+    await waitFor(() => {
+      expect(cached()).toHaveLength(1);
+    });
   });
 
   it("Retry does not load once the board has a task of the guest's own", async () => {

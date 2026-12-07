@@ -1,7 +1,7 @@
 import { boardClient } from "./client";
 import { TaskMissingError, assertOk } from "./errors";
 import type { PositionUpdate } from "./cache";
-import type { SampleRows, TaskPatch } from "./schemas";
+import { idListSchema, type SampleRows, type TaskPatch } from "./schemas";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "./types";
 
 const TASK_COLUMNS =
@@ -155,15 +155,17 @@ export async function insertTasks(rows: SampleRows): Promise<string> {
 
 /**
  * Whether the guest has any task other than these, read from the server rather than this tab's
- * cache, so a board filled in another tab is seen. The given ids are left out so that rows an
- * earlier unanswered attempt saved do not count.
+ * cache, so a board filled in another tab is seen. The given ids are left out: rows an earlier
+ * unanswered attempt saved, and tasks waiting to be deleted. They must all be UUIDs, since they
+ * are written into the filter.
  */
 export async function hasOtherTasks(exceptIds: readonly string[]): Promise<boolean> {
+  const ids = idListSchema.parse(exceptIds);
   const response = await withDeadline((signal) =>
     boardClient()
       .from("tasks")
       .select("id")
-      .not("id", "in", `(${exceptIds.join(",")})`)
+      .not("id", "in", `(${ids.join(",")})`)
       .limit(1)
       .abortSignal(signal),
   );

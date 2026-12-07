@@ -6,7 +6,7 @@ import { rememberDemoTasks } from "../demoTasks";
 import { sampleRows } from "../sampleBoard";
 import { hasOtherTasks, insertTasks } from "./api";
 import { TaskMissingError } from "./errors";
-import { isPendingDelete } from "./pendingDeletes";
+import { isPendingDelete, pendingDeletes } from "./pendingDeletes";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { sampleRowsSchema, type SampleRows } from "./schemas";
 import { NO_NUMBER_YET, type Task } from "./types";
@@ -37,7 +37,11 @@ export function useLoadSampleBoard(): { load: () => void; isLoading: boolean } {
     mutationKey: sampleKey,
     /** The guest the rows were saved for, or null when the guest already had tasks. */
     mutationFn: async (rows: SampleRows): Promise<string | null> => {
-      if (await hasOtherTasks(rows.map((row) => row.id))) return null;
+      // A task waiting to be deleted is still on the server until its toast goes; it counts as gone.
+      const leaving = pendingDeletes(client)
+        .entries()
+        .map(([id]) => id);
+      if (await hasOtherTasks([...rows.map((row) => row.id), ...leaving])) return null;
       return insertTasks(rows);
     },
     onMutate: (rows) => {

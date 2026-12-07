@@ -105,6 +105,33 @@ test("deleting every sample task removes the Demo data tag", async ({ page, task
   await expect(demoTag(page)).toHaveCount(0);
 });
 
+test("the sample loads while the last task's Undo is up, and Undo puts it back beside it", async ({
+  page,
+  tasks,
+}) => {
+  tasks.seed([{ title: "Ship the beta", status: "todo", position: 500 }]);
+  await page.goto("/");
+  await cardTitle(page, "Ship the beta").click();
+  await drawer(page).getByRole("button", { name: "Delete task" }).click();
+  await expect(emptyBoard(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Load sample board" }).click();
+
+  await expect.poll(() => tasks.writes).toEqual([`POST ${String(SAMPLE_TITLES.length)} rows`]);
+  await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length);
+  await expect(demoTag(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  await expect(card(page, "Ship the beta")).toBeVisible();
+  await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length + 1);
+  await page.clock.fastForward(5_000);
+  await settled(page);
+  await page.reload();
+  await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length + 1);
+  expect(tasks.writes.filter((write) => write.startsWith("DELETE "))).toEqual([]);
+});
+
 test("Add your first task opens the drawer with the title selected", async ({ page }) => {
   await page.goto("/");
 

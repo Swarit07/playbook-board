@@ -59,3 +59,6 @@ export type TaskPatch = z.infer<typeof taskPatchSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskInputSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskInputSchema>;
 export type MoveTaskInput = z.infer<typeof moveTaskInputSchema>;
+
+/** Task ids to leave out of a server check: UUIDs only, as they are written into its filter. */
+export const idListSchema = z.array(z.uuid()).min(1);
