@@ -147,6 +147,8 @@
   --text-avatar: 9px; /* two initials inside a 20 px avatar */
 
   --text-key: 11px;
+  --text-command: 15px; /* the command menu's search */
+  --text-command-answer: 13.5px;
   --text-axis: 10.5px; /* chart axes and treemap tile names */
   --text-tile-count: 30px; /* the count on a treemap tile */
 
@@ -196,6 +198,10 @@
   --drawer-header: rgba(20, 23, 27, 0.9); /* nearly opaque, so the title scrolls under it cleanly */
   --command-width: 600px;
   --command-top: 14vh;
+  --command-inset: 12px; /* the menu's margin each side on a phone */
+  --command-list-height: 360px;
+  --command-search-height: 54px;
+  --rim-width: 40%; /* the light streak that crosses the menu's top edge on open */
   --target-min: 24px;
   --target-touch: 44px;
   --breakpoint-phone: 768px; /* reference only: custom properties cannot be used in media queries */

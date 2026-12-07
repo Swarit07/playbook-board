@@ -1,0 +1,37 @@
+/*
+ * The rim sweep (design system section 6): a 1 px light streak crosses the top edge once on
+ * open. Removed under reduced motion.
+ */
+.rim-sweep {
+  position: relative;
+}
+
+.rim-sweep::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--rim-width);
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--edge-light), transparent);
+  opacity: 0;
+  animation: rim-sweep var(--duration-rim) var(--ease-out) 1;
+}
+
+@keyframes rim-sweep {
+  0% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rim-sweep::after {
+    display: none;
+  }
+}
