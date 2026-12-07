@@ -65,6 +65,9 @@ function renderPage(path = "/") {
 
 const board = () => screen.getByRole("region", { name: "Board" });
 
+/** What the e2e fake answers on every failure. The page must only ever show fixed copy. */
+const RAW_SERVER_TEXT = "raw server text";
+
 let client: QueryClient;
 
 beforeEach(() => {
@@ -82,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  expect(document.body).not.toHaveTextContent(RAW_SERVER_TEXT);
   onlineManager.setOnline(true);
   client.clear();
 });
