@@ -4,6 +4,7 @@ import { positionBetween, sortByPosition } from "../../../lib/position";
 import { queryKeys } from "../../../lib/queryKeys";
 import { insertTask, type NewTask } from "./api";
 import { TaskMissingError } from "./errors";
+import { isPendingDelete } from "./pendingDeletes";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { createTaskInputSchema, type CreateTaskInput } from "./schemas";
 import { NO_NUMBER_YET, type Task } from "./types";
@@ -32,6 +33,8 @@ export function useCreateTask(): (input: CreateTaskInput) => Task {
     onMutate: ({ row }) =>
       writeOptimistically(client, (tasks) => [...tasks.filter((t) => t.id !== row.id), row]),
     onError: (error, variables, snapshot) => {
+      // Deleted while its create was still out: nothing to show, and the refetch sorts it out.
+      if (isPendingDelete(client, variables.draft.id)) return;
       const retry = () => {
         mutate(variables);
       };

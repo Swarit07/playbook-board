@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   create: vi.fn(),
   move: vi.fn(),
   update: vi.fn(),
+  remove: vi.fn(),
   saveStatus: "idle",
 }));
 
@@ -54,11 +55,15 @@ vi.mock("../../src/features/board/data/useMoveTask", () => ({
 vi.mock("../../src/features/board/data/useUpdateTask", () => ({
   useUpdateTask: () => state.update,
 }));
+vi.mock("../../src/features/board/data/useDeleteTask", () => ({
+  useDeleteTask: () => state.remove,
+}));
 vi.mock("../../src/features/board/data/useTaskSaveStatus", () => ({
   useTaskSaveStatus: () => state.saveStatus,
 }));
 
 const { BoardPage } = await import("../../src/features/board/BoardPage");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 
 const NEW_ID = "00000000-0000-4000-8000-0000000000aa";
 
@@ -106,6 +111,7 @@ beforeEach(() => {
   state.reload.mockReset();
   state.move.mockReset();
   state.update.mockReset();
+  state.remove.mockReset();
   state.saveStatus = "idle";
   // Like the real hook: the optimistic row is in the list straight away.
   state.create.mockReset().mockImplementation(({ status }: { status: Task["status"] }) => {
@@ -425,6 +431,97 @@ describe("BoardPage drawer and the URL", () => {
     await afterClose();
 
     expect(screen.getByRole("button", { name: "Add task to In Review" })).toHaveFocus();
+  });
+
+  describe("Delete", () => {
+    const ids = {
+      first: "00000000-0000-4000-8000-000000000011",
+      second: "00000000-0000-4000-8000-000000000012",
+      third: "00000000-0000-4000-8000-000000000013",
+    };
+    const column = () => [
+      task({ id: ids.first, title: "First", position: 1000 }),
+      task({ id: ids.second, title: "Second", position: 2000 }),
+      task({ id: ids.third, title: "Third", position: 3000 }),
+    ];
+    /** Like the real hook: the card leaves the board at once; Undo brings it back. */
+    function deletesLikeTheHook() {
+      const before = state.tasks;
+      let undo: () => void = () => undefined;
+      state.remove.mockImplementation((id: string, onUndo: () => void) => {
+        undo = () => {
+          onUndo();
+          setBoard(() => {
+            state.tasks = before;
+          });
+        };
+        setBoard(() => {
+          state.tasks = state.tasks.filter((t) => t.id !== id);
+        });
+      });
+      return () => {
+        undo();
+      };
+    }
+
+    it("closes the drawer once and moves focus to the next card in the column", async () => {
+      state.tasks = column();
+      deletesLikeTheHook();
+      const router = renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Second" }));
+      await screen.findByRole("dialog");
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+
+      expect(state.remove).toHaveBeenCalledWith(ids.second, expect.any(Function));
+      await afterClose();
+      expect(router.state.location.search).toBe("");
+      expect(router.state.historyAction).toBe("POP");
+      expect(screen.getByRole("button", { name: "Third" })).toHaveFocus();
+    });
+
+    it("moves focus to the column's + when its only card goes", async () => {
+      state.tasks = [column()[0] as Task];
+      deletesLikeTheHook();
+      renderPage(`/?task=${ids.first}`);
+      await screen.findByRole("dialog");
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      await afterClose();
+
+      expect(screen.getByRole("button", { name: "Add task to To Do" })).toHaveFocus();
+    });
+
+    it("Undo brings the card back and focus with it", async () => {
+      state.tasks = column();
+      const undo = deletesLikeTheHook();
+      renderPage(`/?task=${ids.second}`);
+      await screen.findByRole("dialog");
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      await afterClose();
+
+      undo();
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
+      });
+    });
+
+    it("treats a task waiting to be deleted as not found in the address", async () => {
+      const [first] = column();
+      state.tasks = [first as Task];
+      state.saveStatus = "saving";
+      act(() => {
+        pendingDeletes(client).set(ids.first, { phase: "sending" });
+      });
+      const router = renderPage(`/?task=${ids.first}`);
+
+      await waitFor(() => {
+        expect(router.state.location.search).toBe("");
+      });
+      expect(router.state.historyAction).toBe("REPLACE");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
   });
 
   it("shows the save status for the open task", async () => {

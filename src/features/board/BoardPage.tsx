@@ -5,7 +5,9 @@ import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
 import { Board, type TaskStatus } from "./components/Board";
 import { STATUSES } from "./components/statuses";
+import { usePendingDeletes } from "./data/pendingDeletes";
 import { useCreateTask } from "./data/useCreateTask";
+import { useDeleteTask } from "./data/useDeleteTask";
 import { useMoveTask } from "./data/useMoveTask";
 import type { Task } from "./data/types";
 import { useTasks } from "./data/useTasks";
@@ -20,6 +22,8 @@ export function BoardPage() {
   const createTask = useCreateTask();
   const moveTask = useMoveTask();
   const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
+  const pendingDeletes = usePendingDeletes();
   const url = useOpenTask();
   const online = useOnline();
   /** The task just created, whose drawer opens with its title selected. */
@@ -40,11 +44,38 @@ export function BoardPage() {
   }, [openTask]);
   const finalFocus = useCallback(() => focusTarget(returnTo.current, boardRef.current), []);
 
+  /** A card brought back by Undo, to focus once it is on the board again. */
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    const title = refocus.current ? cardTitle(refocus.current) : null;
+    if (!title) return;
+    title.focus();
+    refocus.current = null;
+  }, [tasks]);
+
+  /** Deletes the open task with Undo; focus goes to its neighbour once the drawer closes. */
+  const onDelete = () => {
+    if (!openTask) return;
+    const { id, status } = openTask;
+    const column = sortByPosition(tasks.filter((task) => task.status === status));
+    const index = column.findIndex((task) => task.id === id);
+    const neighbour = column[index + 1] ?? column[index - 1];
+    // With no neighbour the card is gone, so focus falls back to its column's "+".
+    returnTo.current = neighbour ? { id: neighbour.id, status } : { id, status };
+    deleteTask(id, () => {
+      refocus.current = id;
+    });
+    url.close();
+  };
+
   // A `?task=` that is not a UUID, or names no task this guest has (unknown, another guest's, or
   // a create that was rolled back), closes the drawer the same way and says nothing about it.
+  // A task waiting to be deleted counts as not found too.
   const leadsNowhere =
     url.malformed ||
-    (url.id !== null && !isPending && !loadFailed && !openTask && saveStatus !== "saving");
+    (url.id !== null &&
+      (pendingDeletes.has(url.id) ||
+        (!isPending && !loadFailed && !openTask && saveStatus !== "saving")));
   const { drop } = url;
   useEffect(() => {
     if (leadsNowhere) drop();
@@ -143,7 +174,7 @@ export function BoardPage() {
         onDescriptionCommit={(description) => {
           edit({ description });
         }}
-        onDelete={() => undefined}
+        onDelete={onDelete}
       />
     </>
   );
@@ -158,9 +189,7 @@ function focusTarget(
   board: HTMLElement | null,
 ): HTMLElement | null {
   if (!card) return board;
-  const title = document.querySelector<HTMLElement>(
-    `[data-task-id="${CSS.escape(card.id)}"] [data-open]`,
-  );
+  const title = cardTitle(card.id);
   const name = STATUSES.find((status) => status.id === card.status)?.name;
   const add = name
     ? document.querySelector<HTMLElement>(
@@ -168,4 +197,9 @@ function focusTarget(
       )
     : null;
   return title ?? add ?? board;
+}
+
+/** A card's title button, which opens it. */
+function cardTitle(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(id)}"] [data-open]`);
 }

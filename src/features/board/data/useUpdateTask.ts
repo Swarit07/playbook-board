@@ -4,6 +4,7 @@ import { dismissToast } from "../../../components/toast/toastStore";
 import { queryKeys } from "../../../lib/queryKeys";
 import { updateTask } from "./api";
 import { TaskMissingError } from "./errors";
+import { isPendingDelete } from "./pendingDeletes";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { updateTaskInputSchema, type TaskPatch, type UpdateTaskInput } from "./schemas";
 import type { Task } from "./types";
@@ -77,7 +78,8 @@ export function useUpdateTask(): (input: UpdateTaskInput) => void {
       const current = fieldsOf(patch).filter(
         (field) => editCounts.get(countKey(id, field)) === attempts[field],
       );
-      if (current.length === 0) return;
+      // No Retry for a card waiting to be deleted, like a stale edit: the refetch sorts it out.
+      if (current.length === 0 || isPendingDelete(client, id)) return;
 
       const tasks = client.getQueryData<Task[]>(queryKeys.tasks());
       const restored = tasks?.map((task) =>

@@ -1,6 +1,6 @@
 export type DataErrorKind = "offline" | "forbidden" | "session_expired" | "missing" | "unknown";
 
-export type DataAction = "load" | "create" | "move" | "save";
+export type DataAction = "load" | "create" | "move" | "save" | "delete";
 
 /**
  * A failed Supabase request, reduced to its HTTP status and Postgres or PostgREST code. The raw
@@ -53,6 +53,7 @@ const failed: Record<DataAction, string> = {
   create: "Could not create the task.",
   move: "Could not save the move.",
   save: "Could not save the change.",
+  delete: "Could not delete the task.",
 };
 
 const next: Record<DataAction, Record<DataErrorKind, string>> = {
@@ -71,6 +72,13 @@ const next: Record<DataAction, Record<DataErrorKind, string>> = {
     unknown: "Retry in a moment.",
   },
   move: {
+    offline: "Check your connection and retry.",
+    forbidden: "Your session cannot change this board. Reload the page.",
+    session_expired: "Your session has expired. Reload the page, then retry.",
+    missing: "",
+    unknown: "Retry in a moment.",
+  },
+  delete: {
     offline: "Check your connection and retry.",
     forbidden: "Your session cannot change this board. Reload the page.",
     session_expired: "Your session has expired. Reload the page, then retry.",

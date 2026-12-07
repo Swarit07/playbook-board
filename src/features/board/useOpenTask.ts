@@ -68,15 +68,22 @@ export function useOpenTask(): TaskInUrl {
     [raw, setSearchParams, state],
   );
 
-  const drop = useCallback(() => {
-    setSearchParams(without, { replace: true });
-  }, [setSearchParams, without]);
-
   /** The history entry already being closed: the drawer can ask twice before history moves. */
   const closing = useRef<string | null>(null);
   useEffect(() => {
     closing.current = null;
   }, [location.key]);
+  const removeParam = useCallback(() => {
+    setSearchParams(without, { replace: true });
+  }, [setSearchParams, without]);
+
+  /** Removes `?task=` in place. Skipped while this entry is already being closed. */
+  const drop = useCallback(() => {
+    if (closing.current === location.key) return;
+    closing.current = location.key;
+    removeParam();
+  }, [location.key, removeParam]);
+
   const close = useCallback(() => {
     if (closing.current === location.key) return;
     closing.current = location.key;
@@ -84,8 +91,8 @@ export function useOpenTask(): TaskInUrl {
       void navigate(-1);
       return;
     }
-    drop();
-  }, [drop, location.key, navigate, pushedHere]);
+    removeParam();
+  }, [location.key, navigate, pushedHere, removeParam]);
 
   return { id, malformed: raw !== null && id === null, open, close, drop };
 }

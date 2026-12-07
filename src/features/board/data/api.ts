@@ -113,3 +113,14 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
   assertOk(response);
   if ((response.data ?? []).length === 0) throw new TaskMissingError();
 }
+
+/**
+ * Deletes one task. No row back means it was already gone for this guest, which is the outcome
+ * a delete wants, so it counts as done.
+ */
+export async function deleteTask(id: string): Promise<void> {
+  const response = await withDeadline((signal) =>
+    boardClient().from("tasks").delete().eq("id", id).select("id").abortSignal(signal),
+  );
+  assertOk(response);
+}

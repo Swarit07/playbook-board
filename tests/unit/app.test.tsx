@@ -1,4 +1,4 @@
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,21 @@ vi.mock("../../src/lib/supabase", () => ({
   },
 }));
 
+/** The app's own query client, captured so a test can reach its pending deletes. */
+const captured = vi.hoisted((): { client: QueryClient | null } => ({ client: null }));
+vi.mock("../../src/lib/queryClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/queryClient")>();
+  return {
+    createQueryClient: () => {
+      const client = actual.createQueryClient();
+      captured.client = client;
+      return client;
+    },
+  };
+});
+
 const { RouteErrorBoundary } = await import("../../src/app/RouteErrorBoundary");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { routes } = await import("../../src/app/routes");
 
 beforeEach(() => {
@@ -47,6 +61,24 @@ function wouldAsk(): boolean {
 }
 
 describe("app shell", () => {
+  it("asks before leaving on any route while a delete waits on its Undo", async () => {
+    renderAt("/insights");
+    expect(await screen.findByRole("heading", { level: 1, name: "Insights" })).toBeInTheDocument();
+    expect(wouldAsk()).toBe(false);
+    if (!captured.client) throw new Error("the app made no query client");
+    const deletes = pendingDeletes(captured.client);
+
+    act(() => {
+      deletes.set("00000000-0000-4000-8000-000000000001", { phase: "waiting", toastId: 1 });
+    });
+    expect(wouldAsk()).toBe(true);
+
+    act(() => {
+      deletes.remove("00000000-0000-4000-8000-000000000001");
+    });
+    expect(wouldAsk()).toBe(false);
+  });
+
   it("keeps asking before leaving on every route while a task write is unsaved", async () => {
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Board" });
