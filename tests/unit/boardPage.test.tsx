@@ -371,6 +371,62 @@ describe("BoardPage drawer and the URL", () => {
     expect(state.update).not.toHaveBeenCalled();
   });
 
+  /** Base UI moves focus once the close animation is done. */
+  const afterClose = async () => {
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  };
+
+  it("returns focus to the card after a drawer opened from the address closes", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    renderPage(`/?task=${existing.id}`);
+    await screen.findByRole("dialog");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+    await afterClose();
+
+    expect(screen.getByRole("button", { name: existing.title })).toHaveFocus();
+  });
+
+  it("returns focus to the card in its new column after a status change", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    state.move.mockImplementation(({ status }: { status: Task["status"] }) => {
+      setBoard(() => {
+        state.tasks = [{ ...existing, status }];
+      });
+    });
+    renderPage(`/?task=${existing.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Status: To Do" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+    await waitFor(() => {
+      expect(state.move).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+    await afterClose();
+
+    const done = screen.getByRole("region", { name: /^Done,/ });
+    expect(within(done).getByRole("button", { name: existing.title })).toHaveFocus();
+  });
+
+  it("falls back to the column's + when the card is gone, never the page", async () => {
+    const existing = task({ status: "in_review" });
+    state.tasks = [existing];
+    renderPage(`/?task=${existing.id}`);
+    await screen.findByRole("dialog");
+
+    setBoard(() => {
+      state.tasks = [];
+    });
+    await afterClose();
+
+    expect(screen.getByRole("button", { name: "Add task to In Review" })).toHaveFocus();
+  });
+
   it("shows the save status for the open task", async () => {
     const existing = task({});
     state.tasks = [existing];
