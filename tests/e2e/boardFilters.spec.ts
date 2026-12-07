@@ -249,3 +249,27 @@ test("switching tasks from the menu on a shared link never makes Close leave the
   await expect(page).toHaveURL(/localhost:\d+\/$/);
   await expect(card(page, "Alpha outage")).toBeVisible();
 });
+
+test("a menu command clicked over an open drawer runs, and Back does not reopen the drawer", async ({
+  page,
+}) => {
+  await card(page, "Gamma notes").getByRole("button", { name: "Gamma notes", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Gamma notes" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Close task" }).focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(menu(page).getByRole("combobox")).toBeFocused();
+
+  await menu(page).getByRole("option", { name: "Show urgent and high tasks" }).click();
+
+  await expect(page).toHaveURL(/[?&]f=urgent(&|$)/);
+  await expect(page).not.toHaveURL(/task=/);
+  await expect(drawer).toBeHidden();
+  await expect(shownTitles(page)).toHaveText(["Alpha outage", "Beta launch", "Xray fix"]);
+
+  // As if the drawer had been closed first and the filter chosen after: Back undoes the filter.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/f=urgent|task=/);
+  await expect(drawer).toBeHidden();
+  await expect(shownTitles(page)).toHaveCount(TASKS.length);
+});

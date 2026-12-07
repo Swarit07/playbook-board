@@ -103,6 +103,11 @@ export function TaskDrawer({ task, onClose, ...props }: TaskDrawerProps) {
       modal="trap-focus"
       onOpenChange={(open, details) => {
         if (open) return;
+        // A press in another dialog over the drawer, such as the command menu, is that dialog's.
+        if (details.reason === "outside-press" && inOtherDialog(details.event.target)) {
+          details.cancel();
+          return;
+        }
         // The first Escape on an edited title puts the title back; the next one closes.
         if (details.reason === "escape-key" && escapeRef.current?.()) {
           details.cancel();
@@ -354,4 +359,9 @@ function DrawerPanel({
       </Dialog.Popup>
     </Dialog.Portal>
   );
+}
+
+/** Whether a press landed inside a dialog other than the drawer, which is never "outside" itself. */
+function inOtherDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="dialog"]') !== null;
 }

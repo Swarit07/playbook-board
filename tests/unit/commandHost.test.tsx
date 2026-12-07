@@ -120,11 +120,20 @@ describe("CommandHost", () => {
     expect(within(dialog).queryByRole("option", { name: "Clear filters" })).toBeNull();
   });
 
-  it("clears the filters and keeps the open task", () => {
-    renderAt(`/?f=urgent&q=brief&task=${TASK.id}`);
+  it("clears the filters over an open task in that task's entry, closing it", () => {
+    const router = renderAt(`/?f=urgent&q=brief&task=${TASK.id}`);
     press(document.body, { ctrlKey: true });
     fireEvent.click(option("Clear filters"));
-    expect(where()).toBe(`/?task=${TASK.id}`);
+    expect(where()).toBe("/");
+    expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("pushes a filter when no task is open", () => {
+    const router = renderAt("/");
+    press(document.body, { ctrlKey: true });
+    fireEvent.click(option("Show urgent and high tasks"));
+    expect(where()).toBe("/?f=urgent");
+    expect(router.state.historyAction).toBe("PUSH");
   });
 
   it("opens a task on the board from another page", () => {

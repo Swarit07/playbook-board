@@ -86,10 +86,17 @@ export function CommandHost({ open, onOpenChange, sidebar }: CommandHostProps) {
       );
     };
 
+    /**
+     * Applies filters to the board. Over an open task it replaces that entry with the board
+     * without the task, as if the drawer had been closed first: Back then undoes the filters and
+     * does not reopen the drawer.
+     */
     const setFilters = (next: BoardFilters) => {
       const params = filtersToSearch(next, boardParams());
+      const overTask = params.has("task");
+      params.delete("task");
       const search = params.toString();
-      void navigate({ pathname: BOARD, search: search ? `?${search}` : "" });
+      void navigate({ pathname: BOARD, search: search ? `?${search}` : "" }, { replace: overTask });
     };
 
     const list: CommandAction[] = [
