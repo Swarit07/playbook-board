@@ -143,6 +143,17 @@ describe("CommandHost", () => {
     expect(where()).toBe(`/?f=week&task=${NEW_ID}`);
   });
 
+  it("shows a quick answer's tasks on the board in place of the other filters", () => {
+    state.tasks = [{ ...TASK, due_date: "2020-01-01" }];
+    renderAt("/insights");
+    press(document.body, { ctrlKey: true });
+    fireEvent.click(option("What is overdue?"));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Show these tasks" }),
+    );
+    expect(where()).toBe(`/?t=${TASK.id}`);
+  });
+
   it("goes to Insights", () => {
     renderAt("/");
     press(document.body, { ctrlKey: true });

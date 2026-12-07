@@ -135,7 +135,11 @@ export function CommandHost({ open, onOpenChange, sidebar }: CommandHostProps) {
         run: sidebar.toggle,
       });
     }
-    return { list, showTask };
+    /** A quick answer's tasks, in place of every other filter, as a new history entry. */
+    const showTasks = (taskIds: string[]) => {
+      setFilters({ ...NO_FILTERS, taskIds });
+    };
+    return { list, showTask, showTasks };
   }, [
     onBoard,
     location.search,
@@ -184,7 +188,9 @@ export function CommandHost({ open, onOpenChange, sidebar }: CommandHostProps) {
       onOpenTask={(id) => {
         actions.showTask(id);
       }}
-      onShowTasks={() => undefined}
+      onShowTasks={(taskIds) => {
+        actions.showTasks(taskIds);
+      }}
     />
   );
 }

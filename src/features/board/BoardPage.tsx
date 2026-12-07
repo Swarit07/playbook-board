@@ -94,6 +94,10 @@ export function BoardPage() {
     [filtering, tasks, url.id, people, filters, today],
   );
   const noMatches = filtering && tasks.length > 0 && shown.length === 0;
+  const listedTasksOnBoard = useMemo(() => {
+    const listed = new Set(filters.taskIds ?? []);
+    return tasks.filter((task) => listed.has(task.id)).length;
+  }, [filters.taskIds, tasks]);
   const summary = useMemo(() => boardSummary(tasks, today), [tasks, today]);
 
   const onToggleLabel = useCallback(
@@ -250,6 +254,7 @@ export function BoardPage() {
               filters={filters}
               members={people.members}
               labels={people.labels}
+              listedTasksOnBoard={listedTasksOnBoard}
               onChange={updateFilters}
               onClear={clearFilters}
             />

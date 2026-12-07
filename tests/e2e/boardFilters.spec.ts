@@ -188,3 +188,28 @@ test("Cmd or Ctrl + K opens the menu; a task opens from it and Go to Insights wo
   await expect(page).toHaveURL(/\/insights$/);
   await expect(page.getByRole("heading", { level: 1, name: "Insights" })).toBeVisible();
 });
+
+test("a quick answer's Show these tasks narrows the board, survives a reload, and Back undoes it", async ({
+  page,
+}) => {
+  await quick(page, "Urgent and high").click();
+  await expect(shownTitles(page)).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Search tasks or run a command" }).click();
+  await menu(page).getByRole("option", { name: "What is overdue?" }).click();
+  await menu(page).getByRole("button", { name: "Show these tasks" }).click();
+
+  await expect(shownTitles(page)).toHaveText(["Overdue report"]);
+  await expect(board(page).getByText("1 task from a quick answer")).toBeVisible();
+  await expect(quick(page, "All")).toBeChecked();
+  await expect(page).toHaveURL(/[?&]t=[0-9a-f-]{36}$/);
+
+  await page.reload();
+  await expect(shownTitles(page)).toHaveText(["Overdue report"]);
+  await expect(board(page).getByText("1 task from a quick answer")).toBeVisible();
+
+  await page.goBack();
+  await expect(shownTitles(page)).toHaveText(["Alpha outage", "Beta launch", "Xray fix"]);
+  await expect(quick(page, "Urgent and high")).toBeChecked();
+  await expect(board(page).getByText(/from a quick answer/)).toHaveCount(0);
+});

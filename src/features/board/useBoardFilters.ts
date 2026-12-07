@@ -65,7 +65,8 @@ export function useBoardFilters(): BoardFiltersInUrl {
       const textOnly =
         next.quick === filters.quick &&
         sameIds(next.assigneeIds, filters.assigneeIds) &&
-        sameIds(next.labelIds, filters.labelIds);
+        sameIds(next.labelIds, filters.labelIds) &&
+        sameIds(next.taskIds ?? [], filters.taskIds ?? []);
       write(next, textOnly);
     },
     [filters, write],
