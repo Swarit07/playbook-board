@@ -1186,14 +1186,22 @@ describe("Retries wait for the lists", () => {
     });
   }
 
-  it("the set Retry sends nothing while the list is not loaded", async () => {
+  it("the set Retry sends nothing while the join table is not loaded", async () => {
     const view = await mount();
     once(isWrite("task_assignees", "upsert"), () => failure(503));
     act(() => {
       view.result.current.assigneeWrites.set(T1, [ADA, BO]);
     });
     await settled();
-    unloadMembers();
+    // Without the join table, every id would look new to the task and Ada's row could go.
+    server.state.intercept = (call) =>
+      call.table === "task_assignees" && call.op === "select" && call.filters.length === 0
+        ? new Promise<Result>(() => undefined)
+        : undefined;
+    act(() => {
+      client.removeQueries({ queryKey: queryKeys.taskAssignees() });
+      client.setQueryData(queryKeys.members(), []);
+    });
     server.calls.length = 0;
     act(() => {
       lastToast(view)?.action?.onAction();
