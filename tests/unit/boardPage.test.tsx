@@ -1,8 +1,7 @@
 import { QueryClientProvider, onlineManager, type QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
 import type { BoardLoadError, Task } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 
@@ -198,37 +197,6 @@ describe("BoardPage actions", () => {
       id: existing.id,
       status: "in_progress",
       position: expect.any(Number) as unknown,
-    });
-  });
-});
-
-describe("BoardPage before leaving", () => {
-  it("asks before the page is closed while a task write is unsaved, and not after", async () => {
-    renderPage();
-    const wouldAsk = () => {
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    expect(wouldAsk()).toBe(false);
-
-    let answer!: () => void;
-    const write = client.getMutationCache().build(client, {
-      mutationKey: taskMutationKey,
-      mutationFn: () =>
-        new Promise<void>((resolve) => {
-          answer = resolve;
-        }),
-    });
-    const saved = act(() => write.execute(undefined));
-    await waitFor(() => {
-      expect(wouldAsk()).toBe(true);
-    });
-
-    answer();
-    await saved;
-    await waitFor(() => {
-      expect(wouldAsk()).toBe(false);
     });
   });
 });

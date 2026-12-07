@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubCanvas, stubGlyphTokens, stubReducedMotion } from "./helpers/canvas";
@@ -27,6 +28,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -37,7 +39,33 @@ function renderAt(path: string) {
   return router;
 }
 
+/** Whether leaving the page now would ask first. */
+function wouldAsk(): boolean {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 describe("app shell", () => {
+  it("keeps asking before leaving on every route while a task write is unsaved", async () => {
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "Board" });
+    expect(wouldAsk()).toBe(false);
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "New task" }));
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Insights",
+      }),
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Insights" })).toBeInTheDocument();
+    expect(wouldAsk()).toBe(true);
+  });
+
   it("renders the board inside the chrome at /", async () => {
     renderAt("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Board" })).toBeInTheDocument();

@@ -139,6 +139,24 @@ describe("useUnsavedWritesWarning", () => {
     });
   });
 
+  it("also sets returnValue, which older browsers need to ask", async () => {
+    const held = deferred();
+    const { result } = renderHook(() => useHarness(new Map([[1, held]])), { wrapper });
+    act(() => {
+      result.current.task(1);
+    });
+    await waitFor(() => {
+      expect(wouldAsk()).toBe(true);
+    });
+
+    // A plain Event ignores returnValue = true; give it the string field BeforeUnloadEvent has.
+    const event = new Event("beforeunload", { cancelable: true });
+    Object.defineProperty(event, "returnValue", { value: "", writable: true });
+    window.dispatchEvent(event);
+
+    expect(Reflect.get(event, "returnValue")).toBe(true);
+  });
+
   it("ignores writes that are not task writes", async () => {
     const held = deferred();
     const { result } = renderHook(() => useHarness(new Map([[1, held]])), { wrapper });

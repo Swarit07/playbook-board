@@ -58,7 +58,7 @@ Guard step 2 so it runs once even under React's development double-invocation, o
 
 **Write deadline.** Task writes are sent one after another, so a request that never answers would hold back every write behind it. Each task write request (create, its read-back, a move and each re-space update) carries an `AbortSignal` that fires after `WRITE_TIMEOUT_MS` (15 seconds, in `src/features/board/data/api.ts`); the timer is cleared however the request ends. supabase-js reports the abort as status 0 with no code, so it takes the offline path: rollback, the connection toast with Retry, and the next queued write is sent. A write that timed out may still have been saved; Retry copes, since a move re-plans absolute positions and a create reads its id back on a duplicate. Reads keep the client's own behavior.
 
-**Leaving with unsaved writes.** While any task write is unfinished (sending, waiting its turn, or paused offline), the board page asks before the tab is closed or reloaded, through a `beforeunload` handler (`useUnsavedWritesWarning`). The browser shows its own wording. The handler is removed as soon as no task write is pending.
+**Leaving with unsaved writes.** While any task write is unfinished (sending, waiting its turn, or paused offline), the app asks before the tab is closed or reloaded, on every route, through a `beforeunload` handler (`useUnsavedWritesWarning`, called once in the root layout beside the query client). It calls `preventDefault()` and sets `returnValue` for older browsers. The browser shows its own wording. The handler is removed as soon as no task write is pending.
 
 New rows get their `id` from `crypto.randomUUID()` in the browser, so an optimistic row and the saved row share an id and there is nothing to reconcile.
 
