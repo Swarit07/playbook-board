@@ -73,3 +73,15 @@ export function invalidateAfter(
     void client.invalidateQueries({ queryKey: queryKeys.tasks() });
   }
 }
+
+/** The task a task write is for, from its variables: a create's draft, a move's input, or an edit. */
+export function taskIdOfWrite(variables: unknown): string | null {
+  if (typeof variables !== "object" || variables === null) return null;
+  const { id, draft, input } = variables as {
+    id?: unknown;
+    draft?: { id?: unknown };
+    input?: { id?: unknown };
+  };
+  const found = id ?? draft?.id ?? input?.id;
+  return typeof found === "string" ? found : null;
+}

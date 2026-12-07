@@ -1,6 +1,7 @@
 import { boardClient } from "./client";
 import { TaskMissingError, assertOk } from "./errors";
 import type { PositionUpdate } from "./cache";
+import type { TaskPatch } from "./schemas";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "./types";
 
 const TASK_COLUMNS =
@@ -99,4 +100,16 @@ export async function updateTaskPositions(updates: readonly PositionUpdate[]): P
   assertOk(movedResponse);
   for (const response of neighbourResponses) assertOk(response);
   if ((movedResponse.data ?? []).length === 0) throw new TaskMissingError();
+}
+
+/**
+ * Writes the changed columns of one task. Its id comes back, so a task that no longer exists for
+ * this guest is reported rather than counted as saved.
+ */
+export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
+  const response = await withDeadline((signal) =>
+    boardClient().from("tasks").update(patch).eq("id", id).select("id").abortSignal(signal),
+  );
+  assertOk(response);
+  if ((response.data ?? []).length === 0) throw new TaskMissingError();
 }

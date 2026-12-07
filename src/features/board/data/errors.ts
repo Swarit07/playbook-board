@@ -1,6 +1,6 @@
 export type DataErrorKind = "offline" | "forbidden" | "session_expired" | "missing" | "unknown";
 
-export type DataAction = "load" | "create" | "move";
+export type DataAction = "load" | "create" | "move" | "save";
 
 /**
  * A failed Supabase request, reduced to its HTTP status and Postgres or PostgREST code. The raw
@@ -52,6 +52,7 @@ const failed: Record<DataAction, string> = {
   load: "Could not load your board.",
   create: "Could not create the task.",
   move: "Could not save the move.",
+  save: "Could not save the change.",
 };
 
 const next: Record<DataAction, Record<DataErrorKind, string>> = {
@@ -76,12 +77,19 @@ const next: Record<DataAction, Record<DataErrorKind, string>> = {
     missing: "",
     unknown: "Retry in a moment.",
   },
+  save: {
+    offline: "Check your connection and retry.",
+    forbidden: "Your session cannot change this board. Reload the page.",
+    session_expired: "Your session has expired. Reload the page, then retry.",
+    missing: "",
+    unknown: "Retry in a moment.",
+  },
 };
 
 const MISSING_TASK = "This task no longer exists.";
 
 /** Human copy for a failed action: what happened and what to do next. */
 export function describeDataError(action: DataAction, kind: DataErrorKind): string {
-  if (kind === "missing" && action === "move") return MISSING_TASK;
+  if (kind === "missing" && (action === "move" || action === "save")) return MISSING_TASK;
   return `${failed[action]} ${next[action][kind]}`;
 }
