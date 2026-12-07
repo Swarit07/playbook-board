@@ -58,3 +58,22 @@ export function dueAhead(tasks: readonly Task[], today: string): DueAheadNumbers
     next: items[0] ?? null,
   };
 }
+
+/** Marks this many days apart or more can share a lane without their labels touching. */
+export const LANE_GAP_DAYS = 4;
+
+/**
+ * A lane (row) for each item, in order: the lowest lane whose last mark is at least
+ * `LANE_GAP_DAYS` earlier. Overdue items sit at today's position. The mockup's two-day columns
+ * let neighbouring labels overlap, so marks stack by distance instead.
+ */
+export function timelineLanes(items: readonly DueItem[]): number[] {
+  const lastInLane: number[] = [];
+  return items.map((item) => {
+    const at = Math.max(item.days, 0);
+    let lane = lastInLane.findIndex((last) => at - last >= LANE_GAP_DAYS);
+    if (lane < 0) lane = lastInLane.length;
+    lastInLane[lane] = at;
+    return lane;
+  });
+}

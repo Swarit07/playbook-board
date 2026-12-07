@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueAhead } from "../../src/features/summary/dueAhead";
+import { dueAhead, timelineLanes } from "../../src/features/summary/dueAhead";
 import { nextUp } from "../../src/features/summary/nextUp";
 import { openTasks } from "../../src/features/summary/openTasks";
 import { treemapLayout } from "../../src/features/summary/treemap";
@@ -81,6 +81,19 @@ describe("dueAhead", () => {
     const result = dueAhead([makeTask({ due_date: "2027-01-05" })], "2026-12-28");
     expect(result.weekEnd).toBe("2027-01-02");
     expect(result.items[0]?.days).toBe(8);
+  });
+});
+
+describe("timelineLanes", () => {
+  it("stacks marks closer than four days and reuses a lane once there is room", () => {
+    const items = [-3, 0, 2, 4, 5, 9].map((days) => ({
+      task: makeTask({}),
+      days,
+      urgency: "later" as const,
+    }));
+    // -3 sits at today: 0,0 collide; 2 too close to both; 4 fits lane 0 again; 5 fits lane 1; 9 lane 0.
+    expect(timelineLanes(items)).toEqual([0, 1, 2, 0, 1, 0]);
+    expect(timelineLanes([])).toEqual([]);
   });
 });
 
