@@ -455,25 +455,38 @@ describe("member writes", () => {
 
   it("a failed assignment queued before a removal never brings the removed person back", async () => {
     const view = await mount();
-    const held = deferred<Result>();
-    once(
-      (call) => call.table === "task_assignees",
-      () => held.promise,
-    );
+    const assignment = deferred<Result>();
+    const removal = deferred<Result | undefined>();
+    let assignmentHeld = false;
+    server.state.intercept = (call) => {
+      if (call.table === "task_assignees" && !assignmentHeld) {
+        assignmentHeld = true;
+        return assignment.promise;
+      }
+      if (isWrite("team_members", "delete")(call)) {
+        return removal.promise.then((answer) => answer ?? undefined) as Promise<Result>;
+      }
+      return undefined;
+    };
     act(() => {
-      view.result.current.assigneeWrites.set(T1, [ADA, CY]);
+      view.result.current.assigneeWrites.set(T2, [BO]);
     });
     act(() => {
-      view.result.current.memberWrites.remove(CY);
+      view.result.current.memberWrites.remove(ADA);
     });
-    // The assignment fails: its rollback restores Ada only, never the removed Cy.
-    held.resolve(failure(503));
+    // T2 had Ada and Bo. The change fails while Ada's removal is still unanswered: its rollback
+    // restores Bo only, never the removed Ada, and nothing has refetched yet to hide it.
+    assignment.resolve(failure(503));
     await waitFor(() => {
       expect(toastText(view)).toContain("Could not save the assignees. Retry in a moment.");
     });
+    expect(assigned(view, T2)).toEqual([BO]);
+    expect(names(view)).not.toContain("Ada");
+    server.state.intercept = () => undefined;
+    removal.resolve(undefined);
     await settled();
-    expect(names(view)).not.toContain("Cy");
-    expect(assigned(view, T1)).toEqual([ADA]);
+    expect(names(view)).not.toContain("Ada");
+    expect(assigned(view, T2)).toEqual([BO]);
   });
 });
 
