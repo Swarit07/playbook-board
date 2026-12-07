@@ -27,7 +27,10 @@ export function useCreateTask(): (input: CreateTaskInput) => Task {
   const { mutate } = useMutation({
     mutationKey: taskMutationKey,
     mutationFn: ({ draft }: CreateVariables) => insertTask(draft),
-    onMutate: ({ row }) => writeOptimistically(client, (tasks) => [...tasks, row]),
+    // A Retry may follow a create that was saved after all and already refetched: replace that
+    // row rather than show the task twice.
+    onMutate: ({ row }) =>
+      writeOptimistically(client, (tasks) => [...tasks.filter((t) => t.id !== row.id), row]),
     onError: (error, variables, snapshot) => {
       const retry = () => {
         mutate(variables);

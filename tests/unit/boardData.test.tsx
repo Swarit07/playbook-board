@@ -947,6 +947,44 @@ describe("a write that never answers", () => {
     expect(cached()?.[0]).toMatchObject({ id: created.id, number: 1 });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("never shows two cards when Retry follows a create the board already shows as saved", async () => {
+    const stored = serverTable([]);
+    seed([]);
+    handlers.insert.mockImplementationOnce((row) => {
+      stored.push({ ...task(String(row.id), "todo", Number(row.position)), number: 1 });
+      return never();
+    });
+    const { result } = renderHook(
+      () => {
+        useTasks();
+        return useCreateTask();
+      },
+      { wrapper },
+    );
+
+    let created!: Task;
+    act(() => {
+      created = result.current({ status: "todo" });
+    });
+    await waitFor(() => {
+      expect(handlers.insert).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+    await screen.findByRole("alert");
+    // The refetch after the timeout shows the row the server did save.
+    await waitFor(() => {
+      expect(cached()).toEqual(stored);
+    });
+
+    handlers.insert.mockImplementationOnce(never);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(handlers.insert).toHaveBeenCalledTimes(2);
+    });
+    expect(cached()?.filter((t) => t.id === created.id)).toHaveLength(1);
+  });
 });
 
 describe("the mocked client", () => {
