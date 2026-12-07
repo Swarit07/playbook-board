@@ -1,16 +1,12 @@
 import {
   closestCenter,
-  KeyboardCode,
-  KeyboardSensor,
   MouseSensor,
   TouchSensor,
   useSensor,
   useSensors,
-  type CollisionDetection,
   type DndContextProps,
-  type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { readDragTokens } from "../../board/components/dragTokens";
 import { moveId } from "../subtaskOrder";
 
@@ -36,9 +32,10 @@ interface SubtaskDragOptions {
 }
 
 /**
- * Reordering one list of subtasks by pointer, touch (press and hold) and keyboard (Space, arrows,
- * Space; Escape cancels). The keyboard steps through the list itself rather than by measured
- * rectangles, and every step is announced with the subtask's title and place.
+ * Reordering one list of subtasks. Pointer and press-and-hold touch go through dnd kit. The
+ * keyboard is handled on the grip itself (Space lifts, arrows move, Space or Enter drops,
+ * Escape or Tab cancels), because the drawer's dialog keeps key events from reaching the
+ * document, where dnd kit's keyboard sensor listens. Every step is announced by title.
  */
 export function useSubtaskDrag({ ids, titleOf, onDrop }: SubtaskDragOptions) {
   const [tokens] = useState(readDragTokens);
@@ -46,9 +43,14 @@ export function useSubtaskDrag({ ids, titleOf, onDrop }: SubtaskDragOptions) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const orderRef = useRef<string[] | null>(null);
-  const keyboardRef = useRef(false);
+  const keyboardRef = useRef<string | null>(null);
+  const [keyboardId, setKeyboardId] = useState<string | null>(null);
 
-  const shown = order ?? [...ids];
+  const lift = (id: string | null) => {
+    keyboardRef.current = id;
+    setKeyboardId(id);
+  };
+
   const place = (list: readonly string[], id: string) =>
     `position ${String(list.indexOf(id) + 1)} of ${String(list.length)}`;
 
@@ -57,18 +59,33 @@ export function useSubtaskDrag({ ids, titleOf, onDrop }: SubtaskDragOptions) {
     setOrder(next);
   };
 
-  const coordinateGetter: KeyboardCoordinateGetter = (event, { active, currentCoordinates }) => {
-    const current = orderRef.current;
-    const step = KEY_STEPS[event.code] ?? 0;
-    if (!current || !active || step === 0) return undefined;
-    event.preventDefault();
-    const id = String(active);
-    const index = current.indexOf(id) + step;
-    if (index < 0 || index >= current.length) return currentCoordinates;
-    const next = moveId(current, id, index);
+  const begin = (id: string) => {
+    const start = [...ids];
+    update(start);
+    setActiveId(id);
+    setAnnouncement(`Picked up ${titleOf(id)}, ${place(start, id)}.`);
+  };
+
+  const step = (id: string, next: string[]) => {
     update(next);
     setAnnouncement(`${titleOf(id)}, ${place(next, id)}.`);
-    return currentCoordinates;
+  };
+
+  const finish = (id: string) => {
+    const final = orderRef.current ?? [...ids];
+    setAnnouncement(`Dropped ${titleOf(id)} at ${place(final, id)}.`);
+    const index = final.indexOf(id);
+    update(null);
+    setActiveId(null);
+    lift(null);
+    if (index !== ids.indexOf(id)) onDrop(id, index);
+  };
+
+  const cancel = (id: string) => {
+    setAnnouncement(`Reorder cancelled. ${titleOf(id)} is back at ${place(ids, id)}.`);
+    update(null);
+    setActiveId(null);
+    lift(null);
   };
 
   const sensors = useSensors(
@@ -76,62 +93,71 @@ export function useSubtaskDrag({ ids, titleOf, onDrop }: SubtaskDragOptions) {
     useSensor(TouchSensor, {
       activationConstraint: { delay: tokens.pressDelay, tolerance: tokens.pressTolerance },
     }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter,
-      keyboardCodes: {
-        start: [KeyboardCode.Space],
-        cancel: [KeyboardCode.Esc, KeyboardCode.Tab],
-        end: [KeyboardCode.Space, KeyboardCode.Enter],
-      },
-    }),
   );
-
-  /** A keyboard drag places the subtask itself; a pointer uses the nearest row. */
-  const collisionDetection: CollisionDetection = (args) =>
-    keyboardRef.current ? [{ id: args.active.id }] : closestCenter(args);
-
-  const end = () => {
-    update(null);
-    setActiveId(null);
-  };
 
   const contextProps: DndContextProps = {
     sensors,
-    collisionDetection,
+    collisionDetection: closestCenter,
     accessibility: {
       announcements: silent,
       screenReaderInstructions: { draggable: SUBTASK_DRAG_INSTRUCTIONS },
     },
-    onDragStart: ({ active, activatorEvent }) => {
-      const id = String(active.id);
-      keyboardRef.current = activatorEvent instanceof KeyboardEvent;
-      const start = [...ids];
-      update(start);
-      setActiveId(id);
-      setAnnouncement(`Picked up ${titleOf(id)}, ${place(start, id)}.`);
+    onDragStart: ({ active }) => {
+      begin(String(active.id));
     },
     onDragOver: ({ active, over }) => {
       const current = orderRef.current;
-      if (keyboardRef.current || !current || !over || over.id === active.id) return;
+      if (!current || !over || over.id === active.id) return;
       const id = String(active.id);
-      const next = moveId(current, id, current.indexOf(String(over.id)));
-      update(next);
-      setAnnouncement(`${titleOf(id)}, ${place(next, id)}.`);
+      step(id, moveId(current, id, current.indexOf(String(over.id))));
     },
     onDragEnd: ({ active }) => {
-      const id = String(active.id);
-      const final = orderRef.current ?? [...ids];
-      setAnnouncement(`Dropped ${titleOf(id)} at ${place(final, id)}.`);
-      const index = final.indexOf(id);
-      end();
-      if (index !== ids.indexOf(id)) onDrop(id, index);
+      finish(String(active.id));
     },
     onDragCancel: ({ active }) => {
-      const id = String(active.id);
-      setAnnouncement(`Reorder cancelled. ${titleOf(id)} is back at ${place(ids, id)}.`);
-      end();
+      cancel(String(active.id));
     },
   };
 
-  return { contextProps, order: shown, activeId, announcement };
+  /** Key handling for one subtask's grip. */
+  const onHandleKeyDown = (id: string) => (event: KeyboardEvent<HTMLElement>) => {
+    const lifted = keyboardRef.current === id;
+    if (!lifted) {
+      if (event.key !== " " || activeId) return;
+      event.preventDefault();
+      lift(id);
+      begin(id);
+      return;
+    }
+    const current = orderRef.current ?? [...ids];
+    const move = KEY_STEPS[event.key];
+    if (move !== undefined) {
+      event.preventDefault();
+      const index = current.indexOf(id) + move;
+      if (index >= 0 && index < current.length) step(id, moveId(current, id, index));
+      return;
+    }
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      finish(id);
+    } else if (event.key === "Escape") {
+      // Cancels the reorder only, not the drawer around it.
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      cancel(id);
+    } else if (event.key === "Tab") {
+      cancel(id);
+    }
+  };
+
+  return {
+    contextProps,
+    order: order ?? [...ids],
+    activeId,
+    /** The subtask lifted by keyboard, whose grip keeps focus as it moves. */
+    keyboardId,
+    announcement,
+    onHandleKeyDown,
+  };
 }

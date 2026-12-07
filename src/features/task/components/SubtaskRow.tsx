@@ -1,6 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { IconButton } from "../../../components/IconButton";
 import { InlineRename } from "../../../components/InlineRename";
 import { GripIcon, PencilIcon, TrashIcon } from "../../../components/icons";
@@ -9,6 +9,8 @@ import { SUBTASK_TITLE_MAX, type Subtask } from "../types";
 interface SubtaskRowProps {
   subtask: Subtask;
   isDragging: boolean;
+  /** Keyboard reorder on the grip. */
+  onHandleKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onToggle: (done: boolean) => void;
   onRename: (title: string) => void;
   onRemove: () => void;
@@ -18,7 +20,14 @@ const quietUntilHover =
   "opacity-0 transition-opacity duration-(--duration-press) group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100";
 
 /** One subtask: grip to reorder, a checkbox named by its title, Rename in place and Remove. */
-export function SubtaskRow({ subtask, isDragging, onToggle, onRename, onRemove }: SubtaskRowProps) {
+export function SubtaskRow({
+  subtask,
+  isDragging,
+  onHandleKeyDown,
+  onToggle,
+  onRename,
+  onRemove,
+}: SubtaskRowProps) {
   const [editing, setEditing] = useState(false);
   const renameRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -45,6 +54,8 @@ export function SubtaskRow({ subtask, isDragging, onToggle, onRename, onRemove }
         ref={setActivatorNodeRef}
         {...attributes}
         {...listeners}
+        data-handle={subtask.id}
+        onKeyDown={onHandleKeyDown}
         aria-label={`Reorder ${subtask.title}`}
         title={`Reorder ${subtask.title}`}
         className={`grid min-h-(--target-min) min-w-(--target-min) flex-none cursor-grab touch-none place-items-center rounded-control border-0 bg-transparent p-0 text-fg-3 pointer-coarse:-my-2.5 pointer-coarse:min-h-(--target-touch) pointer-coarse:min-w-(--target-touch) ${quietUntilHover}`}

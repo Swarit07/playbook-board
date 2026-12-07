@@ -47,6 +47,14 @@ export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove
     },
   });
 
+  // A grip lifted by keyboard keeps focus as its row moves through the list.
+  useLayoutEffect(() => {
+    const id = drag.keyboardId;
+    if (!id) return;
+    const handle = listRef.current?.querySelector<HTMLElement>(`[data-handle="${CSS.escape(id)}"]`);
+    if (handle && document.activeElement !== handle) handle.focus();
+  });
+
   useLayoutEffect(() => {
     const removed = removedAt.current;
     if (!removed || subtasks.some((subtask) => subtask.id === removed.id)) return;
@@ -98,6 +106,7 @@ export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove
                     key={id}
                     subtask={subtask}
                     isDragging={drag.activeId === id}
+                    onHandleKeyDown={drag.onHandleKeyDown(id)}
                     onToggle={(checked) => {
                       onToggle(id, checked);
                     }}
