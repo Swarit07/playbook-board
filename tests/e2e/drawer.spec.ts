@@ -1,0 +1,160 @@
+import type { Page } from "@playwright/test";
+import { DEMO_TASKS } from "./demoTasks.ts";
+import { expect, test } from "./fixtures.ts";
+
+/** What the fake answers on every failure. Only fixed copy may reach the page. */
+const RAW_SERVER_TEXT = "raw server text";
+
+const board = (page: Page) => page.getByRole("region", { name: "Board" });
+const column = (page: Page, name: string) =>
+  board(page).getByRole("region", { name: new RegExp(`^${name}, \\d+ tasks?$`) });
+const card = (page: Page, title: string) => board(page).getByRole("article", { name: title });
+const cardTitle = (page: Page, title: string) =>
+  card(page, title).getByRole("button", { name: title, exact: true });
+const drawer = (page: Page) => page.getByRole("dialog");
+const titleField = (page: Page) => drawer(page).getByRole("textbox", { name: "Title" });
+/** While the drawer is open the board behind it is hidden from the accessibility tree. */
+const closeDrawer = async (page: Page) => {
+  await drawer(page).getByRole("button", { name: "Close task" }).click();
+  await expect(drawer(page)).toBeHidden();
+};
+
+test.beforeEach(async ({ page, tasks }) => {
+  tasks.seed(DEMO_TASKS);
+  // Due dates read relative to today: pin the calendar day, and let time run from there.
+  await page.clock.install({ time: new Date("2026-12-07T10:00:00") });
+});
+
+/** Waits until the page has every write answered, so a reload loses nothing. */
+async function settled(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const event = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      }),
+    )
+    .toBe(false);
+}
+
+test("New task opens the drawer with the title selected, and a typed title saves", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(column(page, "To Do")).toBeVisible();
+
+  await page.getByRole("button", { name: "New task" }).click();
+
+  await expect(titleField(page)).toBeFocused();
+  expect(
+    await titleField(page).evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("Untitled task");
+  await page.keyboard.type("Plan the offsite");
+  await page.keyboard.press("Enter");
+
+  await expect(drawer(page)).toHaveAccessibleName("Plan the offsite");
+  await settled(page);
+  await closeDrawer(page);
+  await page.reload();
+  await expect(
+    column(page, "To Do").getByRole("article", { name: "Plan the offsite" }),
+  ).toBeVisible();
+});
+
+test("each field saves and survives a reload", async ({ page }) => {
+  await page.goto("/");
+  await cardTitle(page, "Draft release notes").click();
+  await expect(drawer(page)).toBeVisible();
+
+  await drawer(page)
+    .getByRole("radiogroup", { name: "Priority" })
+    .getByRole("radio", { name: "Urgent" })
+    .click();
+  await drawer(page).getByRole("button", { name: "Due date: none" }).click();
+  await page
+    .getByRole("dialog", { name: "Choose a due date" })
+    .getByRole("button", { name: /December 20, 2026/ })
+    .click();
+  const description = drawer(page).getByRole("textbox", { name: "Description" });
+  await description.fill("Cover the drawer and the due dates.");
+  await titleField(page).focus();
+  await drawer(page).getByRole("button", { name: "Status: To Do" }).click();
+  await page.getByRole("menuitemradio", { name: "In Review" }).click();
+
+  await settled(page);
+  await page.reload();
+
+  // The drawer is still in the URL, so it opens again with the saved values.
+  await expect(drawer(page).getByRole("textbox", { name: "Description" })).toHaveValue(
+    "Cover the drawer and the due dates.",
+  );
+  await expect(
+    drawer(page).getByRole("radiogroup", { name: "Priority" }).getByRole("radio", {
+      name: "Urgent",
+    }),
+  ).toHaveAttribute("aria-checked", "true");
+  await closeDrawer(page);
+  const saved = column(page, "In Review").getByRole("article", { name: "Draft release notes" });
+  await expect(saved).toContainText("Urgent");
+  await expect(saved).toContainText("Dec 20");
+});
+
+test("a due date shows on the card", async ({ page }) => {
+  await page.goto("/");
+  await expect(card(page, "Plan customer interviews")).toContainText("Dec 24");
+});
+
+test("a failed save puts the field back and offers Retry", async ({ page, tasks }) => {
+  await page.goto("/");
+  await cardTitle(page, "Draft release notes").click();
+  const priority = drawer(page).getByRole("radiogroup", { name: "Priority" });
+  await expect(priority.getByRole("radio", { name: "Low" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  tasks.failNextWrite();
+
+  await priority.getByRole("radio", { name: "High" }).click();
+
+  // Found by CSS: while the drawer is open, the toasts are hidden from the accessibility tree.
+  const alert = page.locator("[role=alert]");
+  await expect(alert).toHaveText(/Could not save the change\. Retry in a moment\./);
+  await expect(priority.getByRole("radio", { name: "Low" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.locator("body")).not.toContainText(RAW_SERVER_TEXT);
+
+  // A press on the toast also counts as outside the drawer, which closes it.
+  await alert.locator("button", { hasText: "Retry" }).click();
+  await expect
+    .poll(() => tasks.rows.find((row) => row.title === "Draft release notes")?.priority)
+    .toBe("high");
+  await expect(drawer(page)).toBeHidden();
+  await expect(card(page, "Draft release notes")).toContainText("High");
+});
+
+test("Back closes the drawer and focus returns to the card", async ({ page }) => {
+  await page.goto("/");
+  await cardTitle(page, "Draft release notes").click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(page).toHaveURL(/\?task=/);
+
+  await page.goBack();
+
+  await expect(drawer(page)).toBeHidden();
+  await expect(page).not.toHaveURL(/\?task=/);
+  await expect(cardTitle(page, "Draft release notes")).toBeFocused();
+});
+
+test("a bad ?task= value loads the board with no drawer and a clean URL", async ({ page }) => {
+  await page.goto("/?task=not-a-task");
+
+  await expect(card(page, "Draft release notes")).toBeVisible();
+  await expect(page).not.toHaveURL(/\?task=/);
+  await expect(drawer(page)).toBeHidden();
+  await expect(page.locator("body")).not.toContainText("not-a-task");
+});
