@@ -719,6 +719,19 @@ describe("BoardPage filters and summary", () => {
     expect(within(board()).getAllByRole("article")).toHaveLength(2);
   });
 
+  it("keeps the open task on the board even when the filters would hide it", () => {
+    state.tasks = [urgent, low];
+    renderPage(`/?f=urgent&task=${low.id}`);
+    expect(document.querySelector(`[data-task-id="${low.id}"]`)).not.toBeNull();
+    expect(document.querySelectorAll("[data-task-id]")).toHaveLength(2);
+  });
+
+  it("hides a filtered-out task once no drawer is open", () => {
+    state.tasks = [urgent, low];
+    renderPage("/?f=urgent");
+    expect(document.querySelector(`[data-task-id="${low.id}"]`)).toBeNull();
+  });
+
   it("shows the empty board, not No matches, when there are no tasks at all", () => {
     renderPage("/?q=nothing-like-this");
     expect(screen.getByRole("heading", { name: "Your board is empty" })).toBeInTheDocument();

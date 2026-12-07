@@ -8,9 +8,11 @@ import { NO_FILTERS } from "../../src/lib/filters";
 const TASK = "00000000-0000-4000-8000-000000000001";
 const LABEL = "00000000-0000-4000-8000-0000000000aa";
 
-function setup(initial: string) {
+function setup(initial: string, state: unknown = null) {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={[initial]}>{children}</MemoryRouter>
+    <MemoryRouter initialEntries={[{ pathname: "/", search: initial.slice(1), state }]}>
+      {children}
+    </MemoryRouter>
   );
   return renderHook(
     () => ({
@@ -103,5 +105,14 @@ describe("useBoardFilters", () => {
     });
     expect(result.current.hook.filters.text).toBe("Alp");
     expect(new URLSearchParams(result.current.location.search).get("q")).toBe("Alp");
+  });
+
+  it("keeps the entry's state when typing replaces it, so an open task stays marked", () => {
+    const { result } = setup(`/?task=${TASK}`, { openedTask: TASK });
+    act(() => {
+      result.current.hook.update({ ...NO_FILTERS, text: "b" });
+    });
+    expect(result.current.type).toBe("REPLACE");
+    expect(result.current.location.state).toEqual({ openedTask: TASK });
   });
 });
