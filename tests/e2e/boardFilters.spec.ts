@@ -92,6 +92,8 @@ test("Back undoes a quick filter, and typing does not add history", async ({ pag
   await expect(shownTitles(page)).toHaveCount(3);
   await titleFilter(page).pressSequentially("Alp");
   await expect(shownTitles(page)).toHaveText(["Alpha outage"]);
+  // A person cannot press Back within the moment the address takes to catch up.
+  await expect(page).toHaveURL(/[?&]q=Alp(&|$)/);
 
   await page.goBack();
 
