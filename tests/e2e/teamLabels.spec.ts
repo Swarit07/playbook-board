@@ -125,8 +125,10 @@ async function pickFor(page: Page, title: string, which: "assignees" | "labels",
     const search = page.getByRole("combobox", { name: `Search ${which}` });
     await expect(search).toBeFocused();
     await page.keyboard.type(name);
-    // Only once the list has settled on the one row the name matches, or the row to create it.
-    const only = page.getByRole("option");
+    await expect(search).toHaveValue(name);
+    // The one row for the whole name, the person's or the one that creates it; a row for part of
+    // the name, left from typing, never matches.
+    const only = page.getByRole("option").filter({ hasText: name });
     await expect(only).toHaveCount(1);
     const creating = (await only.textContent())?.includes("Create") ?? false;
     await only.click();
