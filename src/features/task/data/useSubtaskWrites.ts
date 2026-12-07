@@ -315,10 +315,9 @@ export function useSubtaskWrites(): SubtaskWrites {
           return previous !== undefined && latest(id) ? [{ id, position: previous }] : [];
         }),
       );
+      // Some of a re-space's rows may have been saved: the list is refetched, like after any
+      // write, once no other write holds it, so a refetch never lands between queued writes.
       if (missing) drop(client, subtaskId);
-      // Some of a re-space's rows may have been saved, or the moved row is gone: show what the
-      // server holds now rather than once the other writes settle.
-      if (missing || plan.length > 1) void client.invalidateQueries({ queryKey: listKey });
       if (isPendingDelete(client, taskId)) return;
       if (missing) {
         if (wasShown) failureToast(SUBTASK_COPY.move, error, () => undefined);

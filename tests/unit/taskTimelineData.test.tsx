@@ -1226,7 +1226,7 @@ describe("subtask moves", () => {
     expect(order(view)).toEqual([A, B, C]);
   });
 
-  it("a failed re-space restores every row it moved, refetches at once, and Retry plans again", async () => {
+  it("a failed re-space restores its rows, refetches once the writes after it settle, and Retry plans again", async () => {
     crowd();
     const view = await mountBoard();
     const later = deferred<undefined>();
@@ -1241,6 +1241,8 @@ describe("subtask moves", () => {
       }
       return undefined;
     };
+    const listReads = () =>
+      server.calls.filter((c) => c.table === "subtasks" && c.op === "select" && !c.filters.length);
     act(() => {
       writes(view).move(T1, C, between);
       writes(view).rename(T1, A, "Outline, again");
@@ -1249,14 +1251,19 @@ describe("subtask moves", () => {
       expect(lastToast(view)?.action).toBeDefined();
     });
     expect(toastText(view)).toEqual(["Could not move the subtask. Retry in a moment."]);
-    // The rename still holds its write, yet the list already shows what the server holds: the
-    // moved row was saved, its neighbour was not.
-    await waitFor(() => {
-      expect(shownRow(view, C)?.position).toBe(2000);
+    // The rename still holds its write, so the list is not read between the two: it shows the
+    // move undone until the rename settles.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
+    expect(listReads()).toEqual([]);
+    expect(shownRow(view, C)?.position).toBe(3000);
     later.resolve(undefined);
     await settled();
+    // Then the list shows what the server holds: the moved row was saved, its neighbour was not.
+    expect(listReads()).toHaveLength(1);
+    expect(shownRow(view, C)?.position).toBe(2000);
+    expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
     server.calls.length = 0;
     act(() => {
       lastToast(view)?.action?.onAction();
