@@ -32,22 +32,46 @@ function updated(id: unknown, returning?: string): Result {
   return returning ? ok([{ id }]) : ok(null, 204);
 }
 
+/** The signal each write was sent with, in order. */
+const signals: AbortSignal[] = [];
+
+/**
+ * Sends a write with its signal, as postgrest-js does: an abort settles the request at once as a
+ * response with status 0 and an empty code (see "postgrest-js reports an aborted write" below).
+ */
+function sendWith(send: () => Promise<Result>) {
+  return {
+    abortSignal: (signal: AbortSignal): Promise<Result> => {
+      signals.push(signal);
+      const aborted = new Promise<Result>((resolve) => {
+        signal.addEventListener("abort", () => {
+          resolve({ data: null, error: { code: "", message: RAW }, status: 0 });
+        });
+      });
+      return Promise.race([send(), aborted]);
+    },
+  };
+}
+
 const fakeClient = {
   from: (table: string) => {
     if (table !== "tasks") throw new Error(`unexpected table ${table}`);
     return {
       select: (columns: string) => ({
         order: () => handlers.select(),
-        eq: (_column: string, id: unknown) => handlers.lookup(columns, id),
+        eq: (_column: string, id: unknown) => sendWith(() => handlers.lookup(columns, id)),
       }),
       insert: (row: Record<string, unknown>) => ({
-        select: () => ({ single: () => handlers.insert(row) }),
+        select: () => ({
+          abortSignal: (signal: AbortSignal) => ({
+            single: () => sendWith(() => handlers.insert(row)).abortSignal(signal),
+          }),
+        }),
       }),
       update: (values: Record<string, unknown>) => ({
         eq: (_column: string, id: unknown) => ({
-          select: (columns: string) => handlers.update(values, id, columns),
-          then: <T,>(onFulfilled: (result: Result) => T, onRejected?: (reason: unknown) => T) =>
-            handlers.update(values, id).then(onFulfilled, onRejected),
+          select: (columns: string) => sendWith(() => handlers.update(values, id, columns)),
+          ...sendWith(() => handlers.update(values, id)),
         }),
       }),
     };
@@ -59,6 +83,7 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { useCreateTask } = await import("../../src/features/board/data/useCreateTask");
 const { useMoveTask } = await import("../../src/features/board/data/useMoveTask");
+const { WRITE_TIMEOUT_MS } = await import("../../src/features/board/data/api");
 
 /** The board observes the task list, so invalidation refetches it. */
 function useBoard() {
@@ -120,6 +145,7 @@ const consoleCalls: (() => unknown[][])[] = [];
 beforeEach(() => {
   client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
+  signals.length = 0;
   handlers.select.mockReset().mockResolvedValue(ok([]));
   handlers.insert.mockReset();
   handlers.lookup.mockReset().mockImplementation((_columns, id) => Promise.resolve(ok([{ id }])));
@@ -716,6 +742,210 @@ describe("useMoveTask", () => {
     await waitFor(() => {
       expect(handlers.update).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("a write that never answers", () => {
+  const never = () => new Promise<Result>(() => undefined);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function waitOutTheTimeout() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+    });
+  }
+
+  /** A table that keeps what was written, for writes whose answer is lost. */
+  function serverTable(rows: Task[]) {
+    const stored = structuredClone(rows);
+    handlers.select.mockImplementation(() => Promise.resolve(ok(structuredClone(stored))));
+    return stored;
+  }
+
+  it("times out into rollback and the offline toast, then the next queued write is sent", async () => {
+    const before = [task(ID.a, "todo", 1000), task(ID.b, "todo", 2000)];
+    seed(before);
+    const snapshot = structuredClone(before);
+    handlers.update.mockImplementationOnce(never);
+    const { result } = renderHook(() => useMoveTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "done", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      result.current({ id: ID.b, status: "in_review", position: 1000 });
+    });
+    await act(async () => {
+      // shouldAdvanceTime also lets real time through, so stop well short of the deadline.
+      await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS - 1000);
+    });
+    expect(handlers.update).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the move. Check your connection and retry.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(cached()?.find((t) => t.id === ID.a)).toEqual(snapshot[0]);
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(handlers.update.mock.calls[1]?.slice(0, 2)).toEqual([
+      { status: "in_review", position: 1000 },
+      ID.b,
+    ]);
+  });
+
+  it.each([
+    ["answered", () => Promise.resolve(updated(ID.a, "id"))],
+    ["refused", () => Promise.resolve(failure(500))],
+  ])("clears its timer once the write is %s", async (_case, answer) => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockImplementationOnce(answer);
+    const { result } = renderHook(() => useMoveTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "done", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+    await waitOutTheTimeout();
+
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+  });
+
+  it("sends every write with its own deadline: create, read-back, move and re-space", async () => {
+    seed([task(ID.a, "todo", 1000), task(ID.b, "done", 1000), task(ID.c, "done", 1000 + 4e-7)]);
+    handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
+    const { result } = renderHook(() => ({ create: useCreateTask(), move: useMoveTask() }), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.create({ status: "todo" });
+      result.current.move({ id: ID.a, status: "done", position: 1000 + 2e-7 });
+    });
+
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(handlers.lookup).toHaveBeenCalledTimes(1);
+    expect(signals).toHaveLength(4);
+    expect(new Set(signals).size).toBe(4);
+  });
+
+  it("times out a create's read-back like any other write, with Retry", async () => {
+    seed([]);
+    handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
+    handlers.lookup.mockImplementationOnce(never);
+    const { result } = renderHook(() => useCreateTask(), { wrapper });
+
+    act(() => {
+      result.current({ status: "todo" });
+    });
+    await waitFor(() => {
+      expect(handlers.lookup).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not create the task. Check your connection and retry.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(cached()).toEqual([]);
+  });
+
+  it("ends a move that was saved but timed out in the right place after Retry", async () => {
+    const stored = serverTable([task(ID.a, "todo", 1000), task(ID.b, "done", 1000)]);
+    seed(structuredClone(stored));
+    const write = (values: Record<string, unknown>, id: unknown) => {
+      const row = stored.find((t) => t.id === id);
+      if (row) Object.assign(row, values);
+    };
+    handlers.update
+      .mockImplementationOnce((values, id) => {
+        write(values, id);
+        return never();
+      })
+      .mockImplementation((values, id, returning) => {
+        write(values, id);
+        return Promise.resolve(updated(id, returning));
+      });
+    const { result } = renderHook(() => useBoard(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "done", position: 2000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+    await screen.findByRole("alert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(handlers.update.mock.calls[1]?.[0]).toEqual({ status: "done", position: 2000 });
+    await waitFor(() => {
+      expect(cached()).toEqual(stored);
+    });
+    expect(stored.find((t) => t.id === ID.a)).toMatchObject({ status: "done", position: 2000 });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("ends a create that was saved but timed out as saved after Retry", async () => {
+    const stored = serverTable([]);
+    seed([]);
+    handlers.insert.mockImplementationOnce((row) => {
+      stored.push({ ...task(String(row.id), "todo", Number(row.position)), number: 1 });
+      return never();
+    });
+    const { result } = renderHook(
+      () => {
+        useTasks();
+        return useCreateTask();
+      },
+      { wrapper },
+    );
+
+    let created!: Task;
+    act(() => {
+      created = result.current({ status: "todo" });
+    });
+    await waitFor(() => {
+      expect(handlers.insert).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+    await screen.findByRole("alert");
+
+    handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(handlers.lookup).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(cached()).toEqual(stored);
+    });
+    expect(cached()?.[0]).toMatchObject({ id: created.id, number: 1 });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
