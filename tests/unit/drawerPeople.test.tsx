@@ -68,7 +68,7 @@ describe("TaskDrawer assignees and labels", () => {
     const block = due.parentElement as HTMLElement;
     const labels = [...block.children].map((child) => child.textContent);
     expect(
-      labels.filter((text) => ["Priority", "Due", "Assignees", "Labels"].includes(text ?? "")),
+      labels.filter((text) => ["Priority", "Due", "Assignees", "Labels"].includes(text)),
     ).toEqual(["Priority", "Due", "Assignees", "Labels"]);
     expect(within(block).getByRole("combobox", { name: "Assignees: Ada One" })).toBeInTheDocument();
     expect(within(block).getByRole("combobox", { name: "Labels: none" })).toBeInTheDocument();
