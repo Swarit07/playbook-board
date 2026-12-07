@@ -202,6 +202,16 @@
   --command-list-height: 360px;
   --command-search-height: 54px;
   --rim-width: 40%; /* the light streak that crosses the menu's top edge on open */
+  --insights-widget-min-height: 220px;
+  --insights-flow-min-height: 180px; /* the Flow well */
+  --insights-flow-bar-max: 120px; /* the tallest column's bar */
+  --insights-flow-bar-min: 6px; /* an empty column still shows a sliver */
+  --insights-meter-height: 8px; /* Completion's bar */
+  --insights-label-bar-height: 6px;
+  --insights-label-name-width: 76px;
+  --insights-label-bar: linear-gradient(90deg, var(--text-faint), var(--text-2));
+  --insights-mix-height: 14px; /* Priority mix's stacked bar */
+  --insights-date-width: 46px; /* Due next's date column */
   --target-min: 24px;
   --target-touch: 44px;
   --breakpoint-phone: 768px; /* reference only: custom properties cannot be used in media queries */
