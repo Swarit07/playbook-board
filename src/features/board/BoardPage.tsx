@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { PlusIcon } from "../../components/icons";
 import { OfflineBanner } from "../../components/OfflineBanner";
@@ -16,6 +16,7 @@ import { useBoardPeople } from "./boardPeople";
 import { BoardSummary } from "./components/BoardSummary";
 import { FilterBar } from "./components/FilterBar";
 import { NoMatches } from "./components/NoMatches";
+import "./components/skeleton.css";
 import { Board, type TaskStatus } from "./components/Board";
 import { DemoDataTag } from "./components/DemoDataTag";
 import { EmptyBoard } from "./components/EmptyBoard";
@@ -207,7 +208,11 @@ export function BoardPage() {
             <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
             {showDemoTag && <DemoDataTag />}
           </div>
-          {!isPending && !loadFailed && <BoardSummary summary={summary} />}
+          {!loadFailed && (
+            <WhileLoading loading={isPending} shimmer={false}>
+              <BoardSummary summary={summary} />
+            </WhileLoading>
+          )}
         </div>
         <button
           type="button"
@@ -221,13 +226,18 @@ export function BoardPage() {
         </button>
       </div>
       {online ? null : <OfflineBanner />}
-      {!isPending && !loadFailed && !empty && (
+      {/* Shown on an empty board too, so the board below stays put when the sample arrives. */}
+      {!loadFailed && (
         <div className="grid grid-cols-12 gap-3.5">
           <div className="col-span-12 md:col-span-5 [&>section]:h-full">
-            <OpenTasksPane tasks={tasks} today={today} />
+            <WhileLoading loading={isPending}>
+              <OpenTasksPane tasks={tasks} today={today} />
+            </WhileLoading>
           </div>
           <div className="col-span-12 md:col-span-7 [&>section]:h-full">
-            <DueAheadPane tasks={tasks} today={today} onOpenTask={onOpen} />
+            <WhileLoading loading={isPending}>
+              <DueAheadPane tasks={tasks} today={today} onOpenTask={onOpen} />
+            </WhileLoading>
           </div>
         </div>
       )}
@@ -272,19 +282,23 @@ export function BoardPage() {
           </>
         )}
       </section>
-      {!isPending && !loadFailed && !empty && (
+      {!loadFailed && !empty && (
         <div className="grid grid-cols-12 gap-3.5">
           <div className="col-span-12 md:col-span-7 [&>section]:h-full">
-            <WorkByLabelPane
-              tasks={tasks}
-              labels={people.labels}
-              taskLabels={people.taskLabels}
-              activeLabelIds={filters.labelIds}
-              onToggleLabel={onToggleLabel}
-            />
+            <WhileLoading loading={isPending}>
+              <WorkByLabelPane
+                tasks={tasks}
+                labels={people.labels}
+                taskLabels={people.taskLabels}
+                activeLabelIds={filters.labelIds}
+                onToggleLabel={onToggleLabel}
+              />
+            </WhileLoading>
           </div>
           <div className="col-span-12 md:col-span-5 [&>section]:h-full">
-            <NextUpTable tasks={tasks} today={today} onOpenTask={onOpen} />
+            <WhileLoading loading={isPending}>
+              <NextUpTable tasks={tasks} today={today} onOpenTask={onOpen} />
+            </WhileLoading>
           </div>
         </div>
       )}
@@ -313,6 +327,30 @@ export function BoardPage() {
         onDelete={onDelete}
       />
     </>
+  );
+}
+
+/**
+ * While the board loads, a pane is drawn from no tasks to hold its own size, hidden and inert,
+ * under a shimmer, so nothing moves when the tasks arrive.
+ */
+function WhileLoading({
+  loading,
+  shimmer = true,
+  children,
+}: {
+  loading: boolean;
+  shimmer?: boolean;
+  children: ReactNode;
+}) {
+  if (!loading) return children;
+  return (
+    <div aria-hidden="true" inert className="relative h-full">
+      <div className="invisible h-full">{children}</div>
+      {shimmer && (
+        <div data-skeleton-pane className="skeleton-shimmer absolute inset-0 rounded-pane" />
+      )}
+    </div>
   );
 }
 

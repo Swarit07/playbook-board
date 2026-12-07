@@ -18,7 +18,7 @@ async function box(locator: Locator) {
   return rect;
 }
 
-/** A box measured from the board pane's corner: the panes above it load in later. */
+/** A box measured from the board pane's corner. */
 async function boxInBoard(page: Page, locator: Locator) {
   const [rect, pane] = await Promise.all([
     box(locator),
@@ -40,13 +40,18 @@ test("the skeleton and the loaded board share the same column box", async ({ pag
   const skeletonColumn = page.locator("[data-skeleton-column]").first();
   await expect(skeletonColumn).toBeVisible();
   const before = await boxInBoard(page, skeletonColumn);
+  const paneBefore = await box(page.getByRole("region", { name: "Board" }));
 
   load.release();
   const loadedColumn = column(page, "To Do");
   await expect(loadedColumn).toBeVisible();
   const after = await boxInBoard(page, loadedColumn);
+  const paneAfter = await box(page.getByRole("region", { name: "Board" }));
 
   expect(after).toEqual(before);
+  // The panes above the board hold their space while loading, so the board does not jump.
+  expect(paneAfter.y).toBe(paneBefore.y);
+  expect(paneAfter.x).toBe(paneBefore.x);
 });
 
 test("a card moves across all four columns by keyboard alone", async ({ page, tasks }) => {
