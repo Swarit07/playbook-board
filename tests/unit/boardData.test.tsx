@@ -21,6 +21,7 @@ const failure = (status: number, code = ""): Result => ({
 
 const handlers = {
   select: vi.fn<() => Promise<Result>>(),
+  lookup: vi.fn<(columns: string, id: unknown) => Promise<Result>>(),
   insert: vi.fn<(row: Record<string, unknown>) => Promise<Result>>(),
   update:
     vi.fn<(values: Record<string, unknown>, id: unknown, returning?: string) => Promise<Result>>(),
@@ -35,7 +36,10 @@ const fakeClient = {
   from: (table: string) => {
     if (table !== "tasks") throw new Error(`unexpected table ${table}`);
     return {
-      select: () => ({ order: () => handlers.select() }),
+      select: (columns: string) => ({
+        order: () => handlers.select(),
+        eq: (_column: string, id: unknown) => handlers.lookup(columns, id),
+      }),
       insert: (row: Record<string, unknown>) => ({
         select: () => ({ single: () => handlers.insert(row) }),
       }),
@@ -118,6 +122,7 @@ beforeEach(() => {
   client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
   handlers.select.mockReset().mockResolvedValue(ok([]));
   handlers.insert.mockReset();
+  handlers.lookup.mockReset().mockImplementation((_columns, id) => Promise.resolve(ok([{ id }])));
   handlers.update
     .mockReset()
     .mockImplementation((_values, id, returning) => Promise.resolve(updated(id, returning)));
@@ -263,6 +268,22 @@ describe("useCreateTask after a lost answer", () => {
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(cached()).toHaveLength(1);
+  });
+
+  it("treats a duplicate id it cannot read back as missing, without Retry", async () => {
+    seed([]);
+    handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
+    handlers.lookup.mockResolvedValueOnce(ok([]));
+    const { result } = renderHook(() => useCreateTask(), { wrapper });
+
+    act(() => {
+      result.current({ status: "todo" });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not create the task. Reload the page, then try again.");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(cached()).toEqual([]);
   });
 });
 
@@ -488,6 +509,75 @@ describe("useMoveTask", () => {
     expect(handlers.update.mock.calls.filter(([values]) => values.status === "done")).toHaveLength(
       1,
     );
+  });
+
+  it("never lets a failed move's Retry overwrite a later move of the same card", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.select.mockResolvedValue(ok([task(ID.a, "in_review", 1000)]));
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => ({ move: useBoard(), toasts: useToasts() }), { wrapper });
+
+    act(() => {
+      result.current.move({ id: ID.a, status: "done", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      result.current.move({ id: ID.a, status: "in_review", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    held.resolve(failure(503));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    for (const toast of result.current.toasts) {
+      act(() => {
+        toast.action?.onAction();
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const written = handlers.update.mock.calls
+      .slice(1)
+      .map(([values]) => values.status as string | undefined);
+    expect(written).toEqual(["in_review"]);
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(cached()?.[0]).toMatchObject({ status: "in_review" });
+  });
+
+  it("builds a Retry's plan from the board after a neighbour has moved", async () => {
+    seed([task(ID.a, "todo", 1000), task(ID.b, "done", 1000), task(ID.c, "done", 1000 + 4e-7)]);
+    handlers.update.mockResolvedValueOnce(failure(503));
+    handlers.select.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useMoveTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, status: "done", position: 1000 + 2e-7 });
+    });
+    await screen.findByRole("alert");
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+
+    act(() => {
+      result.current({ id: ID.c, status: "in_progress", position: 1000 });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(3);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(4);
+    });
+    expect(handlers.update.mock.calls[3]).toEqual([
+      { status: "done", position: 1000 + 2e-7 },
+      ID.a,
+      "id",
+    ]);
   });
 
   it("re-plans a Retry from the board as it is now", async () => {

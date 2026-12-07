@@ -16,6 +16,10 @@ import { moveTaskInputSchema, type MoveTaskInput } from "./schemas";
 interface MoveRequest {
   input: MoveTaskInput;
   plan: PositionUpdate[];
+  /** The card's move count when this move started. */
+  attempt: number;
+  /** Set when the failure path has already refetched the task list. */
+  refetched: boolean;
 }
 
 /** How many times each card has been moved, so a failure's Retry knows when it is out of date. */
@@ -24,7 +28,15 @@ const moveCounts = new Map<string, number>();
 const failureToasts = new Map<string, number>();
 
 function request(input: MoveTaskInput): MoveRequest {
-  return { input, plan: planMove([], input) };
+  return { input, plan: planMove([], input), attempt: 0, refetched: false };
+}
+
+function closeFailureToast(taskId: string) {
+  const open = failureToasts.get(taskId);
+  if (open !== undefined) {
+    dismissToast(open);
+    failureToasts.delete(taskId);
+  }
 }
 
 /** Returns a function that moves a card at once and saves it. */
@@ -36,32 +48,36 @@ export function useMoveTask(): (input: MoveTaskInput) => void {
     mutationFn: ({ plan }: MoveRequest) => updateTaskPositions(plan),
     onMutate: (move) => {
       const { id } = move.input;
-      moveCounts.set(id, (moveCounts.get(id) ?? 0) + 1);
-      const openToast = failureToasts.get(id);
-      if (openToast !== undefined) {
-        dismissToast(openToast);
-        failureToasts.delete(id);
-      }
+      move.attempt = (moveCounts.get(id) ?? 0) + 1;
+      moveCounts.set(id, move.attempt);
+      closeFailureToast(id);
       return writeOptimistically(client, (tasks) => {
         move.plan = planMove(tasks, move.input);
         return applyPositionUpdates(tasks, move.plan);
       });
     },
-    onError: (error, { input, plan }, snapshot) => {
+    onError: (error, move, snapshot) => {
+      const { input, plan, attempt } = move;
       const { id } = input;
+      // The card has been moved again since this move started. That later move decides where the
+      // card is; rolling back or offering Retry here would undo it. The refetch after the last
+      // move settles shows what the server holds.
+      if (moveCounts.get(id) !== attempt) return;
+
       const missing = error instanceof TaskMissingError;
-      const attempt = moveCounts.get(id);
       const retry = () => {
         if (moveCounts.get(id) === attempt) mutate(request(input));
       };
+      closeFailureToast(id);
       failureToasts.set(id, rollBack(client, snapshot, error, "move", missing ? null : retry));
       // Some of a re-space's rows may have been written, or the card is gone: show what the
       // server now holds.
-      if (missing || plan.length > 1)
+      if (missing || plan.length > 1) {
+        move.refetched = true;
         void client.invalidateQueries({ queryKey: queryKeys.tasks() });
+      }
     },
-    onSettled: (_data, error, { input, plan }) => {
-      const refetched = error !== null && (error instanceof TaskMissingError || plan.length > 1);
+    onSettled: (_data, _error, { input, refetched }) => {
       invalidateAfter(client, input.id, refetched);
     },
   });
