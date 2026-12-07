@@ -11,8 +11,8 @@ export const FIXTURE_LOAD_DELAY_MS = 600;
 
 const seed: [TaskStatus, string, string][] = [
   ["todo", "Write onboarding checklist", "normal"],
-  ["todo", "Draft release notes for the next update", "low"],
-  ["todo", "Interview three customers about reporting", "high"],
+  ["todo", "Draft release notes", "low"],
+  ["todo", "Plan customer interviews", "high"],
   ["in_progress", "Redesign the settings page", "urgent"],
   ["in_progress", "Add CSV export to reports", "normal"],
   ["in_review", "Update pricing page copy", "high"],

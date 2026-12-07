@@ -25,7 +25,11 @@ interface TaskCardProps {
  */
 export function TaskCard({ task, previous, next, done, onMove, onOpen }: TaskCardProps) {
   const titleId = useId();
-  const arrowClass = "relative z-10 bg-(--control-fill) text-fg-2";
+  // The arrows (24 px, 44 px on touch) overhang the 18 px top row so the card keeps its height.
+  // On touch only the hit area grows; the visible shape stays 24 px.
+  const arrowClass = "relative z-10 -my-0.75 bg-transparent text-fg-2 pointer-coarse:-my-3.25";
+  const arrowShape =
+    "grid size-(--target-min) place-items-center rounded-control bg-(--control-fill)";
 
   return (
     <article
@@ -45,7 +49,9 @@ export function TaskCard({ task, previous, next, done, onMove, onOpen }: TaskCar
                 onMove("previous");
               }}
             >
-              <ChevronLeftIcon />
+              <span className={arrowShape}>
+                <ChevronLeftIcon />
+              </span>
             </IconButton>
           )}
           {next && (
@@ -57,7 +63,9 @@ export function TaskCard({ task, previous, next, done, onMove, onOpen }: TaskCar
                 onMove("next");
               }}
             >
-              <ChevronRightIcon />
+              <span className={arrowShape}>
+                <ChevronRightIcon />
+              </span>
             </IconButton>
           )}
         </div>

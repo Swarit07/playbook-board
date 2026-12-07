@@ -36,7 +36,7 @@ export function Column({ status, tasks, previous, next, onCreate, onMove, onOpen
         <IconButton
           label={`Add task to ${status.name}`}
           onClick={onCreate}
-          className="ml-auto size-6.5 bg-transparent text-fg-2"
+          className="ml-auto size-6.5 bg-transparent text-fg-2 pointer-coarse:-my-2.5"
         >
           <PlusIcon />
         </IconButton>
