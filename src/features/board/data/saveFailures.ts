@@ -39,7 +39,8 @@ function storeOf(client: QueryClient): Store {
 function publish(store: Store) {
   const latest = new Map<string, SaveError>();
   for (const [id, list] of store.failures) {
-    const last = list.at(-1);
+    // A notice never hides a failure that Retry can still fix.
+    const last = list.findLast((failure) => failure.onRetry !== undefined) ?? list.at(-1);
     if (last) {
       const { message, onRetry } = last;
       latest.set(id, onRetry ? { message, onRetry } : { message });

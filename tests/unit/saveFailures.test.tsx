@@ -68,6 +68,16 @@ describe("saveFailures", () => {
       expect(view.result.current?.onRetry).toBeTypeOf("function");
     });
 
+    it("does not hide an earlier failure that has a Retry", () => {
+      const client = new QueryClient();
+      const view = watch(client);
+      saveFailures(client).add(TASK, ["assignees:bo"], "Could not save.", vi.fn());
+      saveFailures(client).add(TASK, ["labels:bug:name"], "This label no longer exists.", null);
+      view.rerender();
+      expect(view.result.current?.message).toBe("Could not save.");
+      expect(view.result.current?.onRetry).toBeTypeOf("function");
+    });
+
     it("never counts as an unsaved write for the leave-page prompt", () => {
       const client = new QueryClient();
       const wrapper = ({ children }: { children: ReactNode }) => (
