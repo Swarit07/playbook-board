@@ -17,6 +17,8 @@ export const MEMBER_NAME_MAX = 60;
 /** Label names: 1 to 40 characters. */
 export const LABEL_NAME_MAX = 40;
 
-/** Whether two names are the same for uniqueness: labels are unique ignoring case. */
-export const sameName = (a: string, b: string) =>
-  a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+/**
+ * Whether two names are the same for uniqueness: labels are unique ignoring case. Lowercased
+ * without the browser's locale, closer to the database's lower(); the database stays the judge.
+ */
+export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

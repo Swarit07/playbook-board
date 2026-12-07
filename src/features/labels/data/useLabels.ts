@@ -68,11 +68,17 @@ const TASK_LABELS: JoinConfig = {
   newRow: newLabelSchema,
   uniqueNames: true,
   copy: {
-    set: { failed: "Could not save the labels.", gone: "That label no longer exists." },
-    create: { failed: "Could not create the label.", gone: "That label no longer exists." },
+    set: {
+      failed: "Could not save all of the label changes.",
+      gone: "A label in this change no longer exists, so it was not fully saved.",
+    },
+    create: {
+      failed: "Could not create the label.",
+      gone: "A label in this change no longer exists, so it was not fully saved.",
+    },
     attach: {
       failed: "Could not add the new label to the task.",
-      gone: "That label no longer exists.",
+      gone: "A label in this change no longer exists, so it was not fully saved.",
     },
   },
   api: {

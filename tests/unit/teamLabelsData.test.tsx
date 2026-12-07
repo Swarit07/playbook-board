@@ -478,7 +478,9 @@ describe("member writes", () => {
     // restores Bo only, never the removed Ada, and nothing has refetched yet to hide it.
     assignment.resolve(failure(503));
     await waitFor(() => {
-      expect(toastText(view)).toContain("Could not save the assignees. Retry in a moment.");
+      expect(toastText(view)).toContain(
+        "Could not save all of the assignee changes. Retry in a moment.",
+      );
     });
     expect(assigned(view, T2)).toEqual([BO]);
     expect(names(view)).not.toContain("Ada");
@@ -653,7 +655,9 @@ describe("join writes", () => {
     await settled();
     // The delete of Ada landed, the insert of Cy did not: the card shows what the server holds.
     expect(assigned(view, T2)).toEqual([BO]);
-    expect(lastToast(view)?.message).toBe("Could not save the assignees. Retry in a moment.");
+    expect(lastToast(view)?.message).toBe(
+      "Could not save all of the assignee changes. Retry in a moment.",
+    );
     act(() => {
       lastToast(view)?.action?.onAction();
     });
@@ -682,7 +686,7 @@ describe("join writes", () => {
     });
     await waitFor(() => {
       expect(lastToast(view)?.message).toBe(
-        "Could not save the labels. Check your connection and retry.",
+        "Could not save all of the label changes. Check your connection and retry.",
       );
     });
     vi.useRealTimers();
@@ -710,7 +714,9 @@ describe("join writes", () => {
       view.result.current.assigneeWrites.set(T2, [ADA, BO, CY]);
     });
     await settled();
-    expect(lastToast(view)?.message).toBe("That person no longer exists.");
+    expect(lastToast(view)?.message).toBe(
+      "A person in this change no longer exists, so it was not fully saved.",
+    );
     expect(lastToast(view)?.action).toBeUndefined();
     expect(assigned(view, T2)).toEqual([ADA, BO].sort());
   });
@@ -838,5 +844,209 @@ describe("create and attach", () => {
     await settled();
     expect(names(view)).toContain("Dee");
     expect(assigned(view, T1)).toHaveLength(2);
+  });
+});
+
+describe("before the lists load", () => {
+  /** Mounts with one table's first load held open, or failing. */
+  async function mountWith(table: string, answer: () => Promise<Result> | Result) {
+    server.state.intercept = (call) =>
+      call.table === table && call.op === "select" ? answer() : undefined;
+    const view = renderHook(useEverything, { wrapper });
+    await waitFor(() => {
+      expect(view.result.current.taskLabels.isPending).toBe(false);
+    });
+    return view;
+  }
+
+  for (const [table, how] of [
+    ["team_members", "still loading"],
+    ["team_members", "failed"],
+    ["labels", "still loading"],
+    ["labels", "failed"],
+    ["task_assignees", "still loading"],
+  ] as const) {
+    it(`sends nothing while ${table} is ${how}`, async () => {
+      const view = await mountWith(table, () =>
+        how === "failed" ? failure(500) : new Promise<Result>(() => undefined),
+      );
+      if (how === "failed") {
+        await waitFor(
+          () => {
+            const state =
+              table === "labels" ? view.result.current.labels : view.result.current.members;
+            expect(state.error).not.toBeNull();
+          },
+          { timeout: 4000 },
+        );
+      }
+      server.calls.length = 0;
+      const people = table !== "labels";
+      act(() => {
+        if (people) {
+          view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+          expect(view.result.current.assigneeWrites.createAndAttach(T1, "Dee")).toBe(false);
+        } else {
+          view.result.current.taskLabelWrites.set(T1, [BUG, UI]);
+          expect(view.result.current.taskLabelWrites.createAndAttach(T1, "Docs")).toBe(false);
+        }
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(server.writes()).toEqual([]);
+      expect(server.db.task_assignees.filter((r) => r.task_id === T1)).toHaveLength(1);
+      expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(1);
+    });
+  }
+});
+
+describe("create and attach that timed out after saving", () => {
+  for (const kind of ["members", "labels"] as const) {
+    it(`Retry attaches the saved ${kind === "members" ? "member" : "label"} once`, async () => {
+      const view = await mount();
+      const table = kind === "members" ? "team_members" : "labels";
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      once(isWrite(table, "insert"), () => {
+        const row = server.calls.at(-1)?.values as Record<string, string>;
+        server.db[table].push({ ...row, created_at: "2026-12-09T00:00:00Z" });
+        return new Promise<Result>(() => undefined);
+      });
+      act(() => {
+        if (kind === "members") view.result.current.assigneeWrites.createAndAttach(T1, "Dee");
+        else view.result.current.taskLabelWrites.createAndAttach(T1, "Docs");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+      });
+      await waitFor(() => {
+        expect(lastToast(view)?.action).toBeDefined();
+      });
+      vi.useRealTimers();
+      await settled();
+      // The refetch lists the saved row; Retry now attaches it.
+      act(() => {
+        lastToast(view)?.action?.onAction();
+      });
+      await settled();
+      const joins = kind === "members" ? server.db.task_assignees : server.db.task_labels;
+      const name = kind === "members" ? "Dee" : "Docs";
+      const saved = server.db[table].filter((r) => r.name === name);
+      expect(saved).toHaveLength(1);
+      const column = kind === "members" ? "member_id" : "label_id";
+      expect(joins.filter((r) => r.task_id === T1 && r[column] === saved[0]?.id)).toHaveLength(1);
+      expect(kind === "members" ? assigned(view, T1) : labelled(view, T1)).toContain(saved[0]?.id);
+    });
+  }
+
+  it("the create Retry does nothing for a task waiting to be deleted", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "insert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.createAndAttach(T1, "Dee");
+    });
+    await settled();
+    pendingDeletes(client).set(T1, { phase: "sending" });
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    pendingDeletes(client).remove(T1);
+  });
+});
+
+describe("guards checked before any refetch", () => {
+  /** Holds every later read of `table`, so a wrong rollback stays on screen to be seen. */
+  function holdReadsOf(table: string, failWrite: (call: Call) => boolean) {
+    server.state.intercept = (call) => {
+      if (failWrite(call)) return failure(503);
+      if (call.table === table && call.op === "select" && call.filters.length === 0) {
+        return new Promise<Result>(() => undefined);
+      }
+      return undefined;
+    };
+  }
+
+  it("an old toast's Retry never overwrites a newer set", async () => {
+    const view = await mount();
+    once(isWrite("task_assignees", "upsert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [CY]);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(assigned(view, T1)).toEqual([CY]);
+  });
+
+  it("a stale join failure does not roll back over the newer set", async () => {
+    const view = await mount();
+    const first = deferred<Result>();
+    let reads = 0;
+    server.state.intercept = (call) => {
+      if (call.table !== "task_assignees") return undefined;
+      if (call.op === "select" && call.filters.length > 0 && reads++ === 0) return first.promise;
+      if (call.op === "select" && call.filters.length === 0)
+        return new Promise<Result>(() => undefined);
+      return new Promise<Result>(() => undefined);
+    };
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [CY]);
+    });
+    await waitFor(() => {
+      expect(assigned(view, T1)).toEqual([CY]);
+    });
+    first.resolve(failure(503));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(assigned(view, T1)).toEqual([CY]);
+  });
+
+  it("a failed remove restores assignments only on tasks that still exist", async () => {
+    const view = await mount();
+    client.setQueryData(queryKeys.tasks(), [{ id: T1 }]);
+    holdReadsOf("task_assignees", isWrite("team_members", "delete"));
+    act(() => {
+      view.result.current.memberWrites.remove(ADA);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.message).toBe("Could not remove the person. Retry in a moment.");
+    });
+    expect(assigned(view, T1)).toEqual([ADA]);
+    expect(assigned(view, T2)).toEqual([BO]);
+  });
+
+  it("a create that failed takes its row back out at once", async () => {
+    const view = await mount();
+    holdReadsOf("team_members", isWrite("team_members", "insert"));
+    act(() => {
+      view.result.current.assigneeWrites.createAndAttach(T1, "Dee");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.message).toBe("Could not add the person. Retry in a moment.");
+    });
+    expect(names(view)).toEqual(["Ada", "Bo", "Cy"]);
+    expect(assigned(view, T1)).toEqual([ADA]);
+  });
+});
+
+describe("sameName", () => {
+  it("lowercases without the browser's locale", async () => {
+    const { sameName } = await import("../../src/lib/names");
+    const locale = vi.spyOn(String.prototype, "toLocaleLowerCase");
+    expect(sameName(" INFO ", "info")).toBe(true);
+    expect(locale).not.toHaveBeenCalled();
+    locale.mockRestore();
   });
 });

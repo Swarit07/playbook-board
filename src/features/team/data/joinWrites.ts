@@ -60,9 +60,15 @@ interface SetRequest {
 }
 
 export interface JoinWrites {
-  /** Gives the task exactly these members or labels. Unknown ids are dropped. */
+  /**
+   * Gives the task exactly these members or labels. Unknown ids are dropped. Does nothing until
+   * the list and the join table have loaded.
+   */
   set: (taskId: string, ids: readonly string[]) => void;
-  /** Creates a member or label and adds it to the task. False if the name is invalid or taken. */
+  /**
+   * Creates a member or label and adds it to the task. False if the name is invalid or taken, or
+   * the list and the join table have not loaded.
+   */
   createAndAttach: (taskId: string, name: string) => boolean;
 }
 
@@ -121,6 +127,15 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
     [client, config.listKind, listKey],
   );
 
+  /**
+   * Whether both the list and the join table have loaded. Until they have, nothing is known about
+   * the task's rows, so no write is planned: "not loaded" must never read as "empty".
+   */
+  const loaded = useCallback(
+    () => client.getQueryData(listKey) !== undefined && client.getQueryData(joinKey) !== undefined,
+    [client, joinKey, listKey],
+  );
+
   const { mutate } = useMutation({
     mutationKey: writeKey(kind),
     mutationFn: async (request: SetRequest) => {
@@ -151,15 +166,23 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       if (!latest || isPendingDelete(client, taskId)) return;
       if (row && !created) {
         failureToast(copy.create, error, () => {
-          if (!listOf(client, listKey).some((r) => r.id === row.id)) {
-            const refs = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
-            mutate(request0(taskId, [...refs, row.id], row));
-          }
+          if (!loaded() || isPendingDelete(client, taskId)) return;
+          // A create that timed out may have been saved: the refetch then lists the row, and
+          // only the attach is left. Otherwise the row is sent again with the same id; a
+          // duplicate reads back as saved.
+          const listed = listOf(client, listKey).some((r) => r.id === row.id);
+          const refs = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
+          const desired = refs.includes(row.id) ? refs : [...refs, row.id];
+          mutate(request0(taskId, desired, listed ? undefined : row));
         });
         return;
       }
       failureToast(row ? copy.attach : copy.set, error, () => {
-        if (!isLatest(attemptKey(taskId), request.attempt) || isPendingDelete(client, taskId)) {
+        if (
+          !isLatest(attemptKey(taskId), request.attempt) ||
+          isPendingDelete(client, taskId) ||
+          !loaded()
+        ) {
           return;
         }
         mutate(request0(taskId, known(request.desired)));
@@ -174,13 +197,13 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
   const set = useCallback(
     (taskId: string, ids: readonly string[]) => {
       const parsed = joinSetSchema.safeParse({ taskId, ids });
-      if (!parsed.success || isPendingDelete(client, taskId)) return;
+      if (!parsed.success || isPendingDelete(client, taskId) || !loaded()) return;
       const desired = known(parsed.data.ids);
       const current = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
       if (sameSet(desired, current)) return;
       mutate(request0(taskId, desired));
     },
-    [client, joinKey, known, mutate],
+    [client, joinKey, known, loaded, mutate],
   );
 
   const createAndAttach = useCallback(
@@ -188,14 +211,14 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       const rows = listOf(client, listKey);
       const color = LABEL_COLORS[rows.length % LABEL_COLORS.length];
       const parsed = config.newRow.safeParse({ id: crypto.randomUUID(), name: rawName, color });
-      if (!parsed.success || isPendingDelete(client, taskId)) return false;
+      if (!parsed.success || isPendingDelete(client, taskId) || !loaded()) return false;
       if (!joinSetSchema.safeParse({ taskId, ids: [] }).success) return false;
       if (config.uniqueNames && nameTaken(rows, parsed.data.name)) return false;
       const refs = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
       mutate(request0(taskId, [...refs, parsed.data.id], parsed.data));
       return true;
     },
-    [client, config, joinKey, listKey, mutate],
+    [client, config, joinKey, listKey, loaded, mutate],
   );
 
   return { set, createAndAttach };

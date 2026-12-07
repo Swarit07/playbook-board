@@ -62,11 +62,17 @@ const ASSIGNEES: JoinConfig = {
   newRow: newMemberSchema,
   uniqueNames: false,
   copy: {
-    set: { failed: "Could not save the assignees.", gone: "That person no longer exists." },
-    create: { failed: "Could not add the person.", gone: "That person no longer exists." },
+    set: {
+      failed: "Could not save all of the assignee changes.",
+      gone: "A person in this change no longer exists, so it was not fully saved.",
+    },
+    create: {
+      failed: "Could not add the person.",
+      gone: "A person in this change no longer exists, so it was not fully saved.",
+    },
     attach: {
       failed: "Could not assign the new person to the task.",
-      gone: "That person no longer exists.",
+      gone: "A person in this change no longer exists, so it was not fully saved.",
     },
   },
   api: {
