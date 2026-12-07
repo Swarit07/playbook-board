@@ -45,6 +45,8 @@ function createStore(client: QueryClient) {
         listeners.delete(listener);
       };
     },
+    /** How many failed drafts there are, on every task. */
+    count: () => drafts.length,
     /** The task's oldest failed draft, so every failed text gets its turn. */
     first: (taskId: string) => drafts.find((draft) => draft.taskId === taskId) ?? null,
     find: (commentId: string) => drafts.find((draft) => draft.commentId === commentId) ?? null,

@@ -67,6 +67,8 @@ export function useCommentWrites(): CommentWrites {
       client.setQueryData<Comment[]>(queryKeys.taskComments(taskId), (rows) =>
         rows?.filter((r) => r.id !== row.id),
       );
+      // The task is gone, so there is no task to put the text back on: no draft is kept, and the
+      // leave-page count does not include it.
       if (error instanceof LinkGoneError) {
         void client.invalidateQueries({ queryKey: queryKeys.tasks() });
         failureToast(COMMENT_COPY, error, () => undefined);
@@ -122,4 +124,14 @@ export function useFailedCommentDraft(taskId: string): FailedCommentDraft | null
       },
     [draft, drafts],
   );
+}
+
+/**
+ * How many comments failed to send and are kept only as drafts, on every task, so the leave-page
+ * prompt can warn before a reload loses them. A send that failed because its task is gone keeps
+ * no draft (there is no task to put it back on), so it is not counted.
+ */
+export function useFailedCommentDraftCount(): number {
+  const drafts = failedDrafts(useQueryClient());
+  return useSyncExternalStore(drafts.subscribe, drafts.count);
 }

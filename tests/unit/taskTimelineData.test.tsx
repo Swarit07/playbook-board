@@ -33,7 +33,7 @@ const { taskMutationKey } = await import("../../src/features/board/data/mutation
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { useSubtaskWrites } = await import("../../src/features/task/data/useSubtaskWrites");
-const { useCommentWrites, useFailedCommentDraft } =
+const { useCommentWrites, useFailedCommentDraft, useFailedCommentDraftCount } =
   await import("../../src/features/task/data/useCommentWrites");
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -1557,6 +1557,7 @@ describe("comment send", () => {
       activity: useTaskActivity(T1),
       writes: useCommentWrites(),
       draft: useFailedCommentDraft(T1),
+      unsent: useFailedCommentDraftCount(),
       toasts: useToasts(),
       saveT1: useTaskSaveStatus(T1),
     };
@@ -1758,6 +1759,31 @@ describe("comment send", () => {
     await settled();
     expect(view.result.current.draft).toBeNull();
     expect(failedBodies()).toEqual([]);
+  });
+
+  it("count every failed draft for the leave-page prompt, but none for a task that is gone", async () => {
+    const view = await open();
+    expect(view.result.current.unsent).toBe(0);
+    server.state.intercept = (call) =>
+      isWrite("comments", "insert")(call) ? failure(503) : undefined;
+    send(view, "One");
+    send(view, "Two");
+    await settled();
+    expect(view.result.current.unsent).toBe(2);
+    server.state.intercept = () => undefined;
+    act(() => {
+      view.result.current.draft?.discard();
+    });
+    expect(view.result.current.unsent).toBe(1);
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(view.result.current.unsent).toBe(0);
+    server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
+    send(view, "Three");
+    await settled();
+    expect(view.result.current.unsent).toBe(0);
   });
 
   it("closing the drawer keeps the draft, and its Retry still works when it opens again", async () => {
