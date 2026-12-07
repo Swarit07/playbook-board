@@ -6,6 +6,7 @@ const COLUMNS = ["To Do", "In Progress", "In Review", "Done"];
 const board = (page: Page) => page.getByRole("region", { name: "Board" });
 const column = (page: Page, name: string) =>
   board(page).getByRole("region", { name: new RegExp(`^${name}, \\d+ tasks?$`) });
+const emptyBoard = (page: Page) => page.getByRole("heading", { name: "Your board is empty" });
 const card = (page: Page, title: string) => board(page).getByRole("article", { name: title });
 const OPEN_TASK = /\?task=[0-9a-f-]{36}$/;
 /** What the fake answers on every failure. Only fixed copy may reach the page. */
@@ -28,15 +29,23 @@ async function clickArrow(page: Page, title: string, name: string) {
   await page.getByRole("button", { name }).click();
 }
 
-test("a first visit shows the skeleton, then four empty columns", async ({ page, tasks }) => {
+test("a first visit shows the skeleton, then the empty board", async ({ page, tasks }) => {
   const load = tasks.holdNextLoad();
   await page.goto("/");
   await expect(page.locator("[data-skeleton-column]").first()).toBeVisible();
 
   load.release();
-  for (const name of COLUMNS) {
-    await expect(board(page).getByRole("region", { name: `${name}, 0 tasks` })).toBeVisible();
-  }
+  await expect(emptyBoard(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add your first task" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load sample board" })).toBeVisible();
+  await expect(page.getByText("Demo data")).toHaveCount(0);
+});
+
+test("a board with tasks shows all four columns", async ({ page, tasks }) => {
+  tasks.seed([{ title: "Ship the beta", status: "todo", position: 1000 }]);
+  await page.goto("/");
+  for (const name of COLUMNS) await expect(column(page, name)).toBeVisible();
+  await expect(emptyBoard(page)).toHaveCount(0);
 });
 
 test("New task shows an untitled task at once, then its key once saved", async ({
@@ -44,7 +53,7 @@ test("New task shows an untitled task at once, then its key once saved", async (
   tasks,
 }) => {
   await page.goto("/");
-  await expect(column(page, "To Do")).toBeVisible();
+  await expect(emptyBoard(page)).toBeVisible();
   const save = tasks.holdNextWrite();
 
   await page.getByRole("button", { name: "New task" }).click();
@@ -62,7 +71,11 @@ test("New task shows an untitled task at once, then its key once saved", async (
   await expect(column(page, "To Do").getByRole("article", { name: "Untitled task" })).toBeVisible();
 });
 
-test("a column's + creates in that column and opens it; Back closes it", async ({ page }) => {
+test("a column's + creates in that column and opens it; Back closes it", async ({
+  page,
+  tasks,
+}) => {
+  tasks.seed([{ title: "Ship the beta", status: "todo", position: 1000 }]);
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
 
@@ -133,7 +146,7 @@ test("a failed load shows the error card, and Reload recovers", async ({ page, t
 
 test("no board request leaves before the guest session exists", async ({ page, auth }) => {
   await page.goto("/");
-  await expect(column(page, "To Do")).toBeVisible();
+  await expect(emptyBoard(page)).toBeVisible();
 
   const signup = auth.requests.findIndex((r) => r.includes("/auth/v1/signup"));
   const firstRead = auth.requests.findIndex((r) => r.includes("/rest/v1/"));
