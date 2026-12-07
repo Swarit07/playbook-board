@@ -1,8 +1,10 @@
-import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClientProvider, onlineManager, type QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
 import type { BoardLoadError, Task } from "../../src/features/board/data/types";
+import { createQueryClient } from "../../src/lib/queryClient";
 
 const state = vi.hoisted(() => ({
   tasks: [] as Task[],
@@ -53,13 +55,23 @@ function renderPage(path = "/") {
   const router = createMemoryRouter([{ path: "/", Component: BoardPage }], {
     initialEntries: [path],
   });
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   return router;
 }
 
 const board = () => screen.getByRole("region", { name: "Board" });
 
+/** What the e2e fake answers on every failure. The page must only ever show fixed copy. */
+const RAW_SERVER_TEXT = "raw server text";
+
+let client: QueryClient;
+
 beforeEach(() => {
+  client = createQueryClient();
   state.tasks = [];
   state.isPending = false;
   state.error = null;
@@ -73,7 +85,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  expect(document.body).not.toHaveTextContent(RAW_SERVER_TEXT);
   onlineManager.setOnline(true);
+  client.clear();
 });
 
 describe("BoardPage states", () => {
@@ -184,6 +198,37 @@ describe("BoardPage actions", () => {
       id: existing.id,
       status: "in_progress",
       position: expect.any(Number) as unknown,
+    });
+  });
+});
+
+describe("BoardPage before leaving", () => {
+  it("asks before the page is closed while a task write is unsaved, and not after", async () => {
+    renderPage();
+    const wouldAsk = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(wouldAsk()).toBe(false);
+
+    let answer!: () => void;
+    const write = client.getMutationCache().build(client, {
+      mutationKey: taskMutationKey,
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const saved = act(() => write.execute(undefined));
+    await waitFor(() => {
+      expect(wouldAsk()).toBe(true);
+    });
+
+    answer();
+    await saved;
+    await waitFor(() => {
+      expect(wouldAsk()).toBe(false);
     });
   });
 });

@@ -287,6 +287,24 @@ describe("Board", () => {
 
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
     });
+
+    it("does not take focus back after focus left the card, even once it falls to the page", () => {
+      const moving = task({ title: "Toast pressed", status: "todo" });
+      render(<DelayedHarness moving={moving} />);
+      const dismiss = document.body.appendChild(document.createElement("button"));
+      dismiss.textContent = "Dismiss";
+
+      pressRight("Toast pressed", "In Progress");
+      // Like a toast's Dismiss reached by keyboard: focused, then gone, before any re-render.
+      dismiss.focus();
+      dismiss.remove();
+      expect(document.activeElement).toBe(document.body);
+      act(() => {
+        harness.pending();
+      });
+
+      expect(document.activeElement).toBe(document.body);
+    });
   });
 
   it("shows the skeleton, not the columns, while pending", () => {

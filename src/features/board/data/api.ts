@@ -20,6 +20,30 @@ export interface NewTask {
   position: number;
 }
 
+/**
+ * How long a task write may wait for an answer. Writes are sent one after another, so a request
+ * that never answers would hold every later write back while the board looks saved; past this it
+ * is abandoned and reported like a lost connection, with Retry.
+ */
+export const WRITE_TIMEOUT_MS = 15_000;
+
+/**
+ * Sends one request with a signal that aborts it after {@link WRITE_TIMEOUT_MS}. postgrest-js
+ * answers an aborted request with status 0 and no code, which reads as "offline". The timer is
+ * cleared however the request ends.
+ */
+async function withDeadline<T>(send: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, WRITE_TIMEOUT_MS);
+  try {
+    return await send(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Postgres's unique-violation code. */
 const UNIQUE_VIOLATION = "23505";
 
@@ -31,16 +55,21 @@ const UNIQUE_VIOLATION = "23505";
  * reach and the task is reported missing.
  */
 export async function insertTask(task: NewTask): Promise<void> {
-  const response = await boardClient()
-    .from("tasks")
-    .insert({ ...task, number: NO_NUMBER_YET })
-    .select(TASK_COLUMNS)
-    .single();
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .insert({ ...task, number: NO_NUMBER_YET })
+      .select(TASK_COLUMNS)
+      .abortSignal(signal)
+      .single(),
+  );
   if (response.error?.code !== UNIQUE_VIOLATION) {
     assertOk(response);
     return;
   }
-  const existing = await boardClient().from("tasks").select("id").eq("id", task.id);
+  const existing = await withDeadline((signal) =>
+    boardClient().from("tasks").select("id").eq("id", task.id).abortSignal(signal),
+  );
   assertOk(existing);
   if ((existing.data ?? []).length === 0) throw new TaskMissingError();
 }
@@ -48,7 +77,7 @@ export async function insertTask(task: NewTask): Promise<void> {
 /**
  * Writes a move: one update per row, sent together, the moved card first. The moved card's update
  * returns its id, so a card that no longer exists for this guest is reported rather than counted
- * as saved. A re-spaced neighbour that matches no row changes nothing and is ignored. If any
+ * as saved. Each request has its own deadline. A re-spaced neighbour that matches no row changes nothing and is ignored. If any
  * request fails the whole move counts as failed; the caller rolls back and refetches.
  */
 export async function updateTaskPositions(updates: readonly PositionUpdate[]): Promise<void> {
@@ -56,11 +85,16 @@ export async function updateTaskPositions(updates: readonly PositionUpdate[]): P
   if (!moved) return;
   const tasks = () => boardClient().from("tasks");
   const [movedResponse, ...neighbourResponses] = await Promise.all([
-    tasks()
-      .update({ status: moved.status, position: moved.position })
-      .eq("id", moved.id)
-      .select("id"),
-    ...neighbours.map(({ id, position }) => tasks().update({ position }).eq("id", id)),
+    withDeadline((signal) =>
+      tasks()
+        .update({ status: moved.status, position: moved.position })
+        .eq("id", moved.id)
+        .select("id")
+        .abortSignal(signal),
+    ),
+    ...neighbours.map(({ id, position }) =>
+      withDeadline((signal) => tasks().update({ position }).eq("id", id).abortSignal(signal)),
+    ),
   ]);
   assertOk(movedResponse);
   for (const response of neighbourResponses) assertOk(response);

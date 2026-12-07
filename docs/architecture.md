@@ -56,6 +56,10 @@ Guard step 2 so it runs once even under React's development double-invocation, o
 | `onError` | Restore the snapshot, show an error toast with Retry |
 | `onSettled` | Invalidate the affected keys. Also invalidate the task's activity, since triggers add rows the client did not write |
 
+**Write deadline.** Task writes are sent one after another, so a request that never answers would hold back every write behind it. Each task write request (create, its read-back, a move and each re-space update) carries an `AbortSignal` that fires after `WRITE_TIMEOUT_MS` (15 seconds, in `src/features/board/data/api.ts`); the timer is cleared however the request ends. supabase-js reports the abort as status 0 with no code, so it takes the offline path: rollback, the connection toast with Retry, and the next queued write is sent. A write that timed out may still have been saved; Retry copes, since a move re-plans absolute positions and a create reads its id back on a duplicate. Reads keep the client's own behavior.
+
+**Leaving with unsaved writes.** While any task write is unfinished (sending, waiting its turn, or paused offline), the board page asks before the tab is closed or reloaded, through a `beforeunload` handler (`useUnsavedWritesWarning`). The browser shows its own wording. The handler is removed as soon as no task write is pending.
+
 New rows get their `id` from `crypto.randomUUID()` in the browser, so an optimistic row and the saved row share an id and there is nothing to reconcile.
 
 **Validation.** Zod schemas validate form input before a request and mirror the database's `check` constraints (title 1 to 200 characters, the status and priority sets). The database remains the authority.

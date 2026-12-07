@@ -8,6 +8,19 @@ const column = (page: Page, name: string) =>
   board(page).getByRole("region", { name: new RegExp(`^${name}, \\d+ tasks?$`) });
 const card = (page: Page, title: string) => board(page).getByRole("article", { name: title });
 const OPEN_TASK = /\?task=[0-9a-f-]{36}$/;
+/** What the fake answers on every failure. Only fixed copy may reach the page. */
+const RAW_SERVER_TEXT = "raw server text";
+/** Just past the app's 15 second deadline for a task write. */
+const PAST_WRITE_DEADLINE_MS = 15_500;
+
+/** Whether the page would ask before being left right now, without leaving it. */
+function wouldAskBeforeLeaving(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+}
 
 /** With a mouse, a card's arrows show once the pointer is over the card, as for a person. */
 async function clickArrow(page: Page, title: string, name: string) {
@@ -91,6 +104,7 @@ test("a failed move puts the card back, and Retry saves it", async ({ page, task
   await expect(alert).toHaveText(/Could not save the move\./);
   await expect(column(page, "To Do").getByRole("article", { name: "Ship the beta" })).toBeVisible();
   expect(tasks.rows[0]?.status).toBe("todo");
+  await expect(page.locator("body")).not.toContainText(RAW_SERVER_TEXT);
 
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(
@@ -111,6 +125,7 @@ test("a failed load shows the error card, and Reload recovers", async ({ page, t
 
   const alert = board(page).getByRole("alert");
   await expect(alert).toHaveText(/Could not load your board\. Reload to try again\./);
+  await expect(page.locator("body")).not.toContainText(RAW_SERVER_TEXT);
   await alert.getByRole("button", { name: "Reload" }).click();
 
   await expect(card(page, "Ship the beta")).toBeVisible();
@@ -141,4 +156,74 @@ test("two quick moves of one card reach the server in order", async ({ page, tas
   first.release();
   await expect.poll(() => tasks.writes.length).toBe(2);
   expect(tasks.rows[0]?.status).toBe("in_review");
+});
+
+test("a move that never gets an answer is abandoned, and the next move saves", async ({
+  page,
+  tasks,
+}) => {
+  tasks.seed([
+    { title: "Ship the beta", status: "todo", position: 1000 },
+    { title: "Write the notes", status: "todo", position: 2000 },
+  ]);
+  // The browser's clock runs as usual until fast-forwarded past the write deadline.
+  await page.clock.install();
+  await page.goto("/");
+  await expect(card(page, "Ship the beta")).toBeVisible();
+  tasks.stallNextWrite();
+
+  await clickArrow(page, "Ship the beta", "Move Ship the beta right to In Progress");
+  await expect(
+    column(page, "In Progress").getByRole("article", { name: "Ship the beta" }),
+  ).toBeVisible();
+  await page.clock.fastForward(PAST_WRITE_DEADLINE_MS);
+
+  await expect(page.getByRole("alert")).toHaveText(
+    /Could not save the move\. Check your connection and retry\./,
+  );
+  await expect(column(page, "To Do").getByRole("article", { name: "Ship the beta" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(RAW_SERVER_TEXT);
+
+  await clickArrow(page, "Write the notes", "Move Write the notes right to In Progress");
+  await expect.poll(() => tasks.writes.length).toBe(1);
+  expect(tasks.rows.map((row) => [row.title, row.status])).toEqual([
+    ["Ship the beta", "todo"],
+    ["Write the notes", "in_progress"],
+  ]);
+});
+
+test("leaving while a move is unsaved asks first, and not once it is saved", async ({
+  page,
+  tasks,
+}) => {
+  tasks.seed([
+    { title: "Ship the beta", status: "todo", position: 1000 },
+    { title: "Write the notes", status: "todo", position: 2000 },
+  ]);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.goto("/");
+  await expect(card(page, "Ship the beta")).toBeVisible();
+
+  await clickArrow(page, "Write the notes", "Move Write the notes right to In Progress");
+  await expect.poll(() => tasks.writes.length).toBe(1);
+  // The server has it once written; the page knows once the answer arrives.
+  await expect.poll(() => wouldAskBeforeLeaving(page)).toBe(false);
+  await page.reload();
+  await expect(card(page, "Ship the beta")).toBeVisible();
+  expect(dialogs).toEqual([]);
+
+  tasks.stallNextWrite();
+  await clickArrow(page, "Ship the beta", "Move Ship the beta right to In Progress");
+  await expect(
+    column(page, "In Progress").getByRole("article", { name: "Ship the beta" }),
+  ).toBeVisible();
+  await page.reload();
+
+  expect(dialogs).toEqual(["beforeunload"]);
+  // Leaving anyway loses the unsaved move: the server never had it.
+  await expect(column(page, "To Do").getByRole("article", { name: "Ship the beta" })).toBeVisible();
 });

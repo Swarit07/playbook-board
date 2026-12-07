@@ -37,6 +37,7 @@ export class TasksBackend {
   #failNextWrite: number | null = null;
   #failLoads: { status: number; times: number } | null = null;
   #holdNextWrite: Gate | null = null;
+  #stallNextWrite = false;
   #holdNextLoad: Gate | null = null;
 
   /** Puts tasks in place before the page loads. */
@@ -58,6 +59,11 @@ export class TasksBackend {
   holdNextWrite(): { release: () => void } {
     this.#holdNextWrite = gate();
     return this.#holdNextWrite;
+  }
+
+  /** The next write is never applied and never answered, like a connection that stalls. */
+  stallNextWrite(): void {
+    this.#stallNextWrite = true;
   }
 
   /** The next list read waits, unanswered, until `release()` is called. */
@@ -84,6 +90,10 @@ export class TasksBackend {
       return;
     }
 
+    if (this.#stallNextWrite) {
+      this.#stallNextWrite = false;
+      return;
+    }
     const hold = this.#holdNextWrite;
     this.#holdNextWrite = null;
     if (hold) await hold.released;
