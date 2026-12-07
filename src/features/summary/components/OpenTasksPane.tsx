@@ -46,9 +46,12 @@ export function OpenTasksPane({ tasks, today }: { tasks: readonly Task[]; today:
           {numbers.percentComplete}% complete
         </span>
       </div>
-      <div className={`${WELL} flex-[1_1_220px] gap-1.5 px-3 pt-3 pb-2`}>
+      <div
+        data-kpi-well
+        className={`${WELL} h-(--kpi-well-height) flex-[1_1_220px] gap-1.5 px-3 pt-3 pb-2`}
+      >
         {numbers.total === 0 || !first || !last || !middle ? (
-          <p className="m-0 grid h-(--spark-height) place-items-center text-meta text-fg-3">
+          <p className="m-0 grid min-h-0 flex-1 place-items-center text-meta text-fg-3">
             No tasks yet.
           </p>
         ) : (

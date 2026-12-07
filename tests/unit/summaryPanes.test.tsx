@@ -198,3 +198,40 @@ describe("NextUpTable", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 });
+
+describe("the top panes' fixed height", () => {
+  const well = (name: string) =>
+    screen.getByRole("region", { name }).querySelector("[data-kpi-well]");
+
+  it("keeps the Open work well at one height, empty or with tasks", () => {
+    const { unmount } = render(<OpenTasksPane tasks={[]} today={today} />);
+    expect(well("Open work")).toHaveClass("h-(--kpi-well-height)");
+    unmount();
+    render(<OpenTasksPane tasks={[makeTask({ created_at: createdOn(today) })]} today={today} />);
+    expect(well("Open work")).toHaveClass("h-(--kpi-well-height)");
+  });
+
+  it("keeps the Due ahead well at one height, empty or with tasks", () => {
+    const { unmount } = render(<DueAheadPane tasks={[]} today={today} onOpenTask={vi.fn()} />);
+    expect(well("Due ahead")).toHaveClass("h-(--kpi-well-height)");
+    unmount();
+    render(
+      <DueAheadPane
+        tasks={[makeTask({ due_date: "2026-12-10" })]}
+        today={today}
+        onOpenTask={vi.fn()}
+      />,
+    );
+    expect(well("Due ahead")).toHaveClass("h-(--kpi-well-height)");
+  });
+
+  it("scrolls a crowded timeline inside the well, keeping every mark a button", () => {
+    const crowded = Array.from({ length: 12 }, (_, i) =>
+      makeTask({ number: i + 1, title: `Same day ${String(i + 1)}`, due_date: "2026-12-10" }),
+    );
+    render(<DueAheadPane tasks={crowded} today={today} onOpenTask={vi.fn()} />);
+    const list = screen.getByRole("list", { name: "Due in the next two weeks" });
+    expect(within(list).getAllByRole("button")).toHaveLength(12);
+    expect(list.closest("[data-timeline-scroll]")).toHaveClass("overflow-y-auto");
+  });
+});
