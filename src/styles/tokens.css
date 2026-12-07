@@ -12,6 +12,9 @@
   --sidebar: rgba(9, 10, 12, 0.86);
   --sidebar-border: rgba(255, 255, 255, 0.05);
   --divider: rgba(255, 255, 255, 0.06); /* between drawer sections */
+  --tile-ring-active: 0 0 0 2px var(--text-1); /* an active treemap tile */
+  --tile-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  --dim-opacity: 0.45; /* treemap tiles other than the active filter */
   --composer-edge: inset 0 1px 0 var(--divider); /* the pinned comment composer's top line */
 
   --pane: linear-gradient(180deg, rgba(30, 33, 38, 0.56), rgba(14, 16, 19, 0.52));
@@ -144,6 +147,8 @@
   --text-avatar: 9px; /* two initials inside a 20 px avatar */
 
   --text-key: 11px;
+  --text-axis: 10.5px; /* chart axes and treemap tile names */
+  --text-tile-count: 30px; /* the count on a treemap tile */
 
   /* 5. Radii */
   --radius-pane: 26px;
@@ -173,6 +178,10 @@
   --control-height: 32px;
   --control-height-sm: 28px;
   --avatar-size: 20px;
+  --spark-height: 90px; /* the Open tasks line */
+  --treemap-height: 260px;
+  --timeline-lane: 24px; /* one row of marks on the Due ahead timeline */
+  --timeline-axis: 18px; /* the date labels under it */
   --avatar-ring: 0 0 0 1.5px var(--card); /* separates overlapping avatars on a card */
   --sidebar-width: 216px;
   --sidebar-width-collapsed: 56px;
