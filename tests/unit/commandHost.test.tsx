@@ -154,6 +154,33 @@ describe("CommandHost", () => {
     expect(where()).toBe(`/?t=${TASK.id}`);
   });
 
+  it("switching tasks from a shared link does not mark the entry as opened by the app", () => {
+    const OTHER = "00000000-0000-4000-8000-000000000002";
+    state.tasks = [TASK, { ...TASK, id: OTHER, title: "Read the notes", number: 2 }];
+    const router = renderAt(`/?task=${TASK.id}`);
+    press(document.body, { ctrlKey: true });
+    fireEvent.click(option(/Read the notes/));
+
+    expect(where()).toBe(`/?task=${OTHER}`);
+    expect(router.state.historyAction).toBe("REPLACE");
+    const opened = (router.state.location.state as { openedTask?: string } | null)?.openedTask;
+    expect(opened).toBeUndefined();
+  });
+
+  it("switching tasks keeps the mark when the app opened the first one", () => {
+    const OTHER = "00000000-0000-4000-8000-000000000002";
+    state.tasks = [TASK, { ...TASK, id: OTHER, title: "Read the notes", number: 2 }];
+    const router = renderAt("/");
+    act(() => {
+      void router.navigate(`/?task=${TASK.id}`, { state: { openedTask: TASK.id } });
+    });
+    press(document.body, { ctrlKey: true });
+    fireEvent.click(option(/Read the notes/));
+
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(router.state.location.state).toMatchObject({ openedTask: OTHER });
+  });
+
   it("goes to Insights", () => {
     renderAt("/");
     press(document.body, { ctrlKey: true });

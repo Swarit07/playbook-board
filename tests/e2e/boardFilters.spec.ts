@@ -219,3 +219,33 @@ test("a quick answer's Show these tasks narrows the board, survives a reload, an
   await expect(quick(page, "Urgent and high")).toBeChecked();
   await expect(board(page).getByText(/from a quick answer/)).toHaveCount(0);
 });
+
+test("switching tasks from the menu on a shared link never makes Close leave the app", async ({
+  page,
+  tasks,
+}) => {
+  const shared = tasks.rows.find((row) => row.title === "Alpha outage")?.id ?? "";
+  // A shared link: an entry the app did not push.
+  await page.goto(`/?task=${shared}`);
+  const first = page.getByRole("dialog", { name: "Alpha outage" });
+  await expect(first).toBeVisible();
+
+  // Not from the title field: the shortcut is left alone while typing.
+  await first.getByRole("button", { name: "Close task" }).focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(menu(page).getByRole("combobox")).toBeFocused();
+  await page.keyboard.type("Beta");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Beta launch" })).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Beta launch" })
+    .getByRole("button", { name: "Close task" })
+    .click();
+
+  await expect(page.getByRole("dialog", { name: "Beta launch" })).toBeHidden();
+  await expect(page).toHaveURL(/\/$/);
+  // Close stayed on this entry, so Back reaches the board the test started on, not a blank page.
+  await page.goBack();
+  await expect(page).toHaveURL(/localhost:\d+\/$/);
+  await expect(card(page, "Alpha outage")).toBeVisible();
+});

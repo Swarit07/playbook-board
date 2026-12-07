@@ -17,6 +17,27 @@ function openedTaskOf(state: unknown): string | null {
   return typeof openedTask === "string" ? openedTask : null;
 }
 
+/**
+ * Where opening a task goes, from the current query and history state: the one rule for every
+ * place that opens a task. From no open task it pushes an entry marked as opened here, so closing
+ * can go back. Switching tasks replaces the entry and keeps the mark only if the entry had it: an
+ * entry the app did not push, such as a shared link, must never be closed by going back, which
+ * could leave the app. `extra` adds to the state, such as a just-created task.
+ */
+export function openTaskTarget(
+  current: URLSearchParams,
+  state: unknown,
+  taskId: string,
+  extra: Record<string, string> = {},
+): { search: URLSearchParams; replace: boolean; state: Record<string, string> | null } {
+  const replace = current.has(OPEN_TASK);
+  const search = new URLSearchParams(current);
+  search.set(OPEN_TASK, taskId);
+  const marked = !replace || openedTaskOf(state) !== null;
+  const next = { ...(marked ? { openedTask: taskId } : {}), ...extra };
+  return { search, replace, state: Object.keys(next).length > 0 ? next : null };
+}
+
 export interface TaskInUrl {
   /** The `?task=` value, only once it is a valid UUID. Never shown: look it up in the cache. */
   id: string | null;
@@ -52,20 +73,10 @@ export function useOpenTask(): TaskInUrl {
 
   const open = useCallback(
     (taskId: string) => {
-      const replacing = raw !== null;
-      setSearchParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          next.set(OPEN_TASK, taskId);
-          return next;
-        },
-        // Switching tasks keeps one entry; it still counts as pushed when the first one was.
-        replacing
-          ? { replace: true, state: openedTaskOf(state) ? { openedTask: taskId } : null }
-          : { state: { openedTask: taskId } },
-      );
+      const target = openTaskTarget(params, state, taskId);
+      setSearchParams(target.search, { replace: target.replace, state: target.state });
     },
-    [raw, setSearchParams, state],
+    [params, setSearchParams, state],
   );
 
   /** The history entry already being closed: the drawer can ask twice before history moves. */

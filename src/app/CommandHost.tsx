@@ -4,6 +4,7 @@ import { useBoardPeople } from "../features/board/boardPeople";
 import { useCreateTask } from "../features/board/data/useCreateTask";
 import { useLoadSampleBoard } from "../features/board/data/useLoadSampleBoard";
 import { useTasks } from "../features/board/data/useTasks";
+import { openTaskTarget } from "../features/board/useOpenTask";
 import type { CommandAction, CommandDestination } from "../features/command/commandItems";
 import { CommandMenu } from "../features/command/components/CommandMenu";
 import { todayLocal } from "../lib/dates";
@@ -16,7 +17,6 @@ import {
 } from "../lib/filters";
 
 const BOARD = "/";
-const OPEN_TASK = "task";
 
 interface CommandHostProps {
   open: boolean;
@@ -74,12 +74,15 @@ export function CommandHost({ open, onOpenChange, sidebar }: CommandHostProps) {
 
     /** Opens a task's drawer on the board, the way opening a card does. */
     const showTask = (id: string, created = false) => {
-      const params = boardParams();
-      const switching = onBoard && params.has(OPEN_TASK);
-      params.set(OPEN_TASK, id);
+      const target = openTaskTarget(
+        boardParams(),
+        onBoard ? location.state : null,
+        id,
+        created ? { createdTask: id } : {},
+      );
       void navigate(
-        { pathname: BOARD, search: `?${params.toString()}` },
-        { replace: switching, state: { openedTask: id, ...(created ? { createdTask: id } : {}) } },
+        { pathname: BOARD, search: `?${target.search.toString()}` },
+        { replace: target.replace, state: target.state },
       );
     };
 
@@ -143,6 +146,7 @@ export function CommandHost({ open, onOpenChange, sidebar }: CommandHostProps) {
   }, [
     onBoard,
     location.search,
+    location.state,
     navigate,
     createTask,
     isPending,
