@@ -7,9 +7,10 @@ import type { Task } from "./types";
 export const taskMutationKey = [...queryKeys.tasks(), "mutation"] as const;
 
 /**
- * Every task write shares this scope, so requests reach the server one after another in the
- * order they were made: a slow first move cannot land after a second move of the same card.
- * Optimistic updates still apply at once; only the requests queue.
+ * Every task write shares this scope, so requests reach the server one after another in the order
+ * they were made: a slow first move cannot land after a second move of the same card. Optimistic
+ * updates still apply at once; only the requests queue. `createQueryClient` sets it as the default
+ * for {@link taskMutationKey}, so a task write gets it from its key.
  */
 export const taskWriteScope = { id: "task-writes" };
 

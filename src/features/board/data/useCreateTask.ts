@@ -4,13 +4,7 @@ import { positionBetween, sortByPosition } from "../../../lib/position";
 import { queryKeys } from "../../../lib/queryKeys";
 import { insertTask, type NewTask } from "./api";
 import { TaskMissingError } from "./errors";
-import {
-  invalidateAfter,
-  rollBack,
-  taskMutationKey,
-  taskWriteScope,
-  writeOptimistically,
-} from "./mutationSupport";
+import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { createTaskInputSchema, type CreateTaskInput } from "./schemas";
 import { NO_NUMBER_YET, type Task } from "./types";
 
@@ -32,7 +26,6 @@ export function useCreateTask(): (input: CreateTaskInput) => Task {
 
   const { mutate } = useMutation({
     mutationKey: taskMutationKey,
-    scope: taskWriteScope,
     mutationFn: ({ draft }: CreateVariables) => insertTask(draft),
     onMutate: ({ row }) => writeOptimistically(client, (tasks) => [...tasks, row]),
     onError: (error, variables, snapshot) => {
