@@ -61,8 +61,9 @@ interface SetRequest {
 
 export interface JoinWrites {
   /**
-   * Gives the task exactly these members or labels. Unknown ids are dropped. Does nothing until
-   * the list and the join table have loaded.
+   * Gives the task exactly these members or labels. Ids the task already has are kept; new ids
+   * this tab does not know are dropped. Does nothing until the list and the join table have
+   * loaded.
    */
   set: (taskId: string, ids: readonly string[]) => void;
   /**
@@ -128,6 +129,20 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
   );
 
   /**
+   * The ids a set may send for a task. Invariant: a set never deletes a row the caller listed.
+   * An id the task already has in the join cache is always kept, even if this tab's list is out
+   * of date (another tab added it, or a refetch failed); only ids new to the task must be known.
+   * A member or label removed in this tab has already left the join cache, so it is dropped.
+   */
+  const keep = useCallback(
+    (taskId: string, ids: readonly string[]) => {
+      const current = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
+      return ids.filter((id) => current.includes(id) || known([id]).length > 0);
+    },
+    [client, joinKey, known],
+  );
+
+  /**
    * Whether both the list and the join table have loaded. Until they have, nothing is known about
    * the task's rows, so no write is planned: "not loaded" must never read as "empty".
    */
@@ -185,7 +200,7 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
         ) {
           return;
         }
-        mutate(request0(taskId, known(request.desired)));
+        mutate(request0(taskId, keep(taskId, request.desired)));
       });
     },
     onSettled: (_data, _error, request) => {
@@ -198,12 +213,12 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
     (taskId: string, ids: readonly string[]) => {
       const parsed = joinSetSchema.safeParse({ taskId, ids });
       if (!parsed.success || isPendingDelete(client, taskId) || !loaded()) return;
-      const desired = known(parsed.data.ids);
+      const desired = keep(taskId, parsed.data.ids);
       const current = refsOf(client.getQueryData<JoinRow[]>(joinKey), taskId);
       if (sameSet(desired, current)) return;
       mutate(request0(taskId, desired));
     },
-    [client, joinKey, known, loaded, mutate],
+    [client, joinKey, keep, loaded, mutate],
   );
 
   const createAndAttach = useCallback(

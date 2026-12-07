@@ -1050,3 +1050,172 @@ describe("sameName", () => {
     locale.mockRestore();
   });
 });
+
+describe("a set never deletes a row the caller listed", () => {
+  const DEE = uuid(14);
+  const DOCS = uuid(23);
+
+  it("PA, assignees: a stale empty list does not delete the task's assignee", async () => {
+    const view = await mount();
+    act(() => {
+      client.setQueryData(queryKeys.members(), []);
+    });
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(server.db.task_assignees.filter((r) => r.task_id === T1)).toHaveLength(1);
+  });
+
+  it("PA, labels: a stale empty list does not delete the task's label", async () => {
+    const view = await mount();
+    act(() => {
+      client.setQueryData(queryKeys.labels(), []);
+    });
+    act(() => {
+      view.result.current.taskLabelWrites.set(T1, [BUG, UI]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(1);
+  });
+
+  it("PB, assignees: a member added in another tab and kept here is not deleted", async () => {
+    const view = await mount();
+    // Another tab adds Dee and assigns Dee to T1; this tab's join list refreshed, its team did not.
+    server.db.team_members.push({
+      id: DEE,
+      name: "Dee",
+      color: "gray",
+      created_at: "2026-12-09T00:00:00Z",
+    });
+    server.db.task_assignees.push({ task_id: T1, member_id: DEE, user_id: "guest-1" });
+    server.state.intercept = (call) =>
+      call.table === "team_members" && call.op === "select"
+        ? new Promise<Result>(() => undefined)
+        : undefined;
+    act(() => {
+      client.setQueryData(
+        queryKeys.taskAssignees(),
+        (rows: { taskId: string; refId: string }[] | undefined) => [
+          ...(rows ?? []),
+          { taskId: T1, refId: DEE },
+        ],
+      );
+    });
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, DEE, BO]);
+    });
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(1);
+    });
+    expect(server.writes()[0]?.op).toBe("upsert");
+    expect(
+      server.db.task_assignees
+        .filter((r) => r.task_id === T1)
+        .map((r) => r.member_id)
+        .sort(),
+    ).toEqual([ADA, BO, DEE].sort());
+  });
+
+  it("PB, labels: a label added in another tab and kept here is not deleted", async () => {
+    const view = await mount();
+    server.db.labels.push({
+      id: DOCS,
+      name: "Docs",
+      color: "gray",
+      created_at: "2026-12-09T00:00:00Z",
+    });
+    server.db.task_labels.push({ task_id: T1, label_id: DOCS, user_id: "guest-1" });
+    server.state.intercept = (call) =>
+      call.table === "labels" && call.op === "select"
+        ? new Promise<Result>(() => undefined)
+        : undefined;
+    act(() => {
+      client.setQueryData(
+        queryKeys.taskLabels(),
+        (rows: { taskId: string; refId: string }[] | undefined) => [
+          ...(rows ?? []),
+          { taskId: T1, refId: DOCS },
+        ],
+      );
+    });
+    act(() => {
+      view.result.current.taskLabelWrites.set(T1, [BUG, DOCS, UI]);
+    });
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(1);
+    });
+    expect(server.writes()[0]?.op).toBe("upsert");
+    expect(
+      server.db.task_labels
+        .filter((r) => r.task_id === T1)
+        .map((r) => r.label_id)
+        .sort(),
+    ).toEqual([BUG, DOCS, UI].sort());
+  });
+
+  it("a member removed in this tab is still dropped from a set", async () => {
+    const view = await mount();
+    act(() => {
+      view.result.current.memberWrites.remove(ADA);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      view.result.current.assigneeWrites.set(T2, [ADA, BO, CY]);
+    });
+    await settled();
+    expect(server.writes().map((c) => c.op)).toEqual(["upsert"]);
+    expect(server.writes()[0]?.values).toEqual([{ task_id: T2, member_id: CY }]);
+  });
+});
+
+describe("Retries wait for the lists", () => {
+  /** Empties the members list and holds its reload, as after it was dropped from the cache. */
+  function unloadMembers() {
+    server.state.intercept = (call) =>
+      call.table === "team_members" && call.op === "select"
+        ? new Promise<Result>(() => undefined)
+        : undefined;
+    act(() => {
+      client.removeQueries({ queryKey: queryKeys.members() });
+    });
+  }
+
+  it("the set Retry sends nothing while the list is not loaded", async () => {
+    const view = await mount();
+    once(isWrite("task_assignees", "upsert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    await settled();
+    unloadMembers();
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.writes()).toEqual([]);
+    expect(server.db.task_assignees.filter((r) => r.task_id === T1)).toHaveLength(1);
+  });
+
+  it("the create Retry sends nothing while the list is not loaded", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "insert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.createAndAttach(T1, "Dee");
+    });
+    await settled();
+    unloadMembers();
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.writes()).toEqual([]);
+  });
+});
