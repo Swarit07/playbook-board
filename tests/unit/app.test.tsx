@@ -128,10 +128,10 @@ describe("app shell", () => {
     );
   });
 
-  it("renders the sign-in route", async () => {
-    renderAt("/sign-in");
-    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("main")).toBeInTheDocument();
+  it("sends the sign-in route to the board while a session is live", async () => {
+    const router = renderAt("/sign-in");
+    expect(await screen.findByRole("heading", { level: 1, name: "Board" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
   });
 
   it("sends an unknown path to the board", async () => {

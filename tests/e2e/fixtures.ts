@@ -48,13 +48,27 @@ function fakeSession(userId: string) {
   };
 }
 
-type SignupReply = "session" | "disabled";
+/** The guest a bearer token names, or null for anything else (such as the publishable key). */
+export function guestOfToken(authorization: string | undefined): string | null {
+  const payload = authorization?.replace(/^Bearer /, "").split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as { sub?: unknown };
+    return typeof claims.sub === "string" ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+type SignupReply = "session" | "disabled" | "error";
 
 export interface AuthBackend {
   /** Anonymous sign-ins answered so far. */
   signups: number;
   /** How the next sign-ups are answered. */
   reply: SignupReply;
+  /** The guest of each sign-out, read from the token it carried. */
+  logouts: string[];
   /**
    * Requests that would have left the machine without a mock, /auth/v1/token refreshes included.
    * Must stay empty.
@@ -82,6 +96,7 @@ export const test = base.extend<{ auth: AuthBackend; tasks: TasksBackend }>({
       const auth: AuthBackend = {
         signups: 0,
         reply: "session",
+        logouts: [],
         unmocked: [],
         requests: [],
         tasks,
@@ -102,6 +117,10 @@ export const test = base.extend<{ auth: AuthBackend; tasks: TasksBackend }>({
             request.method() === "POST"
           ) {
             auth.signups += 1;
+            if (auth.reply === "error") {
+              await route.fulfill({ status: 500, json: { msg: "raw server message" } });
+              return;
+            }
             if (auth.reply === "disabled") {
               // Like Supabase Auth: the exposed version header tells supabase-js to read `code`.
               await route.fulfill({
@@ -117,6 +136,15 @@ export const test = base.extend<{ auth: AuthBackend; tasks: TasksBackend }>({
             guestNumber += 1;
             const id = `00000000-0000-4000-8000-${String(guestNumber).padStart(12, "0")}`;
             await route.fulfill({ status: 200, json: fakeSession(id) });
+            return;
+          }
+          if (
+            url.origin === AUTH_ORIGIN &&
+            url.pathname === "/auth/v1/logout" &&
+            request.method() === "POST"
+          ) {
+            auth.logouts.push(guestOfToken(request.headers().authorization) ?? "no guest");
+            await route.fulfill({ status: 204 });
             return;
           }
           if (

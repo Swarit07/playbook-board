@@ -33,13 +33,24 @@ Because every request runs as the guest and Postgres decides what that guest may
 On load, before the board renders:
 
 1. Ask supabase-js for an existing session (`getSession`).
-2. If there is none, call `signInAnonymously()`.
+2. If there is none, call `signInAnonymously()`, unless the last guest in this browser ended their session on purpose (the `playbook:session-ended` mark in localStorage). Then go to `/sign-in` and create nothing.
 3. Render the board once a session exists. Show the skeleton while waiting.
 4. If sign-in fails (offline, rate limited, anonymous sign-ins disabled), show a full-page error card with a Retry button, not a blank screen.
 
 Guard step 2 so it runs once even under React's development double-invocation, otherwise two guests are created and the rate limit (30 anonymous sign-ins per hour per IP on Supabase's defaults) is reached quickly during development.
 
-"Start a new guest session" signs out and signs in again as a new guest. It is behind a confirmation, because the old board cannot be reached afterwards.
+Steps 1 and 2 run under a Web Lock shared by every tab, and so does ending a session: signing out and writing the mark happen together, so no tab reads the session between them.
+
+**Ending a session.** "Start a new guest session" (D14), at the foot of the sidebar, is behind a confirmation, because the old board cannot be reached afterwards. It is refused while offline. On confirm, in this order:
+
+1. Writes stop for good. Deletes waiting on Undo are dropped, not sent, and so is every task write still queued, paused or sending; the query client is held offline, deaf to reconnects, so nothing that starts later can run either. A request already sent finishes with the token it carried.
+2. The board leaves the screen for a status, then the guest signs out (global scope) and the mark is written. If signing out fails, the writes dropped in step 1 stay dropped but nothing else is cleared: the board comes back, refetched from the server, with a toast.
+3. Every store of the guest is cleared: the query and mutation caches, failed comment drafts, toasts, and every `playbook:` key in localStorage except the mark. Supabase removes its own session key.
+4. The page is replaced by `/sign-in` (`location.replace`). The new document drops what has no clear function: failed saves, pending deletes, the write hooks' counters. A copy the browser kept for Back is reloaded instead of shown.
+
+Sign in has one action: it creates the new guest, clears the mark and opens the empty board. With a live session, `/sign-in` goes to the board.
+
+**Other tabs.** A tab leaves its board when another tab writes the mark (the `storage` event) or when supabase-js reports a different stored guest. It stops its writes as in step 1, forgets the board, and shows a card with Continue; the card names another tab only when the mark says the session was ended. A sign-out on its own is not a signal: a refresh the server rejects also signs out, and that path is unchanged. Known limit: a tab the browser froze in the background may, on waking, start a write before it hears of the change. An edit or delete then finds nothing of the new guest's to change, but a new task would be saved to the new guest.
 
 ## 3. Data flow
 

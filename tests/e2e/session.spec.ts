@@ -78,7 +78,7 @@ test("a session in the URL fragment is ignored and the stored guest kept", async
 
 test("the sign-in page does not start a guest session", async ({ page, auth }) => {
   await page.goto("/sign-in");
-  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to Playbook" })).toBeVisible();
   expect(auth.signups).toBe(0);
 });
 
