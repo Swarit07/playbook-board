@@ -30,6 +30,11 @@
 
   --card: #181b1f;
   --card-hover: #22262c;
+  --shadow-card:
+    0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --empty-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.06); /* an empty column's drop area */
+  --control-fill: rgba(255, 255, 255, 0.06); /* resting fill of small buttons on a card */
 
   /* 2. Color: text */
   --text-1: #f0f2f4;
@@ -82,6 +87,8 @@
   /* 3. Priority meter */
   --priority-bar: var(--text-2);
   --priority-urgent: var(--danger);
+  --priority-bar-off: #3a4048;
+  --priority-bar-radius: 1px;
 
   /* 3. Due dates */
   --due-overdue: var(--danger);
@@ -140,6 +147,8 @@
   --pane-padding-lg: 22px;
   --column-padding: 6px;
   --column-min-height: 380px;
+  --column-min-width: 250px; /* the board scrolls sideways below four of these */
+  --column-header-height: 34px;
   --card-padding-y: 11px;
   --card-padding-x: 12px;
   --card-gap: 6px;
@@ -189,6 +198,9 @@
   --skeleton-from: #16181b;
   --skeleton-to: #1f2226;
   --duration-skeleton: 1.2s;
+  --skeleton-title-height: 14px;
+  --skeleton-card-height: 96px; /* a one-line card with key and priority rows */
+  --skeleton-card-height-short: 76px;
 
   --duration-entrance: 500ms;
   --rise-entrance: 8px;
