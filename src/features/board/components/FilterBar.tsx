@@ -1,0 +1,128 @@
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
+import { useId } from "react";
+import { Avatar } from "../../../components/Avatar";
+import { AvatarStack } from "../../../components/AvatarStack";
+import { CheckIcon } from "../../../components/icons";
+import { MultiPicker } from "../../../components/MultiPicker";
+import { isFiltering, TEXT_MAX, type BoardFilters, type QuickFilter } from "../../../lib/filters";
+import { LabelTag } from "../../labels/components/LabelTag";
+import type { Label } from "../../labels/types";
+import type { Member } from "../../team/types";
+
+interface FilterBarProps {
+  filters: BoardFilters;
+  members: readonly Member[];
+  labels: readonly Label[];
+  /** The whole filter set with one part changed. */
+  onChange: (next: BoardFilters) => void;
+  onClear: () => void;
+}
+
+const QUICK: readonly { id: QuickFilter; name: string }[] = [
+  { id: "all", name: "All" },
+  { id: "urgent_high", name: "Urgent and high" },
+  { id: "due_this_week", name: "Due this week" },
+];
+
+const isQuick = (value: unknown): value is QuickFilter => QUICK.some((quick) => quick.id === value);
+
+/** A 28 px filter control: a quiet ring at rest, `--accent-tint` with a stronger ring when on. */
+const CONTROL =
+  "control flex h-(--control-height-sm) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-2.5 text-control whitespace-nowrap text-fg-2 shadow-(--filter-ring) data-active:bg-accent-tint data-active:text-fg-1 data-active:shadow-(--filter-ring-active) data-checked:bg-accent-tint data-checked:text-fg-1 data-checked:shadow-(--filter-ring-active)";
+
+/**
+ * The board's filters: title text, one quick filter, assignees and labels, and Clear while any
+ * is on. Every change hands back the whole set with only its own part changed.
+ */
+export function FilterBar({ filters, members, labels, onChange, onClear }: FilterBarProps) {
+  const quickLabelId = useId();
+  const hasText = filters.text.trim() !== "";
+
+  return (
+    <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-1.5">
+      <span id={quickLabelId} className="sr-only">
+        Quick filter
+      </span>
+      <RadioGroup
+        aria-labelledby={quickLabelId}
+        value={filters.quick}
+        onValueChange={(value: unknown) => {
+          if (isQuick(value) && value !== filters.quick) onChange({ ...filters, quick: value });
+        }}
+        className="flex flex-wrap gap-1.5"
+      >
+        {QUICK.map((quick) => (
+          <Radio.Root key={quick.id} value={quick.id} className={CONTROL}>
+            <Radio.Indicator className="-ml-0.5 flex">
+              <CheckIcon />
+            </Radio.Indicator>
+            {quick.name}
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+
+      <MultiPicker
+        label="Assignees"
+        entries={members}
+        selectedIds={filters.assigneeIds}
+        onChange={(ids) => {
+          onChange({ ...filters, assigneeIds: ids });
+        }}
+        emptyText="No team members yet."
+        searchPlaceholder="Find a member"
+        emptyValue="Assignee"
+        triggerClassName={CONTROL}
+        renderValue={(chosen) => <AvatarStack members={chosen} />}
+        renderEntry={(member) => (
+          <>
+            <Avatar member={member} />
+            <span className="min-w-0 truncate">{member.name}</span>
+          </>
+        )}
+      />
+      <MultiPicker
+        label="Labels"
+        entries={labels}
+        selectedIds={filters.labelIds}
+        onChange={(ids) => {
+          onChange({ ...filters, labelIds: ids });
+        }}
+        emptyText="No labels yet."
+        searchPlaceholder="Find a label"
+        emptyValue="Label"
+        triggerClassName={CONTROL}
+        renderValue={(chosen) => chosen.map((label) => <LabelTag key={label.id} label={label} />)}
+        renderEntry={(label) => <LabelTag label={label} />}
+      />
+
+      <label
+        data-active={hasText ? "" : undefined}
+        className="flex h-(--control-height-sm) items-center rounded-control px-2 shadow-(--filter-ring) focus-within:shadow-(--filter-ring-active) data-active:bg-accent-tint data-active:shadow-(--filter-ring-active)"
+      >
+        <span className="sr-only">Filter by title</span>
+        <input
+          type="search"
+          value={filters.text}
+          maxLength={TEXT_MAX}
+          placeholder="Filter by title"
+          onChange={(event) => {
+            onChange({ ...filters, text: event.target.value });
+          }}
+          className="w-32.5 min-w-0 border-0 bg-transparent p-0 font-[inherit] text-control text-fg-1 outline-none placeholder:text-fg-3"
+        />
+      </label>
+
+      {isFiltering(filters) && (
+        <button
+          type="button"
+          aria-label="Clear filters"
+          onClick={onClear}
+          className="control h-(--control-height-sm) cursor-pointer rounded-control border-0 bg-transparent px-2 text-control text-accent"
+        >
+          Clear
+        </button>
+      )}
+    </div>
+  );
+}

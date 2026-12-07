@@ -18,11 +18,18 @@ interface MultiPickerProps<T extends PickerEntry> {
   entries: readonly T[];
   selectedIds: readonly string[];
   onChange: (ids: string[]) => void;
-  /** Creates an entry from the search; the caller also adds it to the selection. */
-  onCreate: (name: string) => void;
+  /**
+   * Creates an entry from the search; the caller also adds it to the selection. Without it the
+   * picker only chooses, and offers no create row.
+   */
+  onCreate?: (name: string) => void;
   /** Longest name the database accepts, for the inline create. */
-  maxName: number;
-  /** The trigger's contents for the chosen entries; an empty list shows "None". */
+  maxName?: number;
+  /** The trigger's contents with nothing chosen. */
+  emptyValue?: ReactNode;
+  /** Replaces the trigger's look, such as a filter control's; `data-active` marks a choice. */
+  triggerClassName?: string;
+  /** The trigger's contents for the chosen entries. */
   renderValue: (selected: readonly T[]) => ReactNode;
   /** An entry's look in the list, its name included. */
   renderEntry: (entry: T) => ReactNode;
@@ -47,7 +54,9 @@ export function MultiPicker<T extends PickerEntry>({
   selectedIds,
   onChange,
   onCreate,
-  maxName,
+  maxName = Number.POSITIVE_INFINITY,
+  emptyValue = <span className="text-fg-3">None</span>,
+  triggerClassName = "control flex min-h-(--control-height-sm) max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-1 justify-self-start rounded-control border-0 bg-transparent px-1.5 py-1 text-left text-control text-fg-1",
   renderValue,
   renderEntry,
   emptyText,
@@ -64,7 +73,7 @@ export function MultiPicker<T extends PickerEntry>({
     () => entries.filter((entry) => matches(entry.name, query)),
     [entries, query],
   );
-  const canCreate = trimmed !== "" && found.length === 0;
+  const canCreate = onCreate !== undefined && trimmed !== "" && found.length === 0;
   const tooLong = canCreate && !checkName(trimmed, maxName).ok;
 
   const rows: Row<T>[] = found.map((entry) => ({ kind: "entry", id: entry.id, entry }));
@@ -96,7 +105,7 @@ export function MultiPicker<T extends PickerEntry>({
       onValueChange={(next) => {
         const create = next.find((row) => row.kind === "create");
         if (create) {
-          if (!tooLong) onCreate(create.name);
+          if (!tooLong) onCreate?.(create.name);
           setQuery("");
           return;
         }
@@ -107,9 +116,10 @@ export function MultiPicker<T extends PickerEntry>({
     >
       <Combobox.Trigger
         aria-label={`${label}: ${names || "none"}`}
-        className="control flex min-h-(--control-height-sm) max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-1 justify-self-start rounded-control border-0 bg-transparent px-1.5 py-1 text-left text-control text-fg-1"
+        data-active={selected.length > 0 ? "" : undefined}
+        className={triggerClassName}
       >
-        {selected.length > 0 ? renderValue(selected) : <span className="text-fg-3">None</span>}
+        {selected.length > 0 ? renderValue(selected) : emptyValue}
       </Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={6} align="start" className="z-50">
