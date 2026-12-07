@@ -198,3 +198,143 @@ test.describe("touch", () => {
     ]);
   });
 });
+
+/** Mouse or touch, behind one interface, so both input paths run the same drag. */
+interface Hand {
+  down: (point: { x: number; y: number }) => Promise<void>;
+  move: (point: { x: number; y: number }) => Promise<void>;
+  up: () => Promise<void>;
+}
+
+async function handFor(page: Page, input: "mouse" | "touch"): Promise<Hand> {
+  if (input === "mouse") {
+    let at = { x: 0, y: 0 };
+    return {
+      down: async (point) => {
+        at = point;
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+      },
+      move: async (point) => {
+        // Small steps, as a hand would make them.
+        await page.mouse.move(point.x, point.y, { steps: 6 });
+        at = point;
+      },
+      up: async () => {
+        await page.mouse.move(at.x, at.y + 1);
+        await page.mouse.up();
+      },
+    };
+  }
+  const cdp = await page.context().newCDPSession(page);
+  let at = { x: 0, y: 0 };
+  return {
+    down: async (point) => {
+      at = point;
+      await touch(cdp, "touchStart", point);
+      await page.waitForTimeout(400); // past the press delay
+    },
+    move: async (point) => {
+      for (let step = 1; step <= 6; step += 1) {
+        await touch(cdp, "touchMove", {
+          x: at.x + ((point.x - at.x) * step) / 6,
+          y: at.y + ((point.y - at.y) * step) / 6,
+        });
+      }
+      at = point;
+    },
+    up: async () => {
+      await touch(cdp, "touchEnd");
+    },
+  };
+}
+
+/**
+ * Carries a card toward one edge of the board and holds it there until `target` scrolls into
+ * view, then moves over that column's lower half and drops, as a person would on a phone.
+ */
+async function dragAcrossEdge(
+  page: Page,
+  input: "mouse" | "touch",
+  title: string,
+  edge: "left" | "right",
+  target: string,
+) {
+  const hand = await handFor(page, input);
+  const start = await center(card(page, title));
+  const scroller = await board(page).locator(".overflow-x-auto").boundingBox();
+  if (!scroller) throw new Error("board has no box");
+  const middle = scroller.x + scroller.width / 2;
+
+  await hand.down(start);
+  await hand.move({ x: start.x + (edge === "right" ? 10 : -10), y: start.y });
+  const edgeX = edge === "right" ? scroller.x + scroller.width - 12 : scroller.x + 12;
+  await hand.move({ x: edgeX, y: start.y });
+  // Wait until the target column covers the middle of the board, then leave the edge.
+  await expect
+    .poll(
+      async () => {
+        const box = await column(page, target).boundingBox();
+        return box ? box.x < middle && box.x + box.width > middle : false;
+      },
+      { intervals: [16], timeout: 5000 },
+    )
+    .toBe(true);
+  await hand.move({ x: middle, y: start.y });
+
+  const box = await column(page, target).boundingBox();
+  if (!box) throw new Error("column has no box");
+  await hand.move({ x: middle, y: box.y + box.height - 30 });
+  await hand.up();
+}
+
+test.describe("dragging across the sideways scroll on a phone", () => {
+  test.beforeEach(({ page }) => {
+    test.skip(!isPhone(page), "the board scrolls sideways only on a phone");
+  });
+
+  for (const input of ["mouse", "touch"] as const) {
+    test(`${input}: the edge brings in the next column and stops there`, async ({ page }) => {
+      await dragAcrossEdge(page, input, "Draft release notes", "right", "In Progress");
+      await expect(titles(page, "In Progress")).toHaveText([
+        "Redesign the settings page",
+        "Add CSV export to reports",
+        "Draft release notes",
+      ]);
+    });
+
+    test(`${input}: holding at the edge still reaches Done`, async ({ page }) => {
+      await dragAcrossEdge(page, input, "Draft release notes", "right", "Done");
+      await expect(titles(page, "Done").last()).toHaveText("Draft release notes");
+      await expect(titles(page, "In Progress")).toHaveCount(2);
+    });
+
+    test(`${input}: the left edge brings back the previous column`, async ({ page }) => {
+      await column(page, "Done").scrollIntoViewIfNeeded();
+      await dragAcrossEdge(page, input, "Set up the team calendar", "left", "In Review");
+      await expect(titles(page, "In Review")).toHaveText([
+        "Update pricing page copy",
+        "Set up the team calendar",
+      ]);
+      await expect(titles(page, "Done")).toHaveText(["Fix the broken sign-up email link"]);
+    });
+  }
+});
+
+test("holding a card at the bottom of a short window still scrolls the page", async ({ page }) => {
+  const size = page.viewportSize();
+  if (!size) throw new Error("no viewport");
+  await page.setViewportSize({ width: size.width, height: 420 });
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+
+  const start = await center(card(page, "Write onboarding checklist"));
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, start.y + 10, { steps: 4 });
+  await page.mouse.move(start.x, 410, { steps: 10 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
