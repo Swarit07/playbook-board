@@ -2,8 +2,13 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { CloseIcon, TrashIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
+import type { LabelColor } from "../../../lib/colors";
 import { TaskKey } from "../../board/components/TaskKey";
 import type { Task, TaskStatus } from "../../board/data/types";
+import { LabelPicker } from "../../labels/components/LabelPicker";
+import type { Label } from "../../labels/types";
+import type { Member } from "../../team/types";
+import { AssigneePicker } from "./AssigneePicker";
 import { DescriptionField } from "./DescriptionField";
 import { DueDateField } from "./DueDateField";
 import { PriorityControl, type Priority } from "./PriorityControl";
@@ -32,7 +37,28 @@ interface TaskDrawerProps {
   onDescriptionCommit: (text: string | null) => void;
   /** The Delete button. No confirmation: the page undoes it from a toast (D19). */
   onDelete: () => void;
+  /** The whole team, for the assignee picker. */
+  members?: readonly Member[];
+  assigneeIds?: readonly string[];
+  /** The task's new assignee ids. Without it the Assignees row is not shown. */
+  onAssigneesChange?: (ids: string[]) => void;
+  /** A new member from the picker's search; the page also assigns them to this task. */
+  onCreateMember?: (name: string) => void;
+  /** Every label, for the label picker. */
+  labels?: readonly Label[];
+  labelIds?: readonly string[];
+  /** The task's new label ids. Without it the Labels row is not shown. */
+  onLabelsChange?: (ids: string[]) => void;
+  /** A new label from the picker's search; the page also adds it to this task. */
+  onCreateLabel?: (name: string) => void;
+  onRenameLabel?: (id: string, name: string) => void;
+  onRecolorLabel?: (id: string, color: LabelColor) => void;
+  /** Deletes the label everywhere; the picker has already asked. */
+  onDeleteLabel?: (id: string) => void;
 }
+
+const none: readonly never[] = [];
+const ignore = () => undefined;
 
 /**
  * The task drawer: a floating panel on the right with a sticky header (key, then room for
@@ -80,6 +106,17 @@ function DrawerPanel({
   onDueDateChange,
   onDescriptionCommit,
   onDelete,
+  members = none,
+  assigneeIds = none,
+  onAssigneesChange,
+  onCreateMember = ignore,
+  labels = none,
+  labelIds = none,
+  onLabelsChange,
+  onCreateLabel = ignore,
+  onRenameLabel = ignore,
+  onRecolorLabel = ignore,
+  onDeleteLabel = ignore,
 }: Omit<TaskDrawerProps, "onClose"> & {
   task: Task;
   escapeRef: RefObject<(() => boolean) | null>;
@@ -203,6 +240,35 @@ function DrawerPanel({
                 done={task.status === "done"}
                 onChange={onDueDateChange}
               />
+              {onAssigneesChange && (
+                <>
+                  <span aria-hidden="true" className="text-fg-2">
+                    Assignees
+                  </span>
+                  <AssigneePicker
+                    members={members}
+                    selectedIds={assigneeIds}
+                    onChange={onAssigneesChange}
+                    onCreate={onCreateMember}
+                  />
+                </>
+              )}
+              {onLabelsChange && (
+                <>
+                  <span aria-hidden="true" className="text-fg-2">
+                    Labels
+                  </span>
+                  <LabelPicker
+                    labels={labels}
+                    selectedIds={labelIds}
+                    onChange={onLabelsChange}
+                    onCreate={onCreateLabel}
+                    onRename={onRenameLabel}
+                    onRecolor={onRecolorLabel}
+                    onDelete={onDeleteLabel}
+                  />
+                </>
+              )}
             </div>
             <DescriptionField description={task.description} onCommit={onDescriptionCommit} />
           </div>
