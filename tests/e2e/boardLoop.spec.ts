@@ -49,10 +49,12 @@ test("New task shows an untitled task at once, then its key once saved", async (
 
   await page.getByRole("button", { name: "New task" }).click();
 
+  // The new task opens in the drawer, which hides the board behind it until it closes.
+  await expect(page).toHaveURL(OPEN_TASK);
+  await page.getByRole("dialog").getByRole("button", { name: "Close task" }).click();
   const created = column(page, "To Do").getByRole("article", { name: "Untitled task" });
   await expect(created).toBeVisible();
   await expect(created).toContainText("Key pending");
-  await expect(page).toHaveURL(OPEN_TASK);
 
   save.release();
   await expect(created).toContainText("PB-1");
@@ -66,9 +68,7 @@ test("a column's + creates in that column and opens it; Back closes it", async (
 
   await board(page).getByRole("button", { name: "Add task to In Review" }).click();
 
-  await expect(
-    column(page, "In Review").getByRole("article", { name: "Untitled task" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Untitled task" })).toBeVisible();
   await expect(page).toHaveURL(OPEN_TASK);
   await page.goBack();
   await expect(page).not.toHaveURL(/\?task=/);
