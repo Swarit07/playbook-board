@@ -1431,6 +1431,53 @@ describe("subtask moves", () => {
     expect(order(view)).toEqual([A, C, B]);
   });
 
+  async function failMoveThen(view: Board, elsewhere: () => void) {
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).move(T1, C, 1500);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    elsewhere();
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.subtasks() });
+    });
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+  }
+
+  it("a move Retry places the row between the same neighbours as the list is now", async () => {
+    const view = await mountBoard();
+    await failMoveThen(view, () => {
+      for (const [id, position] of [
+        [A, 5000],
+        [B, 6000],
+        [C, 7000],
+      ] as const) {
+        const row = serverRow(id);
+        if (row) row.position = position;
+      }
+    });
+    expect(sent()).toEqual([[C, { position: 5500 }]]);
+    expect(order(view)).toEqual([A, C, B]);
+  });
+
+  it("a move Retry whose neighbour is gone keeps the place it had in the list", async () => {
+    const view = await mountBoard();
+    await failMoveThen(view, () => {
+      server.db.subtasks = server.db.subtasks.filter((s) => s.id !== B);
+      const row = serverRow(A);
+      if (row) row.position = 5000;
+    });
+    expect(sent()).toEqual([[C, { position: 6000 }]]);
+    expect(order(view)).toEqual([A, C]);
+  });
+
   it("an old move Retry sends nothing once the row was moved again", async () => {
     const view = await mountBoard();
     once(isWrite("subtasks", "update"), () => failure(503));

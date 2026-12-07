@@ -1,4 +1,4 @@
-import { needsRespace, respace } from "../../../lib/position";
+import { needsRespace, positionBetween, respace } from "../../../lib/position";
 import type { Subtask } from "../types";
 
 /** One subtask's new position. */
@@ -43,4 +43,45 @@ export function planSubtaskMove(
     else if (row.position !== next) updates.push({ id: row.id, position: next });
   });
   return updates;
+}
+
+/** Where a moved row sits in its list: its neighbours (null at an end) and its index. */
+export interface Place {
+  before: string | null;
+  after: string | null;
+  index: number;
+}
+
+/** The place of row `id` in `rows`, one task's subtasks. */
+export function placeOf(rows: readonly Subtask[], id: string): Place {
+  const sorted = [...rows].sort(byPosition);
+  const index = Math.max(
+    0,
+    sorted.findIndex((row) => row.id === id),
+  );
+  return {
+    before: sorted[index - 1]?.id ?? null,
+    after: sorted[index + 1]?.id ?? null,
+    index,
+  };
+}
+
+/**
+ * A position for row `id` back at `place`, worked out from `rows` as they are now, so a Retry
+ * keeps the order the person chose even if the numbers changed meanwhile: between the same
+ * neighbours while both are still there and in that order, otherwise at the same index.
+ */
+export function positionAtPlace(rows: readonly Subtask[], id: string, place: Place): number {
+  const others = rows.filter((row) => row.id !== id).sort(byPosition);
+  const before = place.before === null ? -1 : others.findIndex((row) => row.id === place.before);
+  const after =
+    place.after === null ? others.length : others.findIndex((row) => row.id === place.after);
+  const neighbours =
+    (place.before === null || before >= 0) &&
+    (place.after === null || after >= 0) &&
+    before < after;
+  const [left, right] = neighbours
+    ? [before, after]
+    : [Math.min(place.index, others.length) - 1, Math.min(place.index, others.length)];
+  return positionBetween(others[left]?.position ?? null, others[right]?.position ?? null);
 }
