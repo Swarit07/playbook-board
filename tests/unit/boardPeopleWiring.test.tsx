@@ -18,11 +18,15 @@ const ADA = uuid(11);
 const BO = uuid(12);
 const CY = uuid(13);
 const BUG = uuid(21);
+const DOCS = uuid(22);
+const UI = uuid(23);
 
 const state = vi.hoisted(() => ({
   tasks: [] as Task[],
   /** Every `set` the assignee picker made: task, next, shown. */
   sets: [] as [string, readonly string[], readonly string[]][],
+  /** The same for the label picker. */
+  labelSets: [] as [string, readonly string[], readonly string[]][],
 }));
 
 vi.mock("../../src/features/board/data/useTasks", () => ({
@@ -46,6 +50,23 @@ vi.mock("../../src/features/team/data/useMembers", async (importOriginal) => {
   };
 });
 
+vi.mock("../../src/features/labels/data/useLabels", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/features/labels/data/useLabels")>();
+  return {
+    ...real,
+    useTaskLabelWrites: () => {
+      const writes = real.useTaskLabelWrites();
+      return {
+        ...writes,
+        set: (taskId: string, next: readonly string[], shown: readonly string[]) => {
+          state.labelSets.push([taskId, [...next], [...shown]]);
+          writes.set(taskId, next, shown);
+        },
+      };
+    },
+  };
+});
+
 const { BoardPage } = await import("../../src/features/board/BoardPage");
 
 let client: QueryClient;
@@ -59,13 +80,11 @@ function seed() {
     { id: BO, name: "Bo", color: "green", user_id: "guest-1", created_at: at(2) },
     { id: CY, name: "Cy", color: "amber", user_id: "guest-1", created_at: at(3) },
   );
-  server.db.labels.push({
-    id: BUG,
-    name: "Bug",
-    color: "orange",
-    user_id: "guest-1",
-    created_at: at(1),
-  });
+  server.db.labels.push(
+    { id: BUG, name: "Bug", color: "orange", user_id: "guest-1", created_at: at(1) },
+    { id: DOCS, name: "Docs", color: "gray", user_id: "guest-1", created_at: at(2) },
+    { id: UI, name: "UI", color: "violet", user_id: "guest-1", created_at: at(3) },
+  );
   server.db.task_assignees.push({ task_id: T1, member_id: ADA, user_id: "guest-1" });
   server.db.task_labels.push({ task_id: T1, label_id: BUG, user_id: "guest-1" });
 }
@@ -88,14 +107,34 @@ async function frame() {
   });
 }
 
-/** Opens the assignee picker once the drawer shows `name`, and returns its popup. */
-async function openAssignees(name: string) {
+/** Opens a picker once the drawer shows `name`, and returns its popup. */
+async function openPicker(name: string, popupName: "Assignees" | "Labels") {
   const trigger = await screen.findByRole("combobox", { name });
   trigger.focus();
   fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
-  const popup = await screen.findByRole("dialog", { name: "Assignees" }).catch(() => null);
+  const popup = await screen.findByRole("dialog", { name: popupName }).catch(() => null);
   await frame();
   return popup ?? document.body;
+}
+
+const openAssignees = (name: string) => openPicker(name, "Assignees");
+
+/** The ids whose rows the person sees selected in `popup`, read during the click. */
+function watchSelected(popup: HTMLElement, ids: Record<string, string>) {
+  const seen = { ids: [] as string[] };
+  const look = () => {
+    seen.ids = within(popup)
+      .getAllByRole("option")
+      .filter((row) => row.getAttribute("aria-selected") === "true")
+      .map((row) => Object.entries(ids).find(([n]) => row.textContent.endsWith(n))?.[1] ?? "");
+  };
+  document.addEventListener("click", look, true);
+  return {
+    seen,
+    stop: () => {
+      document.removeEventListener("click", look, true);
+    },
+  };
 }
 
 const option = (scope: HTMLElement, name: string) =>
@@ -110,6 +149,7 @@ const assignedOnServer = () =>
 beforeEach(() => {
   server.reset();
   state.sets = [];
+  state.labelSets = [];
   client = createQueryClient();
   seed();
 });
@@ -158,6 +198,40 @@ describe("the drawer's pickers send what they showed", () => {
 
     const [, , shown] = state.sets[0] ?? [];
     expect([...(shown ?? [])].sort()).toEqual([...onScreen].sort());
+  });
+
+  it("labels: shown is the selection the picker rendered at the click", async () => {
+    renderPage();
+    const popup = await openPicker("Labels: Bug", "Labels");
+    fireEvent.click(option(popup, "Docs"));
+
+    expect(state.labelSets).toEqual([[T1, [BUG, DOCS], [BUG]]]);
+    await waitFor(() => {
+      expect(
+        server.db.task_labels
+          .filter((r) => r.task_id === T1)
+          .map((r) => r.label_id)
+          .sort(),
+      ).toEqual([BUG, DOCS].sort());
+    });
+  });
+
+  it("labels: shown is what was on screen, not what the cache holds when the click lands", async () => {
+    renderPage();
+    const popup = await openPicker("Labels: Bug", "Labels");
+    const watch = watchSelected(popup, { Bug: BUG, Docs: DOCS, UI });
+    // Another tab added UI: the cache changes, and the click comes before any re-render.
+    client.setQueryData(queryKeys.taskLabels(), [
+      { taskId: T1, refId: BUG },
+      { taskId: T1, refId: UI },
+    ]);
+    fireEvent.click(option(popup, "Docs"));
+    watch.stop();
+
+    const [, , shown] = state.labelSets[0] ?? [];
+    expect([...(shown ?? [])].sort()).toEqual([...watch.seen.ids].sort());
+    // Never every label: UI stays on the task, whatever was on screen.
+    expect(shown).not.toContain(UI);
   });
 
   it("two picks before a re-render share one shown, and both are saved", async () => {
@@ -224,10 +298,10 @@ describe("the team and labels as they load", () => {
   it("a label name another tab took is said in the drawer without Retry, nothing attached", async () => {
     renderPage();
     const trigger = await screen.findByRole("combobox", { name: "Labels: Bug" });
-    // Another tab creates Docs after this one loaded the labels.
+    // Another tab creates Notes after this one loaded the labels.
     server.db.labels.push({
       id: uuid(29),
-      name: "Docs",
+      name: "Notes",
       color: "gray",
       user_id: "guest-1",
       created_at: "2026-12-05T00:00:00Z",
@@ -236,9 +310,9 @@ describe("the team and labels as they load", () => {
     fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
     const search = await screen.findByRole("combobox", { name: "Search labels" });
     await frame();
-    fireEvent.change(search, { target: { value: "docs" } });
+    fireEvent.change(search, { target: { value: "notes" } });
     await frame();
-    fireEvent.click(await screen.findByRole("option", { name: 'Create "docs"' }));
+    fireEvent.click(await screen.findByRole("option", { name: 'Create "notes"' }));
 
     const drawer = screen.getByRole("dialog", { name: /Write the brief/ });
     const alert = await within(drawer).findByRole("alert");
@@ -247,7 +321,7 @@ describe("the team and labels as they load", () => {
     await waitFor(() => {
       expect(client.isMutating()).toBe(0);
     });
-    expect(server.db.labels.filter((l) => l.name?.toLowerCase() === "docs")).toHaveLength(1);
+    expect(server.db.labels.filter((l) => l.name?.toLowerCase() === "notes")).toHaveLength(1);
     expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(1);
 
     // Closed and opened again, the drawer does not say it again.
@@ -260,6 +334,24 @@ describe("the team and labels as they load", () => {
     const reopened = await screen.findByRole("dialog", { name: /Write the brief/ });
     await frame();
     expect(within(reopened).queryByRole("alert")).toBeNull();
+  });
+
+  it("a failed background read of a loaded list raises no alert", async () => {
+    renderPage();
+    await screen.findByRole("combobox", { name: "Assignees: Ada" });
+    server.state.intercept = (call) =>
+      call.table === "team_members" && call.op === "select" ? failure(500) : undefined;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: queryKeys.members() });
+    });
+    await waitFor(
+      () => {
+        expect(client.getQueryState(queryKeys.members())?.status).toBe("error");
+      },
+      { timeout: 4000 },
+    );
+    expect(screen.queryByText(/Could not load your team and labels\./)).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Assignees: Ada" })).toBeEnabled();
   });
 
   it("the pickers say they are loading, disabled, until the lists arrive", async () => {
