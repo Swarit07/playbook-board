@@ -234,4 +234,43 @@ describe("the top panes' fixed height", () => {
     expect(within(list).getAllByRole("button")).toHaveLength(12);
     expect(list.closest("[data-timeline-scroll]")).toHaveClass("overflow-y-auto");
   });
+
+  it("pins the date axis under the lanes, outside the part that scrolls", () => {
+    render(
+      <DueAheadPane
+        tasks={[makeTask({ due_date: "2026-12-10" })]}
+        today={today}
+        onOpenTask={vi.fn()}
+      />,
+    );
+    const axis = screen
+      .getByRole("region", { name: "Due ahead" })
+      .querySelector("[data-timeline-axis]");
+    expect(axis).toHaveTextContent("Today");
+    expect(axis?.closest("[data-timeline-scroll]")).toBeNull();
+    expect(axis?.closest("[data-kpi-well]")).not.toBeNull();
+  });
+
+  it("shows the lane next to the axis when the lanes change, and only then", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(400);
+    const first = makeTask({ number: 1, title: "First", due_date: "2026-12-10" });
+    const { rerender } = render(
+      <DueAheadPane tasks={[first]} today={today} onOpenTask={vi.fn()} />,
+    );
+    const scroller = screen
+      .getByRole("region", { name: "Due ahead" })
+      .querySelector<HTMLElement>("[data-timeline-scroll]");
+    if (!scroller) throw new Error("no timeline scroller");
+    expect(scroller.scrollTop).toBe(400);
+
+    // A person scrolls up; a render with the same lanes leaves them there.
+    scroller.scrollTop = 40;
+    rerender(<DueAheadPane tasks={[{ ...first }]} today={today} onOpenTask={vi.fn()} />);
+    expect(scroller.scrollTop).toBe(40);
+
+    const second = makeTask({ number: 2, title: "Second", due_date: "2026-12-10" });
+    rerender(<DueAheadPane tasks={[first, second]} today={today} onOpenTask={vi.fn()} />);
+    expect(scroller.scrollTop).toBe(400);
+    height.mockRestore();
+  });
 });

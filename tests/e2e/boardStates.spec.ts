@@ -205,3 +205,22 @@ test("the board stays put while an empty board loads, and when the sample arrive
   await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length);
   expect(await boardTop(page)).toBe(loading);
 });
+
+test("the sample board opens with the Due ahead axis in view, inside its well", async ({
+  page,
+}) => {
+  await loadSample(page);
+  const pane = page.getByRole("region", { name: "Due ahead" });
+  const well = pane.locator("[data-kpi-well]");
+  const axis = pane.locator("[data-timeline-axis]");
+  await well.scrollIntoViewIfNeeded();
+  await expect(axis).toBeVisible();
+  await expect(axis.getByText("Today", { exact: true })).toBeInViewport();
+
+  const [inner, outer] = await Promise.all([axis.boundingBox(), well.boundingBox()]);
+  if (!inner || !outer) throw new Error("the axis or its well has no box");
+  expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+});
