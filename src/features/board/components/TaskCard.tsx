@@ -34,6 +34,8 @@ interface TaskCardProps {
   labels?: readonly Label[];
   /** The task's assignees, in the order to show them. */
   assignees?: readonly Member[];
+  /** Subtasks done and in all; null or a total of zero shows nothing. */
+  subtaskCount?: { done: number; total: number } | null;
 }
 
 export interface CardDrag {
@@ -50,7 +52,7 @@ const CARD_LABELS = 2;
 
 /**
  * A task card (design system section 8): up to two label tags then "+N" and the key; the title;
- * priority, due date and assignee avatars. The subtask count will go before the avatars.
+ * priority, due date, subtask count and assignee avatars.
  */
 export function TaskCard({
   task,
@@ -63,6 +65,7 @@ export function TaskCard({
   appearance = "resting",
   labels = [],
   assignees = [],
+  subtaskCount = null,
 }: TaskCardProps) {
   const overlay = appearance === "overlay";
   const resting = appearance === "resting";
@@ -166,6 +169,16 @@ export function TaskCard({
       <div data-slot="meta" className="flex items-center gap-2 text-meta text-fg-2">
         <PriorityMeter priority={task.priority} />
         {task.due_date && <DueDate dueDate={task.due_date} done={done} />}
+        {subtaskCount && subtaskCount.total > 0 && (
+          <span className="ml-auto font-mono">
+            <span aria-hidden="true">
+              {subtaskCount.done}/{subtaskCount.total}
+            </span>
+            <span className="sr-only">
+              {subtaskCount.done} of {subtaskCount.total} subtasks done
+            </span>
+          </span>
+        )}
         {assignees.length > 0 && (
           // No height of its own, so the 20 px avatars never make the row taller.
           <span className="ml-auto flex h-0 items-center">

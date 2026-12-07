@@ -8,11 +8,15 @@ import type { Task, TaskStatus } from "../../board/data/types";
 import { LabelPicker } from "../../labels/components/LabelPicker";
 import type { Label } from "../../labels/types";
 import type { Member } from "../../team/types";
+import type { ActivityRow, Comment, Subtask } from "../types";
+import { Activity } from "./Activity";
 import { AssigneePicker } from "./AssigneePicker";
+import { CommentComposer, CommentList } from "./Comments";
 import { DescriptionField } from "./DescriptionField";
 import { DueDateField } from "./DueDateField";
 import { PriorityControl, type Priority } from "./PriorityControl";
 import { StatusMenu } from "./StatusMenu";
+import { Subtasks } from "./Subtasks";
 import "../../../components/surfaces.css";
 import { TITLE_COUNT_FROM, TITLE_MAX, useTitleDraft } from "./useTitleDraft";
 
@@ -55,6 +59,22 @@ interface TaskDrawerProps {
   onRecolorLabel?: (id: string, color: LabelColor) => void;
   /** Deletes the label everywhere; the picker has already asked. */
   onDeleteLabel?: (id: string) => void;
+  /** The task's subtasks. Without it the Subtasks section is not shown. */
+  subtasks?: readonly Subtask[];
+  onSubtaskAdd?: (title: string) => void;
+  onSubtaskToggle?: (id: string, done: boolean) => void;
+  onSubtaskRename?: (id: string, title: string) => void;
+  onSubtaskRemove?: (id: string) => void;
+  /** A position strictly between the subtask's new neighbors. */
+  onSubtaskMove?: (id: string, position: number) => void;
+  /** The task's comments. Without it neither the comments nor the composer are shown. */
+  comments?: readonly Comment[];
+  onCommentSend?: (body: string) => void;
+  /** The task's history. Without it the Activity section is not shown. */
+  activity?: readonly ActivityRow[];
+  isTimelinePending?: boolean;
+  timelineError?: string | null;
+  onTimelineRetry?: () => void;
 }
 
 const none: readonly never[] = [];
@@ -117,6 +137,18 @@ function DrawerPanel({
   onRenameLabel = ignore,
   onRecolorLabel = ignore,
   onDeleteLabel = ignore,
+  subtasks,
+  onSubtaskAdd = ignore,
+  onSubtaskToggle = ignore,
+  onSubtaskRename = ignore,
+  onSubtaskRemove = ignore,
+  onSubtaskMove = ignore,
+  comments,
+  onCommentSend = ignore,
+  activity,
+  isTimelinePending = false,
+  timelineError = null,
+  onTimelineRetry = ignore,
 }: Omit<TaskDrawerProps, "onClose"> & {
   task: Task;
   escapeRef: RefObject<(() => boolean) | null>;
@@ -271,8 +303,35 @@ function DrawerPanel({
               )}
             </div>
             <DescriptionField description={task.description} onCommit={onDescriptionCommit} />
+            {subtasks && (
+              <Subtasks
+                subtasks={subtasks}
+                onAdd={onSubtaskAdd}
+                onToggle={onSubtaskToggle}
+                onRename={onSubtaskRename}
+                onRemove={onSubtaskRemove}
+                onMove={onSubtaskMove}
+              />
+            )}
+            {comments && <CommentList comments={comments} />}
+            {activity && (
+              <Activity
+                activity={activity}
+                isPending={isTimelinePending}
+                error={timelineError}
+                onRetry={onTimelineRetry}
+              />
+            )}
           </div>
         </div>
+        {comments && (
+          <div
+            data-slot="composer"
+            className="flex-none bg-(--drawer-header) px-4.5 pt-2.5 pb-3.5 shadow-(--composer-edge)"
+          >
+            <CommentComposer onSend={onCommentSend} />
+          </div>
+        )}
       </Dialog.Popup>
     </Dialog.Portal>
   );
