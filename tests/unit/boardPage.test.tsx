@@ -1,8 +1,7 @@
 import { QueryClientProvider, onlineManager, type QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
 import type { BoardLoadError, Task } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 
@@ -13,24 +12,58 @@ const state = vi.hoisted(() => ({
   reload: vi.fn(),
   create: vi.fn(),
   move: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  saveStatus: "idle",
 }));
 
-vi.mock("../../src/features/board/data/useTasks", () => ({
-  useTasks: () => ({
-    tasks: state.tasks,
-    isPending: state.isPending,
-    error: state.error,
-    reload: state.reload,
-  }),
-}));
+/** Changes the board's data and re-renders the page, as a cache update would. */
+const listeners = vi.hoisted(() => new Set<() => void>());
+let version = 0;
+function setBoard(change: () => void) {
+  act(() => {
+    change();
+    version += 1;
+    for (const listener of listeners) listener();
+  });
+}
+
+vi.mock("../../src/features/board/data/useTasks", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return {
+    useTasks: () => {
+      useSyncExternalStore(subscribe, () => version);
+      return {
+        tasks: state.tasks,
+        isPending: state.isPending,
+        error: state.error,
+        reload: state.reload,
+      };
+    },
+  };
+});
 vi.mock("../../src/features/board/data/useCreateTask", () => ({
   useCreateTask: () => state.create,
 }));
 vi.mock("../../src/features/board/data/useMoveTask", () => ({
   useMoveTask: () => state.move,
 }));
+vi.mock("../../src/features/board/data/useUpdateTask", () => ({
+  useUpdateTask: () => state.update,
+}));
+vi.mock("../../src/features/board/data/useDeleteTask", () => ({
+  useDeleteTask: () => state.remove,
+}));
+vi.mock("../../src/features/board/data/useTaskSaveStatus", () => ({
+  useTaskSaveStatus: () => state.saveStatus,
+}));
 
 const { BoardPage } = await import("../../src/features/board/BoardPage");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 
 const NEW_ID = "00000000-0000-4000-8000-0000000000aa";
 
@@ -77,11 +110,15 @@ beforeEach(() => {
   state.error = null;
   state.reload.mockReset();
   state.move.mockReset();
-  state.create
-    .mockReset()
-    .mockImplementation(({ status }: { status: Task["status"] }) =>
-      task({ id: NEW_ID, status, title: "Untitled task", number: 0 }),
-    );
+  state.update.mockReset();
+  state.remove.mockReset();
+  state.saveStatus = "idle";
+  // Like the real hook: the optimistic row is in the list straight away.
+  state.create.mockReset().mockImplementation(({ status }: { status: Task["status"] }) => {
+    const row = task({ id: NEW_ID, status, title: "Untitled task", number: 0 });
+    state.tasks = [...state.tasks, row];
+    return row;
+  });
 });
 
 afterEach(() => {
@@ -202,33 +239,297 @@ describe("BoardPage actions", () => {
   });
 });
 
-describe("BoardPage before leaving", () => {
-  it("asks before the page is closed while a task write is unsaved, and not after", async () => {
-    renderPage();
-    const wouldAsk = () => {
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
+describe("BoardPage drawer and the URL", () => {
+  const dialog = () => screen.queryByRole("dialog");
+  const titleField = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Title" });
+  const FOREIGN = "00000000-0000-4000-8000-0000000000ff";
+
+  it("opens a card's drawer, and Close goes back to the entry before it", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    const router = renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: existing.title }));
+    expect(router.state.location.search).toBe(`?task=${existing.id}`);
+    expect(await screen.findByRole("dialog", { name: existing.title })).toBeInTheDocument();
+    expect(titleField().selectionEnd).toBe(titleField().selectionStart);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe("");
+    });
+    expect(router.state.historyAction).toBe("POP");
+  });
+
+  it("opens a task named in the address, and closing replaces the entry", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    const router = renderPage(`/?task=${existing.id}`);
+
+    expect(await screen.findByRole("dialog", { name: existing.title })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe("");
+    });
+    expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it.each([
+    ["not a UUID", "not-a-task<b>x</b>"],
+    ["an unknown task", "00000000-0000-4000-8000-000000000999"],
+    ["another guest's task", FOREIGN],
+  ])("treats %s the same: no drawer, the value removed, nothing said", async (_case, value) => {
+    state.tasks = [task({})];
+    const router = renderPage(`/?task=${encodeURIComponent(value)}`);
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe("");
+    });
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(dialog()).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain(value);
+  });
+
+  it("waits for the board to load before deciding a task is unknown", async () => {
+    const existing = task({});
+    state.isPending = true;
+    const router = renderPage(`/?task=${existing.id}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(router.state.location.search).toBe(`?task=${existing.id}`);
+
+    setBoard(() => {
+      state.isPending = false;
+      state.tasks = [existing];
+    });
+
+    expect(await screen.findByRole("dialog", { name: existing.title })).toBeInTheDocument();
+  });
+
+  it("opens a new task with its title selected, and closes it if the create is rolled back", async () => {
+    state.saveStatus = "saving";
+    const router = renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "New task" }));
+
+    await screen.findByRole("dialog", { name: "Untitled task" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(titleField());
+    });
+    expect(titleField().selectionStart).toBe(0);
+    expect(titleField().selectionEnd).toBe("Untitled task".length);
+
+    setBoard(() => {
+      state.tasks = [];
+      state.saveStatus = "idle";
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe("");
+    });
+    expect(screen.queryByRole("textbox", { name: "Title" })).not.toBeInTheDocument();
+  });
+
+  it("saves the title, priority, due date and description through one edit", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    renderPage(`/?task=${existing.id}`);
+    await screen.findByRole("dialog");
+
+    fireEvent.change(titleField(), { target: { value: "Write the launch brief" } });
+    fireEvent.keyDown(titleField(), { key: "Enter" });
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Priority" })).getByRole("radio", {
+        name: "Urgent",
+      }),
+    );
+    const description = screen.getByRole("textbox", { name: "Description" });
+    fireEvent.change(description, { target: { value: "Notes" } });
+    fireEvent.blur(description);
+
+    expect(state.update.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      { id: existing.id, patch: { title: "Write the launch brief" } },
+      { id: existing.id, patch: { priority: "urgent" } },
+      { id: existing.id, patch: { description: "Notes" } },
+    ]);
+  });
+
+  it("moves the card to the bottom of the new column on a status change", async () => {
+    const existing = task({});
+    state.tasks = [
+      existing,
+      task({ id: "00000000-0000-4000-8000-000000000002", status: "done", position: 5000 }),
+    ];
+    renderPage(`/?task=${existing.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Status: To Do" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+
+    await waitFor(() => {
+      expect(state.move).toHaveBeenCalledTimes(1);
+    });
+    const [{ id, status, position }] = state.move.mock.calls[0] as [
+      { id: string; status: string; position: number },
+    ];
+    expect([id, status]).toEqual([existing.id, "done"]);
+    expect(position).toBeGreaterThan(5000);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
+  /** Base UI moves focus once the close animation is done. */
+  const afterClose = async () => {
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  };
+
+  it("returns focus to the card after a drawer opened from the address closes", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    renderPage(`/?task=${existing.id}`);
+    await screen.findByRole("dialog");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+    await afterClose();
+
+    expect(screen.getByRole("button", { name: existing.title })).toHaveFocus();
+  });
+
+  it("returns focus to the card in its new column after a status change", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    state.move.mockImplementation(({ status }: { status: Task["status"] }) => {
+      setBoard(() => {
+        state.tasks = [{ ...existing, status }];
+      });
+    });
+    renderPage(`/?task=${existing.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Status: To Do" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+    await waitFor(() => {
+      expect(state.move).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+    await afterClose();
+
+    const done = screen.getByRole("region", { name: /^Done,/ });
+    expect(within(done).getByRole("button", { name: existing.title })).toHaveFocus();
+  });
+
+  it("falls back to the column's + when the card is gone, never the page", async () => {
+    const existing = task({ status: "in_review" });
+    state.tasks = [existing];
+    renderPage(`/?task=${existing.id}`);
+    await screen.findByRole("dialog");
+
+    setBoard(() => {
+      state.tasks = [];
+    });
+    await afterClose();
+
+    expect(screen.getByRole("button", { name: "Add task to In Review" })).toHaveFocus();
+  });
+
+  describe("Delete", () => {
+    const ids = {
+      first: "00000000-0000-4000-8000-000000000011",
+      second: "00000000-0000-4000-8000-000000000012",
+      third: "00000000-0000-4000-8000-000000000013",
     };
-    expect(wouldAsk()).toBe(false);
+    const column = () => [
+      task({ id: ids.first, title: "First", position: 1000 }),
+      task({ id: ids.second, title: "Second", position: 2000 }),
+      task({ id: ids.third, title: "Third", position: 3000 }),
+    ];
+    /** Like the real hook: the card leaves the board at once; Undo brings it back. */
+    function deletesLikeTheHook() {
+      const before = state.tasks;
+      let undo: () => void = () => undefined;
+      state.remove.mockImplementation((id: string, onUndo: () => void) => {
+        undo = () => {
+          onUndo();
+          setBoard(() => {
+            state.tasks = before;
+          });
+        };
+        setBoard(() => {
+          state.tasks = state.tasks.filter((t) => t.id !== id);
+        });
+      });
+      return () => {
+        undo();
+      };
+    }
 
-    let answer!: () => void;
-    const write = client.getMutationCache().build(client, {
-      mutationKey: taskMutationKey,
-      mutationFn: () =>
-        new Promise<void>((resolve) => {
-          answer = resolve;
-        }),
-    });
-    const saved = act(() => write.execute(undefined));
-    await waitFor(() => {
-      expect(wouldAsk()).toBe(true);
+    it("closes the drawer once and moves focus to the next card in the column", async () => {
+      state.tasks = column();
+      deletesLikeTheHook();
+      const router = renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Second" }));
+      await screen.findByRole("dialog");
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+
+      expect(state.remove).toHaveBeenCalledWith(ids.second, expect.any(Function));
+      await afterClose();
+      expect(router.state.location.search).toBe("");
+      expect(router.state.historyAction).toBe("POP");
+      expect(screen.getByRole("button", { name: "Third" })).toHaveFocus();
     });
 
-    answer();
-    await saved;
-    await waitFor(() => {
-      expect(wouldAsk()).toBe(false);
+    it("moves focus to the column's + when its only card goes", async () => {
+      state.tasks = [column()[0] as Task];
+      deletesLikeTheHook();
+      renderPage(`/?task=${ids.first}`);
+      await screen.findByRole("dialog");
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      await afterClose();
+
+      expect(screen.getByRole("button", { name: "Add task to To Do" })).toHaveFocus();
     });
+
+    it("Undo brings the card back and focus with it", async () => {
+      state.tasks = column();
+      const undo = deletesLikeTheHook();
+      renderPage(`/?task=${ids.second}`);
+      await screen.findByRole("dialog");
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      await afterClose();
+
+      undo();
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
+      });
+    });
+
+    it("treats a task waiting to be deleted as not found in the address", async () => {
+      const [first] = column();
+      state.tasks = [first as Task];
+      state.saveStatus = "saving";
+      act(() => {
+        pendingDeletes(client).set(ids.first, { phase: "sending" });
+      });
+      const router = renderPage(`/?task=${ids.first}`);
+
+      await waitFor(() => {
+        expect(router.state.location.search).toBe("");
+      });
+      expect(router.state.historyAction).toBe("REPLACE");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows the save status for the open task", async () => {
+    const existing = task({});
+    state.tasks = [existing];
+    state.saveStatus = "saving";
+    renderPage(`/?task=${existing.id}`);
+
+    expect(await screen.findByTestId("drawer-save-status")).toHaveTextContent("Saving…");
   });
 });

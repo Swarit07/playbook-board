@@ -29,7 +29,7 @@ interface Gate {
  */
 export class TasksBackend {
   rows: TaskRow[] = [];
-  /** Every write, in the order it was applied: `PATCH <id> <json body>` or `POST <id>`. */
+  /** Every write, in the order it was applied: `PATCH <id> <json body>`, `POST <id>` or `DELETE <id>`. */
   writes: string[] = [];
   /** REST requests that arrived without a guest's token. Must stay empty. */
   unauthenticated: string[] = [];
@@ -85,7 +85,7 @@ export class TasksBackend {
       await this.#read(route, url, userId);
       return;
     }
-    if (method !== "POST" && method !== "PATCH") {
+    if (method !== "POST" && method !== "PATCH" && method !== "DELETE") {
       await route.fulfill({ status: 405, json: { code: "", message: "raw server text" } });
       return;
     }
@@ -104,6 +104,7 @@ export class TasksBackend {
       return;
     }
     if (method === "POST") await this.#create(route, userId);
+    else if (method === "DELETE") await this.#delete(route, url, userId);
     else await this.#update(route, url, userId);
   }
 
@@ -153,6 +154,16 @@ export class TasksBackend {
     } else {
       await route.fulfill({ status: 204, body: "" });
     }
+  }
+
+  async #delete(route: Route, url: URL, userId: string) {
+    const id = equals(url, "id");
+    const row = this.rows.find((r) => r.id === id && owns(r, userId));
+    if (row) {
+      this.rows = this.rows.filter((r) => r !== row);
+      this.writes.push(`DELETE ${row.id}`);
+    }
+    await route.fulfill({ status: 200, json: row ? [{ id: row.id }] : [] });
   }
 
   #insert(task: SeedTask): TaskRow {

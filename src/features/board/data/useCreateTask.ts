@@ -4,13 +4,8 @@ import { positionBetween, sortByPosition } from "../../../lib/position";
 import { queryKeys } from "../../../lib/queryKeys";
 import { insertTask, type NewTask } from "./api";
 import { TaskMissingError } from "./errors";
-import {
-  invalidateAfter,
-  rollBack,
-  taskMutationKey,
-  taskWriteScope,
-  writeOptimistically,
-} from "./mutationSupport";
+import { isPendingDelete } from "./pendingDeletes";
+import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { createTaskInputSchema, type CreateTaskInput } from "./schemas";
 import { NO_NUMBER_YET, type Task } from "./types";
 
@@ -32,10 +27,14 @@ export function useCreateTask(): (input: CreateTaskInput) => Task {
 
   const { mutate } = useMutation({
     mutationKey: taskMutationKey,
-    scope: taskWriteScope,
     mutationFn: ({ draft }: CreateVariables) => insertTask(draft),
-    onMutate: ({ row }) => writeOptimistically(client, (tasks) => [...tasks, row]),
+    // A Retry may follow a create that was saved after all and already refetched: replace that
+    // row rather than show the task twice.
+    onMutate: ({ row }) =>
+      writeOptimistically(client, (tasks) => [...tasks.filter((t) => t.id !== row.id), row]),
     onError: (error, variables, snapshot) => {
+      // Deleted while its create was still out: nothing to show, and the refetch sorts it out.
+      if (isPendingDelete(client, variables.draft.id)) return;
       const retry = () => {
         mutate(variables);
       };

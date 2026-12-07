@@ -1,28 +1,102 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PlusIcon } from "../../components/icons";
+import { sortByPosition, positionBetween } from "../../lib/position";
+import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
 import { Board, type TaskStatus } from "./components/Board";
+import { STATUSES } from "./components/statuses";
+import { usePendingDeletes } from "./data/pendingDeletes";
 import { useCreateTask } from "./data/useCreateTask";
+import { useDeleteTask } from "./data/useDeleteTask";
 import { useMoveTask } from "./data/useMoveTask";
+import type { Task } from "./data/types";
 import { useTasks } from "./data/useTasks";
+import { useTaskSaveStatus } from "./data/useTaskSaveStatus";
+import { useUpdateTask } from "./data/useUpdateTask";
 import { OfflineNotice } from "./OfflineNotice";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
-import { useUnsavedWritesWarning } from "./useUnsavedWritesWarning";
 
 export function BoardPage() {
   const { tasks, isPending, error, reload } = useTasks();
   const createTask = useCreateTask();
   const moveTask = useMoveTask();
-  const openTask = useOpenTask();
+  const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
+  const pendingDeletes = usePendingDeletes();
+  const url = useOpenTask();
   const online = useOnline();
-  useUnsavedWritesWarning();
+  /** The task just created, whose drawer opens with its title selected. */
+  const [justCreated, setJustCreated] = useState<string | null>(null);
 
+  // A failed refresh of a board that is already on screen keeps the board; the next save or
+  // refresh tries again.
+  const loadFailed = error !== null && !isPending && tasks.length === 0;
+
+  const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
+  const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
+
+  /** The card focus returns to once the drawer closes, kept after the task leaves the URL. */
+  const returnTo = useRef<Pick<Task, "id" | "status"> | null>(null);
+  const boardRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (openTask) returnTo.current = { id: openTask.id, status: openTask.status };
+  }, [openTask]);
+  const finalFocus = useCallback(() => focusTarget(returnTo.current, boardRef.current), []);
+
+  /** A card brought back by Undo, to focus once it is on the board again. */
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    const title = refocus.current ? cardTitle(refocus.current) : null;
+    if (!title) return;
+    title.focus();
+    refocus.current = null;
+  }, [tasks]);
+
+  /** Deletes the open task with Undo; focus goes to its neighbour once the drawer closes. */
+  const onDelete = () => {
+    if (!openTask) return;
+    const { id, status } = openTask;
+    const column = sortByPosition(tasks.filter((task) => task.status === status));
+    const index = column.findIndex((task) => task.id === id);
+    const neighbour = column[index + 1] ?? column[index - 1];
+    // With no neighbour the card is gone, so focus falls back to its column's "+".
+    returnTo.current = neighbour ? { id: neighbour.id, status } : { id, status };
+    deleteTask(id, () => {
+      refocus.current = id;
+    });
+    url.close();
+  };
+
+  // A `?task=` that is not a UUID, or names no task this guest has (unknown, another guest's, or
+  // a create that was rolled back), closes the drawer the same way and says nothing about it.
+  // A task waiting to be deleted counts as not found too.
+  const leadsNowhere =
+    url.malformed ||
+    (url.id !== null &&
+      (pendingDeletes.has(url.id) ||
+        (!isPending && !loadFailed && !openTask && saveStatus !== "saving")));
+  const { drop } = url;
+  useEffect(() => {
+    if (leadsNowhere) drop();
+  }, [leadsNowhere, drop]);
+
+  const { open } = url;
   const onCreate = useCallback(
     (status: TaskStatus) => {
-      openTask(createTask({ status }).id);
+      const { id } = createTask({ status });
+      setJustCreated(id);
+      open(id);
     },
-    [createTask, openTask],
+    [createTask, open],
+  );
+
+  const onOpen = useCallback(
+    (id: string) => {
+      setJustCreated(null);
+      open(id);
+    },
+    [open],
   );
 
   const onMove = useCallback(
@@ -32,9 +106,18 @@ export function BoardPage() {
     [moveTask],
   );
 
-  // A failed refresh of a board that is already on screen keeps the board; the next save or
-  // refresh tries again.
-  const loadFailed = error !== null && !isPending && tasks.length === 0;
+  /** A status change from the drawer is a move to the bottom of the new column. */
+  const onStatusChange = (status: TaskStatus) => {
+    if (!openTask || status === openTask.status) return;
+    const last = sortByPosition(
+      tasks.filter((task) => task.status === status && task.id !== openTask.id),
+    ).at(-1);
+    moveTask({ id: openTask.id, status, position: positionBetween(last?.position ?? null, null) });
+  };
+
+  const edit = (patch: Parameters<typeof updateTask>[0]["patch"]) => {
+    if (openTask) updateTask({ id: openTask.id, patch });
+  };
 
   return (
     <>
@@ -54,6 +137,8 @@ export function BoardPage() {
       </div>
       {online ? null : <OfflineNotice />}
       <section
+        ref={boardRef}
+        tabIndex={-1}
         aria-label="Board"
         aria-busy={isPending}
         className="surface-pane flex min-w-0 flex-col gap-3.5 rounded-pane p-(--pane-padding-lg)"
@@ -66,10 +151,55 @@ export function BoardPage() {
             isPending={isPending}
             onCreate={onCreate}
             onMove={onMove}
-            onOpen={openTask}
+            onOpen={onOpen}
           />
         )}
       </section>
+      <TaskDrawer
+        task={openTask}
+        selectTitleOnOpen={openTask !== null && openTask.id === justCreated}
+        onClose={url.close}
+        finalFocus={finalFocus}
+        onTitleCommit={(title) => {
+          edit({ title });
+        }}
+        status={saveStatus}
+        onStatusChange={onStatusChange}
+        onPriorityChange={(priority) => {
+          edit({ priority });
+        }}
+        onDueDateChange={(due_date) => {
+          edit({ due_date });
+        }}
+        onDescriptionCommit={(description) => {
+          edit({ description });
+        }}
+        onDelete={onDelete}
+      />
     </>
   );
+}
+
+/**
+ * Where focus goes when the drawer closes: the card's title, wherever the card now is; if the
+ * card is gone, its column's "+"; failing that, the board itself. Never the page.
+ */
+function focusTarget(
+  card: Pick<Task, "id" | "status"> | null,
+  board: HTMLElement | null,
+): HTMLElement | null {
+  if (!card) return board;
+  const title = cardTitle(card.id);
+  const name = STATUSES.find((status) => status.id === card.status)?.name;
+  const add = name
+    ? document.querySelector<HTMLElement>(
+        `button[aria-label="${CSS.escape(`Add task to ${name}`)}"]`,
+      )
+    : null;
+  return title ?? add ?? board;
+}
+
+/** A card's title button, which opens it. */
+function cardTitle(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(id)}"] [data-open]`);
 }

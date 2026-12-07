@@ -1,5 +1,5 @@
 import { QueryClientProvider, onlineManager, type QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissAllToasts, useToasts } from "../../src/components/toast/toastStore";
@@ -84,6 +84,9 @@ const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { useCreateTask } = await import("../../src/features/board/data/useCreateTask");
 const { useMoveTask } = await import("../../src/features/board/data/useMoveTask");
 const { WRITE_TIMEOUT_MS } = await import("../../src/features/board/data/api");
+const { useUpdateTask, SAVED_SHOWN_MS } =
+  await import("../../src/features/board/data/useUpdateTask");
+const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
 
 /** The board observes the task list, so invalidation refetches it. */
 function useBoard() {
@@ -745,6 +748,272 @@ describe("useMoveTask", () => {
   });
 });
 
+describe("useUpdateTask", () => {
+  /** The board observes the task list, so invalidation refetches it. */
+  function useEditing() {
+    useTasks();
+    return useUpdateTask();
+  }
+
+  it("saves at once and sends only the columns that changed", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "  Plan the launch  ", priority: "normal" } });
+    });
+
+    await waitFor(() => {
+      expect(cached()?.[0]?.title).toBe("Plan the launch");
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    expect(handlers.update).toHaveBeenCalledWith({ title: "Plan the launch" }, ID.a, "id");
+  });
+
+  it("sends nothing when nothing changed", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "Task a ", description: null } });
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.update).not.toHaveBeenCalled();
+    expect(client.isMutating()).toBe(0);
+  });
+
+  it.each([
+    ["an empty title", { title: "   " }],
+    ["a title over 200 characters", { title: "x".repeat(201) }],
+    ["an unknown priority", { priority: "critical" }],
+    ["a date that does not exist", { due_date: "2026-02-30" }],
+    ["a date with a time", { due_date: "2026-12-07T10:00:00Z" }],
+    ["a column it may not set", { user_id: "someone-else" }],
+    ["the number", { number: 9 }],
+    ["the position", { position: 1 }],
+  ])("refuses %s before any request", (_case, patch) => {
+    seed([task(ID.a, "todo", 1000)]);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    expect(() => {
+      result.current({ id: ID.a, patch: patch as never });
+    }).toThrow();
+    expect(handlers.update).not.toHaveBeenCalled();
+  });
+
+  it("saves a due date, a description, and clears them with null", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { due_date: "2026-12-24", description: "Notes" } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      result.current({ id: ID.a, patch: { due_date: null, description: null } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+
+    expect(handlers.update.mock.calls.map((call) => call[0])).toEqual([
+      { due_date: "2026-12-24", description: "Notes" },
+      { due_date: null, description: null },
+    ]);
+  });
+
+  it("rolls back to the exact previous task, and Retry sends the same change again", async () => {
+    const before = [task(ID.a, "todo", 1000), task(ID.b, "done", 1000)];
+    seed(before);
+    const snapshot = structuredClone(before);
+    handlers.update.mockResolvedValueOnce(failure(500, "XX000"));
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { priority: "urgent" } });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the change. Retry in a moment.");
+    expect(cached()).toEqual(snapshot);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(cached()?.[0]?.priority).toBe("urgent");
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(handlers.update.mock.calls[1]?.[0]).toEqual({ priority: "urgent" });
+  });
+
+  it("keeps a later edit when an earlier one of another field fails", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "New title" } });
+      result.current({ id: ID.a, patch: { description: "Kept" } });
+    });
+    held.resolve(failure(500));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the change.");
+    expect(cached()?.[0]).toMatchObject({ title: "Task a", description: "Kept" });
+  });
+
+  it("stays quiet when the same field was edited again before the failure", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "First" } });
+      result.current({ id: ID.a, patch: { title: "Second" } });
+    });
+    held.resolve(failure(500));
+
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(cached()?.[0]?.title).toBe("Second");
+  });
+
+  it("drops an old Retry once the field has been edited since", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockResolvedValueOnce(failure(500));
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "Lost" } });
+    });
+    const alert = await screen.findByRole("alert");
+    const retry = within(alert).getByRole("button", { name: "Retry" });
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "Newer" } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+
+    fireEvent.click(retry);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.update).toHaveBeenCalledTimes(2);
+    expect(cached()?.[0]?.title).toBe("Newer");
+  });
+
+  it("says a missing task no longer exists, rolls back and refetches, without Retry", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockResolvedValueOnce(ok([]));
+    const { result } = renderHook(() => useEditing(), { wrapper });
+    await waitFor(() => {
+      expect(handlers.select).toHaveBeenCalledTimes(0);
+    });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { title: "Gone" } });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This task no longer exists.");
+    expect(within(alert).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(handlers.select).toHaveBeenCalled();
+    });
+  });
+
+  it("waits its turn behind other task writes", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => ({ move: useMoveTask(), update: useUpdateTask() }), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.move({ id: ID.a, status: "done", position: 1000 });
+      result.current.update({ id: ID.a, patch: { priority: "high" } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.update).toHaveBeenCalledTimes(1);
+
+    held.resolve(updated(ID.a, "id"));
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(2);
+    });
+    expect(handlers.update.mock.calls[1]?.[0]).toEqual({ priority: "high" });
+  });
+});
+
+describe("useTaskSaveStatus", () => {
+  function useDrawer(id: string) {
+    return { update: useUpdateTask(), status: useTaskSaveStatus(id) };
+  }
+
+  it("says saving while the task has an unfinished write, then saved briefly, then idle", async () => {
+    seed([task(ID.a, "todo", 1000), task(ID.b, "todo", 2000)]);
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => useDrawer(ID.a), { wrapper });
+    expect(result.current.status).toBe("idle");
+
+    act(() => {
+      result.current.update({ id: ID.a, patch: { title: "Saving" } });
+    });
+    await waitFor(() => {
+      expect(result.current.status).toBe("saving");
+    });
+
+    held.resolve(updated(ID.a, "id"));
+    await waitFor(() => {
+      expect(result.current.status).toBe("saved");
+    });
+    await waitFor(
+      () => {
+        expect(result.current.status).toBe("idle");
+      },
+      { timeout: SAVED_SHOWN_MS + 1000 },
+    );
+  });
+
+  it("is not saving for another task's write, and goes back to idle after a failure", async () => {
+    seed([task(ID.a, "todo", 1000), task(ID.b, "todo", 2000)]);
+    const held = deferred<Result>();
+    handlers.update.mockReturnValueOnce(held.promise);
+    const { result } = renderHook(() => ({ other: useTaskSaveStatus(ID.b), ...useDrawer(ID.a) }), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.update({ id: ID.a, patch: { title: "Fails" } });
+    });
+    await waitFor(() => {
+      expect(result.current.status).toBe("saving");
+    });
+    expect(result.current.other).toBe("idle");
+
+    held.resolve(failure(500));
+    await screen.findByRole("alert");
+    await waitFor(() => {
+      expect(result.current.status).toBe("idle");
+    });
+  });
+});
+
 describe("a write that never answers", () => {
   const never = () => new Promise<Result>(() => undefined);
 
@@ -850,6 +1119,24 @@ describe("a write that never answers", () => {
     expect(new Set(signals).size).toBe(4);
   });
 
+  it("times out a field save into rollback and the connection toast", async () => {
+    seed([task(ID.a, "todo", 1000)]);
+    handlers.update.mockImplementationOnce(never);
+    const { result } = renderHook(() => useUpdateTask(), { wrapper });
+
+    act(() => {
+      result.current({ id: ID.a, patch: { priority: "high" } });
+    });
+    await waitFor(() => {
+      expect(handlers.update).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the change. Check your connection and retry.");
+    expect(cached()?.[0]?.priority).toBe("normal");
+  });
+
   it("times out a create's read-back like any other write, with Retry", async () => {
     seed([]);
     handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
@@ -946,6 +1233,44 @@ describe("a write that never answers", () => {
     });
     expect(cached()?.[0]).toMatchObject({ id: created.id, number: 1 });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never shows two cards when Retry follows a create the board already shows as saved", async () => {
+    const stored = serverTable([]);
+    seed([]);
+    handlers.insert.mockImplementationOnce((row) => {
+      stored.push({ ...task(String(row.id), "todo", Number(row.position)), number: 1 });
+      return never();
+    });
+    const { result } = renderHook(
+      () => {
+        useTasks();
+        return useCreateTask();
+      },
+      { wrapper },
+    );
+
+    let created!: Task;
+    act(() => {
+      created = result.current({ status: "todo" });
+    });
+    await waitFor(() => {
+      expect(handlers.insert).toHaveBeenCalledTimes(1);
+    });
+    await waitOutTheTimeout();
+    await screen.findByRole("alert");
+    // The refetch after the timeout shows the row the server did save.
+    await waitFor(() => {
+      expect(cached()).toEqual(stored);
+    });
+
+    handlers.insert.mockImplementationOnce(never);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(handlers.insert).toHaveBeenCalledTimes(2);
+    });
+    expect(cached()?.filter((t) => t.id === created.id)).toHaveLength(1);
   });
 });
 

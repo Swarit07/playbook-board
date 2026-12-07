@@ -7,9 +7,10 @@ import type { Task } from "./types";
 export const taskMutationKey = [...queryKeys.tasks(), "mutation"] as const;
 
 /**
- * Every task write shares this scope, so requests reach the server one after another in the
- * order they were made: a slow first move cannot land after a second move of the same card.
- * Optimistic updates still apply at once; only the requests queue.
+ * Every task write shares this scope, so requests reach the server one after another in the order
+ * they were made: a slow first move cannot land after a second move of the same card. Optimistic
+ * updates still apply at once; only the requests queue. `createQueryClient` sets it as the default
+ * for {@link taskMutationKey}, so a task write gets it from its key.
  */
 export const taskWriteScope = { id: "task-writes" };
 
@@ -71,4 +72,16 @@ export function invalidateAfter(
   if (remaining === 0 && !tasksAlreadyInvalidated) {
     void client.invalidateQueries({ queryKey: queryKeys.tasks() });
   }
+}
+
+/** The task a task write is for, from its variables: a create's draft, a move's input, or an edit. */
+export function taskIdOfWrite(variables: unknown): string | null {
+  if (typeof variables !== "object" || variables === null) return null;
+  const { id, draft, input } = variables as {
+    id?: unknown;
+    draft?: { id?: unknown };
+    input?: { id?: unknown };
+  };
+  const found = id ?? draft?.id ?? input?.id;
+  return typeof found === "string" ? found : null;
 }

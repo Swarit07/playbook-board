@@ -5,6 +5,7 @@ import { GlyphField } from "../components/GlyphField";
 import { Toaster } from "../components/toast/Toaster";
 import { ConfigMissingCard } from "../features/auth/ConfigMissingCard";
 import { SessionGate } from "../features/auth/SessionGate";
+import { useUnsavedWritesWarning } from "../features/board/useUnsavedWritesWarning";
 import { createQueryClient } from "../lib/queryClient";
 import { supabase } from "../lib/supabase";
 import { AppShell } from "./AppShell";
@@ -17,11 +18,18 @@ export function RootLayout() {
   const [queryClient] = useState(createQueryClient);
   return (
     <QueryClientProvider client={queryClient}>
+      <UnsavedWritesWarning />
       <GlyphField />
       {supabase.ok ? <Outlet /> : <ConfigMissingCard problems={supabase.problems} />}
       <Toaster />
     </QueryClientProvider>
   );
+}
+
+/** Asks before leaving while a task write is unsaved, on any route. Needs the query client. */
+function UnsavedWritesWarning() {
+  useUnsavedWritesWarning();
+  return null;
 }
 
 /**

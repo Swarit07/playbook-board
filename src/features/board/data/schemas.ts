@@ -14,5 +14,26 @@ export const moveTaskInputSchema = z.object({
   position: z.number(),
 });
 
+export const taskPrioritySchema = z.enum(["low", "normal", "high", "urgent"]);
+
+/**
+ * The columns the drawer edits. A calendar date only, no time. The status is not here: a status
+ * change is a move, so the card gets a position at the bottom of its new column. Anything else,
+ * such as `user_id`, `number` or `position`, is refused.
+ */
+export const taskPatchSchema = z
+  .object({
+    title: taskTitleSchema,
+    priority: taskPrioritySchema,
+    due_date: z.iso.date().nullable(),
+    description: z.string().nullable(),
+  })
+  .partial()
+  .strict();
+
+export const updateTaskInputSchema = z.object({ id: z.uuid(), patch: taskPatchSchema });
+
+export type TaskPatch = z.infer<typeof taskPatchSchema>;
+export type UpdateTaskInput = z.infer<typeof updateTaskInputSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskInputSchema>;
 export type MoveTaskInput = z.infer<typeof moveTaskInputSchema>;

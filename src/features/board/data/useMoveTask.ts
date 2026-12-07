@@ -5,13 +5,8 @@ import { queryKeys } from "../../../lib/queryKeys";
 import { updateTaskPositions } from "./api";
 import { applyPositionUpdates, planMove, type PositionUpdate } from "./cache";
 import { TaskMissingError } from "./errors";
-import {
-  invalidateAfter,
-  rollBack,
-  taskMutationKey,
-  taskWriteScope,
-  writeOptimistically,
-} from "./mutationSupport";
+import { isPendingDelete } from "./pendingDeletes";
+import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
 import { moveTaskInputSchema, type MoveTaskInput } from "./schemas";
 
 /**
@@ -51,7 +46,6 @@ export function useMoveTask(): (input: MoveTaskInput) => void {
 
   const { mutate } = useMutation({
     mutationKey: taskMutationKey,
-    scope: taskWriteScope,
     mutationFn: ({ plan }: MoveRequest) => updateTaskPositions(plan),
     onMutate: (move) => {
       const { id } = move.input;
@@ -70,6 +64,9 @@ export function useMoveTask(): (input: MoveTaskInput) => void {
       // card is; rolling back or offering Retry here would undo it. The refetch after the last
       // move settles shows what the server holds.
       if (moveCounts.get(id) !== attempt) return;
+      // The card is waiting to be deleted: no Retry for a card the person can't see. The refetch
+      // after the last write settles shows what the server holds, should Undo bring it back.
+      if (isPendingDelete(client, id)) return;
 
       const missing = error instanceof TaskMissingError;
       const retry = () => {
