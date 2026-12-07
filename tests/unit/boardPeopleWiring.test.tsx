@@ -6,7 +6,7 @@ import { dismissAllToasts } from "../../src/components/toast/toastStore";
 import type { Task } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
-import { createFakeServer, failure, RAW } from "./helpers/fakeServer";
+import { createFakeServer, deferred, failure, ok, RAW } from "./helpers/fakeServer";
 import { makeTask } from "./helpers/tasks";
 
 const server = createFakeServer();
@@ -204,6 +204,8 @@ describe("the team and labels as they load", () => {
       );
       // Once for the board, once in the drawer, which covers the board's alert.
       expect(alerts).toHaveLength(2);
+      expect(screen.getByRole("combobox", { name: "Assignees: unavailable" })).toBeDisabled();
+      expect(screen.getByRole("combobox", { name: "Labels: unavailable" })).toBeDisabled();
       // The board still works; its cards are behind the open drawer.
       expect(
         screen.getByRole("article", { name: "Write the brief", hidden: true }),
@@ -247,5 +249,32 @@ describe("the team and labels as they load", () => {
     });
     expect(server.db.labels.filter((l) => l.name?.toLowerCase() === "docs")).toHaveLength(1);
     expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(1);
+
+    // Closed and opened again, the drawer does not say it again.
+    fireEvent.click(within(drawer).getByRole("button", { name: "Close task" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const card = screen.getByRole("article", { name: "Write the brief" });
+    fireEvent.click(within(card).getByRole("button", { name: "Write the brief" }));
+    const reopened = await screen.findByRole("dialog", { name: /Write the brief/ });
+    await frame();
+    expect(within(reopened).queryByRole("alert")).toBeNull();
+  });
+
+  it("the pickers say they are loading, disabled, until the lists arrive", async () => {
+    const held = deferred<null>();
+    server.state.intercept = (call) =>
+      call.table === "labels" && call.op === "select"
+        ? held.promise.then(() => ok(server.db.labels))
+        : undefined;
+    renderPage();
+    expect(await screen.findByRole("combobox", { name: "Assignees: loading" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Labels: loading" })).toBeDisabled();
+    await act(async () => {
+      held.resolve(null);
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole("combobox", { name: "Assignees: Ada" })).toBeEnabled();
   });
 });

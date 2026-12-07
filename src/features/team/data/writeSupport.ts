@@ -122,16 +122,14 @@ export function reportFailure(
     return;
   }
   const message = describeWriteError(copy, error);
-  const failures = saveFailures(client);
-  if (!retry) {
-    failures
-      .notice(spot.taskId, [spot.field], message)
-      .setToast(showToast({ tone: "error", message }));
-    return;
-  }
-  const failure = failures.add(spot.taskId, [spot.field], message, retry);
+  const failure = saveFailures(client).add(spot.taskId, [spot.field], message, retry);
+  const onAction = failure.retry;
   failure.setToast(
-    showToast({ tone: "error", message, action: { label: "Retry", onAction: failure.retry } }),
+    showToast({
+      tone: "error",
+      message,
+      ...(onAction ? { action: { label: "Retry", onAction } } : {}),
+    }),
   );
 }
 

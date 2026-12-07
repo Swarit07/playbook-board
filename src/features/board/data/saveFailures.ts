@@ -62,16 +62,24 @@ export function saveFailures(client: QueryClient) {
   return {
     /**
      * Records a failure. `retry` is wrapped so it runs once, from either place, and clears the
-     * failure and its toast first. Returns the wrapped retry, for the toast.
+     * failure and its toast first. Returns the wrapped retry, for the toast. With `retry` null
+     * the failure is a notice: no Retry anywhere, and it closes with the drawer (closeNotices).
      */
-    add(id: string, fields: readonly string[], message: string, retry: () => void) {
-      const onRetry = () => {
-        if (!(store.failures.get(id) ?? []).includes(failure)) return;
-        drop(store, id, failure);
-        publish(store);
-        retry();
+    add(id: string, fields: readonly string[], message: string, retry: (() => void) | null) {
+      const onRetry = retry
+        ? () => {
+            if (!(store.failures.get(id) ?? []).includes(failure)) return;
+            drop(store, id, failure);
+            publish(store);
+            retry();
+          }
+        : null;
+      const failure: Failure = {
+        message,
+        toastId: -1,
+        remaining: new Set(fields),
+        ...(onRetry ? { onRetry } : {}),
       };
-      const failure: Failure = { message, toastId: -1, remaining: new Set(fields), onRetry };
       store.failures.set(id, [...(store.failures.get(id) ?? []), failure]);
       publish(store);
       return {
@@ -81,19 +89,11 @@ export function saveFailures(client: QueryClient) {
         },
       };
     },
-    /**
-     * Records a failure that Retry cannot fix: said in the drawer until those fields are edited
-     * again, with no Retry anywhere.
-     */
-    notice(id: string, fields: readonly string[], message: string) {
-      const failure: Failure = { message, toastId: -1, remaining: new Set(fields) };
-      store.failures.set(id, [...(store.failures.get(id) ?? []), failure]);
-      publish(store);
-      return {
-        setToast: (toastId: number) => {
-          failure.toastId = toastId;
-        },
-      };
+    /** The drawer closed or moved to another task: its notices are said and done. */
+    closeNotices(id: string) {
+      const notices = (store.failures.get(id) ?? []).filter((failure) => !failure.onRetry);
+      for (const notice of notices) drop(store, id, notice);
+      if (notices.length > 0) publish(store);
     },
     /** A new edit of these fields: a failure all of whose fields are edited again is closed. */
     edited(id: string, fields: readonly string[]) {

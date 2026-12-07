@@ -124,6 +124,14 @@ export function BoardPage() {
   const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
   const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
   const taskSaveError = useSaveError(openTask?.id ?? null);
+  // A notice belongs to the drawer it was said in: closing it, or moving to another task, ends it.
+  const noticeTask = openTask?.id ?? null;
+  useEffect(() => {
+    if (noticeTask === null) return;
+    return () => {
+      saveFailures(client).closeNotices(noticeTask);
+    };
+  }, [client, noticeTask]);
   // The board's alert for the team and labels is behind the drawer, so the drawer says it too.
   const saveError =
     taskSaveError ??
@@ -344,6 +352,7 @@ export function BoardPage() {
           edit({ description });
         }}
         onDelete={onDelete}
+        {...(people.ready ? {} : { peopleStatus: people.loadFailed ? "unavailable" : "loading" })}
         members={people.members}
         assigneeIds={assigneeIds}
         onAssigneesChange={(next) => {
@@ -361,7 +370,7 @@ export function BoardPage() {
           if (!openTask) return;
           // Checked here too, so the drawer can say why nothing was created.
           if (nameTaken(people.labels, name.trim())) {
-            saveFailures(client).notice(openTask.id, ["task-labels"], NAME_TAKEN);
+            saveFailures(client).add(openTask.id, ["task-labels"], NAME_TAKEN, null);
             return;
           }
           taskLabelWrites.createAndAttach(openTask.id, name);
