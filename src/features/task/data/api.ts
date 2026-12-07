@@ -1,6 +1,15 @@
+import { withDeadline } from "../../../lib/withDeadline";
 import { boardClient } from "../../board/data/client";
+import { assertOk } from "../../board/data/errors";
+import {
+  FOREIGN_KEY_VIOLATION,
+  LinkGoneError,
+  RowMissingError,
+  UNIQUE_VIOLATION,
+} from "../../team/data/writeSupport";
 import type { ActivityRow, Comment, Subtask } from "../types";
 import { PAGE_SIZE, readAll } from "./readAll";
+import type { NewComment, NewSubtask, SubtaskPatch } from "./schemas";
 
 const SUBTASK_COLUMNS = "id, task_id, user_id, title, is_done, position, created_at";
 const COMMENT_COLUMNS = "id, task_id, user_id, body, created_at";
@@ -41,4 +50,71 @@ export function fetchActivity(taskId: string): Promise<ActivityRow[]> {
       .eq("task_id", taskId);
     return (after === null ? query : query.gt("id", after)).order("id").limit(PAGE_SIZE);
   });
+}
+
+/*
+ * Writes act on one row, named by its id and its task, and never send `user_id`: the column
+ * defaults to auth.uid() and the policies check it. Each request carries the write deadline.
+ */
+
+interface Answer {
+  status: number;
+  error: { code?: string } | null;
+  data: unknown[] | null;
+}
+
+/**
+ * Inserts a row with the id the browser chose. The only foreign key a guest can break is the
+ * task's, so a refusal means the task is gone. A duplicate id usually means an earlier attempt was
+ * saved and only its answer was lost, so the id is read back: found means saved, and nothing is
+ * added twice.
+ */
+async function insertOnce(
+  insert: (signal: AbortSignal) => PromiseLike<Answer>,
+  readBack: (signal: AbortSignal) => PromiseLike<Answer>,
+) {
+  const response = await withDeadline(insert);
+  if (response.error?.code === FOREIGN_KEY_VIOLATION) throw new LinkGoneError("task");
+  if (response.error?.code !== UNIQUE_VIOLATION) {
+    assertOk(response);
+    return;
+  }
+  const existing = await withDeadline(readBack);
+  assertOk(existing);
+  if ((existing.data ?? []).length === 0) throw new RowMissingError();
+}
+
+export const insertSubtask = (row: NewSubtask) =>
+  insertOnce(
+    (signal) => boardClient().from("subtasks").insert(row).select("id").abortSignal(signal),
+    (signal) => boardClient().from("subtasks").select("id").eq("id", row.id).abortSignal(signal),
+  );
+
+export const insertComment = (row: NewComment) =>
+  insertOnce(
+    (signal) => boardClient().from("comments").insert(row).select("id").abortSignal(signal),
+    (signal) => boardClient().from("comments").select("id").eq("id", row.id).abortSignal(signal),
+  );
+
+/** Sets one column of one subtask. No row back means the subtask, or its task, is gone. */
+export async function updateSubtask(taskId: string, id: string, patch: SubtaskPatch) {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("subtasks")
+      .update(patch)
+      .eq("id", id)
+      .eq("task_id", taskId)
+      .select("id")
+      .abortSignal(signal),
+  );
+  assertOk(response);
+  if ((response.data ?? []).length === 0) throw new RowMissingError();
+}
+
+/** Removes one subtask. No row matched means it was already gone, which is what a remove wants. */
+export async function deleteSubtask(taskId: string, id: string) {
+  const response = await withDeadline((signal) =>
+    boardClient().from("subtasks").delete().eq("id", id).eq("task_id", taskId).abortSignal(signal),
+  );
+  assertOk(response);
 }

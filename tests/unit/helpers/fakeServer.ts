@@ -355,6 +355,8 @@ export function createFakeServer() {
     client: { from: builder },
     /** The writes sent, without reads. */
     writes: () => calls.filter((call) => call.op !== "select"),
+    /** Applies a request to the database, for an intercept that commits and then loses the answer. */
+    commit: (call: Call) => execute(call),
     reset() {
       Object.assign(db, emptyDb());
       calls.length = 0;

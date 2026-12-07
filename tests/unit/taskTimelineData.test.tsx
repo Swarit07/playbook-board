@@ -1,12 +1,19 @@
-import { QueryClientProvider, useIsMutating, type QueryClient } from "@tanstack/react-query";
+import {
+  QueryClientProvider,
+  useIsMutating,
+  useMutation,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissAllToasts, useToasts } from "../../src/components/toast/toastStore";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
+import { WRITE_TIMEOUT_MS } from "../../src/lib/withDeadline";
 import {
   createFakeServer,
+  deferred,
   failure,
   ok,
   RAW,
@@ -24,6 +31,8 @@ const { useTaskActivity } = await import("../../src/features/task/data/useActivi
 const { MAX_PAGES, PAGE_SIZE } = await import("../../src/features/task/data/readAll");
 const { taskMutationKey } = await import("../../src/features/board/data/mutationSupport");
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+const { useSubtaskWrites } = await import("../../src/features/task/data/useSubtaskWrites");
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const T1 = uuid(1);
@@ -260,5 +269,667 @@ describe("reads", () => {
       expect(view.result.current.subtasks.isPending).toBe(false);
     });
     expect(reads().map((r) => r.table)).toEqual(["subtasks"]);
+  });
+});
+
+function useBoard() {
+  return {
+    subtasks: useSubtasks(),
+    writes: useSubtaskWrites(),
+    activity: useTaskActivity(T1),
+    toasts: useToasts(),
+    saveT1: useTaskSaveStatus(T1),
+    saveT2: useTaskSaveStatus(T2),
+    taskWrites: useIsMutating({ mutationKey: taskMutationKey }),
+  };
+}
+
+async function mountBoard() {
+  const view = renderHook(useBoard, { wrapper });
+  await waitFor(() => {
+    expect(view.result.current.subtasks.isPending).toBe(false);
+    expect(view.result.current.activity.isPending).toBe(false);
+  });
+  server.calls.length = 0;
+  return view;
+}
+
+type Board = Awaited<ReturnType<typeof mountBoard>>;
+
+/** Waits until every write has settled and the refetches they started have landed. */
+async function settled() {
+  await waitFor(() => {
+    expect(client.isMutating()).toBe(0);
+    expect(client.isFetching()).toBe(0);
+  });
+}
+
+const writes = (view: Board) => view.result.current.writes;
+const shown = (view: Board, task = T1) => view.result.current.subtasks.byTask.get(task) ?? [];
+const titles = (view: Board, task = T1) => shown(view, task).map((s) => s.title);
+const shownRow = (view: Board, id: string) =>
+  [...view.result.current.subtasks.byTask.values()].flat().find((s) => s.id === id);
+const serverRow = (id: string) => server.db.subtasks.find((s) => s.id === id);
+const toastText = (view: Board) => view.result.current.toasts.map((t) => t.message);
+const lastToast = (view: Board) => view.result.current.toasts.at(-1);
+const kinds = (view: Board) => view.result.current.activity.activity.map((a) => a.kind);
+const serverKinds = () =>
+  server.db.task_activity.filter((a) => a.task_id === T1).map((a) => a.kind);
+
+/** Answers the first request matching `match` with `answer`; the rest reach the database. */
+function once(match: (call: Call) => boolean, answer: (call: Call) => Result | Promise<Result>) {
+  let used = false;
+  server.state.intercept = (call) => {
+    if (used || !match(call)) return undefined;
+    used = true;
+    return answer(call);
+  };
+}
+
+const isWrite = (table: string, op: Call["op"]) => (call: Call) =>
+  call.table === table && call.op === op;
+const never = () => new Promise<Result>(() => undefined);
+
+/** Runs `act` with a request held past the write deadline, then returns to real timers. */
+async function timeOut(run: () => void) {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  act(run);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+  });
+  vi.useRealTimers();
+}
+
+describe("subtask writes", () => {
+  it("add one subtask at the end of its task, with the browser's id and never user_id", async () => {
+    const view = await mountBoard();
+    let sent = false;
+    act(() => {
+      sent = writes(view).add(T1, "  Check the facts  ");
+    });
+    expect(sent).toBe(true);
+    await waitFor(() => {
+      expect(titles(view).at(-1)).toBe("Check the facts");
+    });
+    await settled();
+    const [insert, ...rest] = server.writes();
+    expect(rest).toEqual([]);
+    expect(insert?.table).toBe("subtasks");
+    expect(insert?.values).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+      task_id: T1,
+      title: "Check the facts",
+      position: 4000,
+    });
+    expect(serverRow(shown(view).at(-1)?.id ?? "")?.title).toBe("Check the facts");
+    await waitFor(() => {
+      expect(kinds(view)[0]).toBe("subtask_added");
+    });
+  });
+
+  it("refuse an add that is blank, too long or not for a task, sending nothing", async () => {
+    const view = await mountBoard();
+    const results: boolean[] = [];
+    act(() => {
+      results.push(writes(view).add(T1, "   "));
+      results.push(writes(view).add(T1, "x".repeat(201)));
+      results.push(writes(view).add("not-a-task", "Fine"));
+    });
+    expect(results).toEqual([false, false, false]);
+    expect(writes(view).add(T1, "😀".repeat(200))).toBe(true);
+    await settled();
+    expect(server.writes()).toHaveLength(1);
+  });
+
+  it("toggle sends only is_done for that one row, and the trigger's activity is refetched", async () => {
+    const view = await mountBoard();
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(shownRow(view, B)?.is_done).toBe(true);
+    });
+    await settled();
+    expect(server.writes().map((w) => [w.op, w.values, w.filters, w.returning])).toEqual([
+      [
+        "update",
+        { is_done: true },
+        [
+          { column: "id", op: "eq", value: B },
+          { column: "task_id", op: "eq", value: T1 },
+        ],
+        "id",
+      ],
+    ]);
+    await waitFor(() => {
+      expect(kinds(view)[0]).toBe("subtask_checked");
+    });
+  });
+
+  it("rename sends only the trimmed title for that one row; blank or too long is refused", async () => {
+    const view = await mountBoard();
+    const results: boolean[] = [];
+    act(() => {
+      results.push(writes(view).rename(T1, B, "  Find better sources "));
+      results.push(writes(view).rename(T1, C, " "));
+      results.push(writes(view).rename(T1, C, "y".repeat(201)));
+    });
+    expect(results).toEqual([true, false, false]);
+    await settled();
+    expect(server.writes().map((w) => [w.values, w.filters[0]?.value])).toEqual([
+      [{ title: "Find better sources" }, B],
+    ]);
+    expect(titles(view)).toEqual(["Draft the outline", "Find better sources", "Write the copy"]);
+  });
+
+  it("remove deletes that one row by id and task, and the trigger's activity is refetched", async () => {
+    const view = await mountBoard();
+    act(() => {
+      writes(view).remove(T1, C);
+    });
+    await waitFor(() => {
+      expect(titles(view)).toEqual(["Draft the outline", "Find the sources"]);
+    });
+    await settled();
+    expect(server.writes().map((w) => [w.op, w.filters])).toEqual([
+      [
+        "delete",
+        [
+          { column: "id", op: "eq", value: C },
+          { column: "task_id", op: "eq", value: T1 },
+        ],
+      ],
+    ]);
+    expect(serverRow(C)).toBeUndefined();
+    await waitFor(() => {
+      expect(kinds(view)[0]).toBe("subtask_removed");
+    });
+  });
+
+  it("a remove that matches no row counts as done, quietly", async () => {
+    const view = await mountBoard();
+    server.db.subtasks = server.db.subtasks.filter((s) => s.id !== C);
+    act(() => {
+      writes(view).remove(T1, C);
+    });
+    await settled();
+    expect(shownRow(view, C)).toBeUndefined();
+    expect(view.result.current.toasts).toEqual([]);
+  });
+});
+
+describe("a subtask write cannot touch a row the user did not act on", () => {
+  const X = uuid(199);
+
+  it("PF: a row this tab has not loaded, or another task's row, gets nothing sent", async () => {
+    const view = await mountBoard();
+    server.db.subtasks.push(subtask(X, T1, "Added elsewhere", 4000));
+    act(() => {
+      writes(view).toggle(T1, X, true);
+      writes(view).rename(T1, X, "Mine now");
+      writes(view).remove(T1, X);
+      writes(view).toggle(T2, A, false);
+      writes(view).rename(T2, B, "Wrong task");
+      writes(view).remove(T2, C);
+    });
+    await settled();
+    expect(server.calls).toEqual([]);
+    expect(serverRow(X)).toEqual(subtask(X, T1, "Added elsewhere", 4000));
+  });
+
+  it("PE: a row another tab added is left exactly as it was by every write", async () => {
+    const view = await mountBoard();
+    server.db.subtasks.push(subtask(X, T1, "Added elsewhere", 2500, true));
+    act(() => {
+      writes(view).add(T1, "New here");
+    });
+    await settled();
+    act(() => {
+      writes(view).toggle(T1, A, false);
+      writes(view).rename(T1, B, "Renamed here");
+      writes(view).remove(T1, C);
+    });
+    await settled();
+    expect(serverRow(X)).toEqual(subtask(X, T1, "Added elsewhere", 2500, true));
+    expect(server.writes().every((w) => !w.filters.some((f) => f.value === X))).toBe(true);
+  });
+
+  it("a toggle never overwrites a title another tab changed", async () => {
+    const view = await mountBoard();
+    const row = serverRow(A);
+    if (row) row.title = "Renamed elsewhere";
+    act(() => {
+      writes(view).toggle(T1, A, false);
+    });
+    await settled();
+    expect(serverRow(A)).toMatchObject({ title: "Renamed elsewhere", is_done: false });
+  });
+
+  it("S3: writes from one stale render, in one tick, each touch only their own row and column", async () => {
+    const view = await mountBoard();
+    act(() => {
+      writes(view).toggle(T1, A, false);
+      writes(view).rename(T1, B, "Renamed");
+    });
+    await settled();
+    expect(server.writes().map((w) => [w.filters[0]?.value, w.values])).toEqual([
+      [A, { is_done: false }],
+      [B, { title: "Renamed" }],
+    ]);
+    expect(serverRow(C)).toEqual(subtask(C, T1, "Write the copy", 3000));
+    expect(serverRow(D)).toEqual(subtask(D, T2, "Book the room", 1000));
+  });
+
+  it("S4: a Retry after another tab's changes sends only the field this tab changed", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    const row = serverRow(B);
+    if (row) row.title = "Renamed elsewhere";
+    server.db.subtasks.push(subtask(X, T1, "Added elsewhere", 4000));
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.writes().map((w) => [w.filters[0]?.value, w.values])).toEqual([
+      [B, { is_done: true }],
+    ]);
+    expect(serverRow(B)).toMatchObject({ title: "Renamed elsewhere", is_done: true });
+    expect(serverRow(X)).toEqual(subtask(X, T1, "Added elsewhere", 4000));
+  });
+});
+
+describe("subtask write failures", () => {
+  it("a failed toggle undoes only is_done, keeping a later rename of the same row", async () => {
+    const view = await mountBoard();
+    const held = deferred<Result>();
+    once(isWrite("subtasks", "update"), () => held.promise);
+    act(() => {
+      writes(view).toggle(T1, A, false);
+    });
+    await waitFor(() => {
+      expect(shownRow(view, A)?.is_done).toBe(false);
+    });
+    act(() => {
+      writes(view).rename(T1, A, "Outline, again");
+    });
+    held.resolve(failure(503));
+    await settled();
+    expect(shownRow(view, A)).toMatchObject({ is_done: true, title: "Outline, again" });
+    expect(toastText(view)).toEqual([
+      "Could not save the change to the subtask. Retry in a moment.",
+    ]);
+  });
+
+  it("a failure a later change of the same field has overtaken is silent and keeps that change", async () => {
+    const view = await mountBoard();
+    const held = deferred<Result>();
+    once(isWrite("subtasks", "update"), () => held.promise);
+    act(() => {
+      writes(view).rename(T1, B, "One");
+    });
+    await waitFor(() => {
+      expect(shownRow(view, B)?.title).toBe("One");
+    });
+    act(() => {
+      writes(view).rename(T1, B, "Two");
+    });
+    await waitFor(() => {
+      expect(shownRow(view, B)?.title).toBe("Two");
+    });
+    held.resolve(failure(503));
+    await settled();
+    expect(view.result.current.toasts).toEqual([]);
+    expect(shownRow(view, B)?.title).toBe("Two");
+    expect(serverRow(B)?.title).toBe("Two");
+  });
+
+  it("a timeout shows the connection copy, rolls back, and Retry sends the same value", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), never);
+    await timeOut(() => {
+      writes(view).rename(T1, B, "Secret plan");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    expect(toastText(view)).toEqual([
+      "Could not save the change to the subtask. Check your connection and retry.",
+    ]);
+    expect(shownRow(view, B)?.title).toBe("Find the sources");
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(serverRow(B)?.title).toBe("Secret plan");
+    expect(shownRow(view, B)?.title).toBe("Secret plan");
+  });
+
+  it("a toggle that committed but timed out converges on Retry, with one activity row", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), (call) => {
+      server.commit(call);
+      return never();
+    });
+    await timeOut(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(serverRow(B)?.is_done).toBe(true);
+    expect(shownRow(view, B)?.is_done).toBe(true);
+    expect(serverKinds().filter((k) => k === "subtask_checked")).toHaveLength(1);
+  });
+
+  it("a toggle or rename of a row deleted elsewhere says so once, with no Retry, and drops it", async () => {
+    const view = await mountBoard();
+    server.db.subtasks = server.db.subtasks.filter((s) => s.id !== B);
+    act(() => {
+      writes(view).toggle(T1, B, true);
+      writes(view).rename(T1, B, "Too late");
+    });
+    await settled();
+    expect(toastText(view)).toEqual(["This subtask no longer exists."]);
+    expect(lastToast(view)?.action).toBeUndefined();
+    expect(shownRow(view, B)).toBeUndefined();
+  });
+
+  it("an old toggle Retry sends nothing once a later toggle of that row has saved", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await settled();
+    act(() => {
+      writes(view).toggle(T1, B, false);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(serverRow(B)?.is_done).toBe(false);
+  });
+
+  it("a failed remove puts the row back as it was, and Retry removes it", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "delete"), () => failure(503));
+    act(() => {
+      writes(view).remove(T1, C);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    expect(shownRow(view, C)).toMatchObject({ title: "Write the copy", position: 3000 });
+    expect(toastText(view)).toEqual(["Could not remove the subtask. Retry in a moment."]);
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(serverRow(C)).toBeUndefined();
+    expect(shownRow(view, C)).toBeUndefined();
+  });
+
+  it("an old remove Retry sends nothing once the row was removed again", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "delete"), () => failure(503));
+    act(() => {
+      writes(view).remove(T1, C);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    act(() => {
+      writes(view).remove(T1, C);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+  });
+
+  it("a failed add leaves the list, and Retry sends the same row", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "insert"), () => failure(503));
+    act(() => {
+      writes(view).add(T1, "Private step");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    expect(titles(view)).not.toContain("Private step");
+    expect(toastText(view)).toEqual(["Could not add the subtask. Retry in a moment."]);
+    const first = server.writes()[0]?.values;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.writes().map((w) => w.values)).toEqual([first, first]);
+    expect(titles(view).at(-1)).toBe("Private step");
+    expect(server.db.subtasks.filter((s) => s.title === "Private step")).toHaveLength(1);
+  });
+
+  it("an add that committed but timed out is listed by the refetch, and its Retry sends nothing", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "insert"), (call) => {
+      server.commit(call);
+      return never();
+    });
+    await timeOut(() => {
+      writes(view).add(T1, "Saved anyway");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    expect(titles(view).at(-1)).toBe("Saved anyway");
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(server.db.subtasks.filter((s) => s.title === "Saved anyway")).toHaveLength(1);
+  });
+
+  it("an add Retry sent before the refetch lists the row reads the duplicate back as saved", async () => {
+    const view = await mountBoard();
+    let inserted = false;
+    let holdList = true;
+    server.state.intercept = (call) => {
+      if (isWrite("subtasks", "insert")(call) && !inserted) {
+        inserted = true;
+        server.commit(call);
+        return failure(503);
+      }
+      if (call.table === "subtasks" && call.op === "select" && call.filters.length === 0) {
+        return holdList ? never() : undefined;
+      }
+      return undefined;
+    };
+    act(() => {
+      writes(view).add(T1, "Saved anyway");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    holdList = false;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.writes().map((w) => w.op)).toEqual(["insert", "insert"]);
+    expect(server.db.subtasks.filter((s) => s.title === "Saved anyway")).toHaveLength(1);
+    expect(view.result.current.toasts).toHaveLength(1);
+    expect(titles(view).at(-1)).toBe("Saved anyway");
+  });
+
+  it("an old add Retry sends nothing once the added row was removed", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "insert"), (call) => {
+      server.commit(call);
+      return never();
+    });
+    await timeOut(() => {
+      writes(view).add(T1, "Saved anyway");
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    const added = shown(view).at(-1)?.id ?? "";
+    act(() => {
+      writes(view).remove(T1, added);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toEqual([]);
+    expect(serverRow(added)).toBeUndefined();
+  });
+
+  it("an add to a task deleted elsewhere says the task is gone, with no Retry", async () => {
+    const view = await mountBoard();
+    server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
+    act(() => {
+      writes(view).add(T1, "Too late");
+    });
+    await settled();
+    expect(toastText(view)).toEqual(["This task no longer exists."]);
+    expect(lastToast(view)?.action).toBeUndefined();
+    expect(client.getQueryState(queryKeys.tasks())?.isInvalidated).toBe(true);
+  });
+
+  it("no failure toast shows a title or the raw database text", async () => {
+    const view = await mountBoard();
+    server.state.intercept = (call) => (call.op === "select" ? undefined : failure(500, "XX000"));
+    act(() => {
+      writes(view).add(T1, "Private step");
+      writes(view).rename(T1, B, "Private title");
+      writes(view).remove(T1, C);
+    });
+    await settled();
+    const text = toastText(view).join(" ");
+    expect(text).not.toMatch(/Private|sources|copy|raw database/);
+    expect(text).not.toContain(RAW);
+  });
+});
+
+describe("subtask write guards and ordering", () => {
+  it("refuse every write, and a Retry, for a task waiting to be deleted", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    pendingDeletes(client).set(T1, { phase: "sending" });
+    server.calls.length = 0;
+    let added = true;
+    act(() => {
+      added = writes(view).add(T1, "New");
+      writes(view).toggle(T1, A, false);
+      writes(view).rename(T1, A, "Renamed");
+      writes(view).remove(T1, A);
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(added).toBe(false);
+    expect(server.calls).toEqual([]);
+    pendingDeletes(client).remove(T1);
+  });
+
+  it("send nothing, and no Retry, while the subtasks have not loaded", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    view.unmount();
+    client.removeQueries({ queryKey: queryKeys.subtasks() });
+    const bare = renderHook(() => useSubtaskWrites(), { wrapper });
+    server.calls.length = 0;
+    let added = true;
+    act(() => {
+      added = bare.result.current.add(T1, "New");
+      bare.result.current.toggle(T1, A, false);
+      bare.result.current.remove(T1, A);
+      oldRetry?.();
+    });
+    await settled();
+    expect(added).toBe(false);
+    expect(server.calls).toEqual([]);
+  });
+
+  it("wait behind an earlier task write, and light only their task's save indicator", async () => {
+    const view = await mountBoard();
+    const held = deferred<undefined>();
+    const earlier = renderHook(
+      () =>
+        useMutation({
+          mutationKey: [...taskMutationKey, "earlier"],
+          mutationFn: () => held.promise,
+        }),
+      { wrapper },
+    );
+    act(() => {
+      earlier.result.current.mutate();
+    });
+    act(() => {
+      writes(view).toggle(T1, B, true);
+    });
+    await waitFor(() => {
+      expect(view.result.current.saveT1).toBe("saving");
+    });
+    expect(view.result.current.saveT2).toBe("idle");
+    expect(view.result.current.taskWrites).toBe(2);
+    expect(server.writes()).toEqual([]);
+    held.resolve(undefined);
+    await settled();
+    expect(server.writes()).toHaveLength(1);
+    expect(serverRow(B)?.is_done).toBe(true);
   });
 });
