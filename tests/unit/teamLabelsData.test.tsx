@@ -1,0 +1,829 @@
+import { QueryClientProvider, useIsMutating, type QueryClient } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dismissAllToasts, useToasts } from "../../src/components/toast/toastStore";
+import { createQueryClient } from "../../src/lib/queryClient";
+import { queryKeys } from "../../src/lib/queryKeys";
+import { WRITE_TIMEOUT_MS } from "../../src/lib/withDeadline";
+import {
+  createFakeServer,
+  deferred,
+  failure,
+  RAW,
+  type Call,
+  type Result,
+} from "./helpers/fakeServer";
+
+const server = createFakeServer();
+vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: server.client } }));
+
+const { useMembers, useTaskAssignees, useMemberWrites, useAssigneeWrites } =
+  await import("../../src/features/team/data/useMembers");
+const { useLabels, useTaskLabels, useLabelWrites, useTaskLabelWrites } =
+  await import("../../src/features/labels/data/useLabels");
+const { taskMutationKey } = await import("../../src/features/board/data/mutationSupport");
+const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const T1 = uuid(1);
+const T2 = uuid(2);
+const ADA = uuid(11);
+const BO = uuid(12);
+const CY = uuid(13);
+const BUG = uuid(21);
+const UI = uuid(22);
+
+let client: QueryClient;
+
+function wrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+function seed() {
+  const at = (n: number) => `2026-12-0${String(n)}T00:00:00Z`;
+  server.db.tasks.push({ id: T1 }, { id: T2 });
+  server.db.team_members.push(
+    { id: ADA, name: "Ada", color: "blue", user_id: "guest-1", created_at: at(1) },
+    { id: BO, name: "Bo", color: "green", user_id: "guest-1", created_at: at(2) },
+    { id: CY, name: "Cy", color: "amber", user_id: "guest-1", created_at: at(3) },
+  );
+  server.db.labels.push(
+    { id: BUG, name: "Bug", color: "orange", user_id: "guest-1", created_at: at(1) },
+    { id: UI, name: "UI", color: "violet", user_id: "guest-1", created_at: at(2) },
+  );
+  server.db.task_assignees.push(
+    { task_id: T1, member_id: ADA, user_id: "guest-1" },
+    { task_id: T2, member_id: ADA, user_id: "guest-1" },
+    { task_id: T2, member_id: BO, user_id: "guest-1" },
+  );
+  server.db.task_labels.push({ task_id: T1, label_id: BUG, user_id: "guest-1" });
+  client.setQueryData(queryKeys.tasks(), [{ id: T1 }, { id: T2 }]);
+}
+
+function useEverything() {
+  return {
+    members: useMembers(),
+    assignees: useTaskAssignees(),
+    labels: useLabels(),
+    taskLabels: useTaskLabels(),
+    memberWrites: useMemberWrites(),
+    labelWrites: useLabelWrites(),
+    assigneeWrites: useAssigneeWrites(),
+    taskLabelWrites: useTaskLabelWrites(),
+    toasts: useToasts(),
+    saveT1: useTaskSaveStatus(T1),
+    taskWrites: useIsMutating({ mutationKey: taskMutationKey }),
+  };
+}
+
+async function mount() {
+  const view = renderHook(useEverything, { wrapper });
+  await waitFor(() => {
+    expect(view.result.current.members.isPending).toBe(false);
+    expect(view.result.current.assignees.isPending).toBe(false);
+    expect(view.result.current.labels.isPending).toBe(false);
+    expect(view.result.current.taskLabels.isPending).toBe(false);
+  });
+  server.calls.length = 0;
+  return view;
+}
+
+type View = Awaited<ReturnType<typeof mount>>;
+
+/** Waits until every write has settled and the refetches they started have landed. */
+async function settled() {
+  await waitFor(() => {
+    expect(client.isMutating()).toBe(0);
+    expect(client.isFetching()).toBe(0);
+  });
+}
+
+const names = (view: View) => view.result.current.members.members.map((m) => m.name);
+const labelNames = (view: View) => view.result.current.labels.labels.map((l) => l.name);
+const assigned = (view: View, task: string) =>
+  [...(view.result.current.assignees.assignees.get(task) ?? [])].sort();
+const labelled = (view: View, task: string) =>
+  [...(view.result.current.taskLabels.taskLabels.get(task) ?? [])].sort();
+const toastText = (view: View) => view.result.current.toasts.map((t) => t.message);
+const lastToast = (view: View) => view.result.current.toasts.at(-1);
+
+/** Answers the first request matching `match` with `answer`; the rest reach the database. */
+function once(match: (call: Call) => boolean, answer: () => Result | Promise<Result>) {
+  let used = false;
+  server.state.intercept = (call) => {
+    if (used || !match(call)) return undefined;
+    used = true;
+    return answer();
+  };
+}
+
+const isWrite = (table: string, op: Call["op"]) => (call: Call) =>
+  call.table === table && call.op === op;
+
+beforeEach(() => {
+  server.reset();
+  client = createQueryClient();
+  seed();
+});
+
+afterEach(() => {
+  act(() => {
+    dismissAllToasts();
+  });
+  vi.useRealTimers();
+});
+
+describe("reads", () => {
+  it("load the four tables whole, with explicit columns, in the components' shapes", async () => {
+    const view = renderHook(useEverything, { wrapper });
+    await waitFor(() => {
+      expect(names(view)).toEqual(["Ada", "Bo", "Cy"]);
+    });
+    await waitFor(() => {
+      expect(assigned(view, T2)).toEqual([ADA, BO].sort());
+    });
+    expect(labelNames(view)).toEqual(["Bug", "UI"]);
+    expect(labelled(view, T1)).toEqual([BUG]);
+    const reads = server.calls.filter((call) => call.op === "select");
+    expect(reads.map((r) => [r.table, r.columns, r.filters.length])).toEqual(
+      expect.arrayContaining([
+        ["team_members", "id, user_id, name, color, created_at", 0],
+        ["labels", "id, user_id, name, color, created_at", 0],
+        ["task_assignees", "task_id, member_id", 0],
+        ["task_labels", "task_id, label_id", 0],
+      ]),
+    );
+  });
+
+  it("map a failed load to fixed copy, never the raw text", async () => {
+    server.state.intercept = (call) =>
+      call.table === "team_members" ? failure(500, "XX000") : undefined;
+    const view = renderHook(() => useMembers(), { wrapper });
+    await waitFor(
+      () => {
+        expect(view.result.current.error).not.toBeNull();
+      },
+      { timeout: 4000 },
+    );
+    expect(view.result.current.error?.message).toBe(
+      "Could not load your board. Reload to try again.",
+    );
+    expect(view.result.current.error?.message).not.toContain(RAW);
+  });
+});
+
+describe("the shared task write key", () => {
+  it("gives member, label and join writes the task scope, and the leave prompt counts them", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    server.state.intercept = () => held.promise;
+    act(() => {
+      view.result.current.memberWrites.add({ name: "Dee", color: "gray" });
+      view.result.current.labelWrites.recolor(BUG, "blue");
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    await waitFor(() => {
+      expect(view.result.current.taskWrites).toBe(3);
+    });
+    const mutations = client.getMutationCache().getAll();
+    expect(mutations).toHaveLength(3);
+    for (const mutation of mutations) expect(mutation.options.scope?.id).toBe("task-writes");
+    // Only the join write is for a task, so only it lights that task's save indicator.
+    expect(view.result.current.saveT1).toBe("saving");
+    server.state.intercept = () => undefined;
+    held.resolve(failure(500));
+    await settled();
+  });
+
+  it("a member write alone does not light any task's save indicator", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    server.state.intercept = () => held.promise;
+    act(() => {
+      view.result.current.memberWrites.rename(ADA, "Ada L");
+    });
+    await waitFor(() => {
+      expect(view.result.current.taskWrites).toBe(1);
+    });
+    expect(view.result.current.saveT1).toBe("idle");
+    server.state.intercept = () => undefined;
+    held.resolve(failure(500));
+    await settled();
+  });
+});
+
+describe("member writes", () => {
+  it("add shows at once and sends only id, name and color", async () => {
+    const view = await mount();
+    let id: string | null = null;
+    act(() => {
+      id = view.result.current.memberWrites.add({ name: "  Dee  ", color: "gray" });
+    });
+    await waitFor(() => {
+      expect(names(view)).toEqual(["Ada", "Bo", "Cy", "Dee"]);
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(1);
+    expect(server.writes()[0]?.values).toEqual({ id, name: "Dee", color: "gray" });
+    expect(server.db.team_members.map((m) => m.name)).toContain("Dee");
+    expect(toastText(view)).toEqual([]);
+  });
+
+  it("refuses an invalid name or color without sending", async () => {
+    const view = await mount();
+    act(() => {
+      expect(view.result.current.memberWrites.add({ name: "   ", color: "gray" })).toBeNull();
+      expect(
+        view.result.current.memberWrites.add({ name: "x".repeat(61), color: "gray" }),
+      ).toBeNull();
+      expect(view.result.current.memberWrites.add({ name: "Dee", color: "pink" })).toBeNull();
+      expect(view.result.current.memberWrites.rename(ADA, "")).toBe(false);
+    });
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it("a failed add rolls back exactly and Retry saves it", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "insert"), () => failure(503));
+    act(() => {
+      view.result.current.memberWrites.add({ name: "Dee", color: "gray" });
+    });
+    await settled();
+    expect(names(view)).toEqual(["Ada", "Bo", "Cy"]);
+    expect(lastToast(view)?.message).toBe("Could not add the person. Retry in a moment.");
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(names(view)).toEqual(["Ada", "Bo", "Cy", "Dee"]);
+    expect(server.db.team_members).toHaveLength(4);
+  });
+
+  it("an add that timed out but committed ends saved after Retry, without a duplicate", async () => {
+    const view = await mount();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    once(isWrite("team_members", "insert"), () => {
+      // The row is saved, but the answer never comes.
+      server.db.team_members.push({
+        id: (server.calls.at(-1)?.values as { id: string }).id,
+        name: "Dee",
+        color: "gray",
+        created_at: "2026-12-09T00:00:00Z",
+      });
+      return new Promise<Result>(() => undefined);
+    });
+    act(() => {
+      view.result.current.memberWrites.add({ name: "Dee", color: "gray" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.message).toBe(
+        "Could not add the person. Check your connection and retry.",
+      );
+    });
+    vi.useRealTimers();
+    await settled();
+    // The settle refetch already shows the saved row; Retry is then a no-op.
+    expect(names(view)).toEqual(["Ada", "Bo", "Cy", "Dee"]);
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.db.team_members.filter((m) => m.name === "Dee")).toHaveLength(1);
+  });
+
+  it("a duplicate id on Retry reads the row back and counts as saved", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "insert"), () => {
+      const row = server.calls.at(-1)?.values as { id: string; name: string; color: string };
+      server.db.team_members.push({ ...row, created_at: "2026-12-09T00:00:00Z" });
+      return failure(0);
+    });
+    act(() => {
+      view.result.current.memberWrites.add({ name: "Dee", color: "gray" });
+    });
+    // Answer lost, rollback first; then the refetch lands. Retry would send the same id.
+    await settled();
+    // Retry while this tab has not seen the saved row: it sends the same id again.
+    act(() => {
+      client.setQueryData(queryKeys.members(), (rows: { name: string }[] | undefined) =>
+        rows?.filter((row) => row.name !== "Dee"),
+      );
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    const inserts = server.writes().filter((c) => c.op === "insert");
+    expect(inserts).toHaveLength(2);
+    expect(toastText(view).filter((m) => m.startsWith("Could not add"))).toHaveLength(1);
+    expect(server.db.team_members.filter((m) => m.name === "Dee")).toHaveLength(1);
+  });
+
+  it("a rename that matches no row says the person is gone, with no Retry", async () => {
+    const view = await mount();
+    server.db.team_members = server.db.team_members.filter((m) => m.id !== BO);
+    act(() => {
+      view.result.current.memberWrites.rename(BO, "Bob");
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("This person no longer exists.");
+    expect(lastToast(view)?.action).toBeUndefined();
+    expect(names(view)).toEqual(["Ada", "Cy"]);
+  });
+
+  it("stale rename: a held first rename that fails late changes nothing", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(isWrite("team_members", "update"), () => held.promise);
+    act(() => {
+      view.result.current.memberWrites.rename(ADA, "First");
+    });
+    act(() => {
+      view.result.current.memberWrites.rename(ADA, "Second");
+    });
+    // The second waits behind the first; the first now fails late.
+    held.resolve(failure(503));
+    await settled();
+    expect(names(view)[0]).toBe("Second");
+    expect(server.db.team_members[0]?.name).toBe("Second");
+    expect(toastText(view)).toEqual([]);
+  });
+
+  it("stale rename Retry: an old toast's Retry never overwrites a newer name", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "update"), () => failure(503));
+    act(() => {
+      view.result.current.memberWrites.rename(ADA, "First");
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    act(() => {
+      view.result.current.memberWrites.rename(ADA, "Second");
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(0);
+    expect(server.db.team_members[0]?.name).toBe("Second");
+  });
+
+  it("remove takes the person off every task at once and refreshes their activity", async () => {
+    const view = await mount();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    act(() => {
+      view.result.current.memberWrites.remove(ADA);
+    });
+    await waitFor(() => {
+      expect(names(view)).toEqual(["Bo", "Cy"]);
+    });
+    expect(assigned(view, T1)).toEqual([]);
+    expect(assigned(view, T2)).toEqual([BO]);
+    await settled();
+    expect(server.db.task_assignees).toEqual([expect.objectContaining({ member_id: BO })]);
+    for (const task of [T1, T2]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskActivity(task) });
+    }
+  });
+
+  it("a failed remove puts the person and every assignment back, and Retry removes them", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "delete"), () => failure(503));
+    act(() => {
+      view.result.current.memberWrites.remove(ADA);
+    });
+    await settled();
+    expect(names(view)).toEqual(["Ada", "Bo", "Cy"]);
+    expect(assigned(view, T1)).toEqual([ADA]);
+    expect(assigned(view, T2)).toEqual([ADA, BO].sort());
+    expect(lastToast(view)?.message).toBe("Could not remove the person. Retry in a moment.");
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(names(view)).toEqual(["Bo", "Cy"]);
+  });
+
+  it("stale remove Retry: once the person is removed again, the old Retry sends nothing", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "delete"), () => failure(503));
+    act(() => {
+      view.result.current.memberWrites.remove(ADA);
+    });
+    await settled();
+    const oldRetry = lastToast(view)?.action?.onAction;
+    act(() => {
+      view.result.current.memberWrites.remove(ADA);
+    });
+    await settled();
+    server.calls.length = 0;
+    act(() => {
+      oldRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(0);
+  });
+
+  it("a member removed while an assignment for them is still queued ends consistent", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    // Hold the assignment's first request (its read) so the removal queues behind it.
+    once(
+      (call) => call.table === "task_assignees",
+      () => held.promise,
+    );
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, CY]);
+    });
+    act(() => {
+      view.result.current.memberWrites.remove(CY);
+    });
+    expect(assigned(view, T1)).toEqual([ADA]);
+    held.resolve({ data: [{ member_id: ADA }], error: null, status: 200 });
+    await settled();
+    expect(assigned(view, T1)).toEqual([ADA]);
+    expect(server.db.task_assignees.filter((r) => r.task_id === T1)).toEqual([
+      expect.objectContaining({ member_id: ADA }),
+    ]);
+    expect(toastText(view)).toEqual([]);
+  });
+
+  it("a failed assignment queued before a removal never brings the removed person back", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(
+      (call) => call.table === "task_assignees",
+      () => held.promise,
+    );
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, CY]);
+    });
+    act(() => {
+      view.result.current.memberWrites.remove(CY);
+    });
+    // The assignment fails: its rollback restores Ada only, never the removed Cy.
+    held.resolve(failure(503));
+    await waitFor(() => {
+      expect(toastText(view)).toContain("Could not save the assignees. Retry in a moment.");
+    });
+    await settled();
+    expect(names(view)).not.toContain("Cy");
+    expect(assigned(view, T1)).toEqual([ADA]);
+  });
+});
+
+describe("label writes", () => {
+  it("refuses a name already used, ignoring case, before sending", async () => {
+    const view = await mount();
+    act(() => {
+      expect(view.result.current.labelWrites.add({ name: "bug", color: "blue" })).toBeNull();
+      expect(view.result.current.labelWrites.rename(UI, "BUG")).toBe(false);
+      expect(view.result.current.taskLabelWrites.createAndAttach(T1, " Ui ")).toBe(false);
+    });
+    expect(server.calls).toHaveLength(0);
+    // Renaming a label to its own name in another case is allowed.
+    act(() => {
+      expect(view.result.current.labelWrites.rename(UI, "ui")).toBe(true);
+    });
+    await settled();
+    expect(labelNames(view)).toEqual(["Bug", "ui"]);
+  });
+
+  it("a name taken on the server is said plainly, rolled back, with no Retry", async () => {
+    const view = await mount();
+    server.db.labels.push({
+      id: uuid(29),
+      name: "Docs",
+      color: "gray",
+      created_at: "2026-12-05T00:00:00Z",
+    });
+    act(() => {
+      view.result.current.labelWrites.add({ name: "docs", color: "blue" });
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("A label with that name already exists.");
+    expect(lastToast(view)?.action).toBeUndefined();
+    // The refetch shows the server's label; the refused one is gone.
+    expect(labelNames(view)).toEqual(["Bug", "UI", "Docs"]);
+  });
+
+  it("a rename refused by the unique index rolls back with fixed copy", async () => {
+    const view = await mount();
+    server.db.labels.push({
+      id: uuid(29),
+      name: "Docs",
+      color: "gray",
+      created_at: "2026-12-05T00:00:00Z",
+    });
+    act(() => {
+      view.result.current.labelWrites.rename(UI, "DOCS");
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("A label with that name already exists.");
+    expect(server.db.labels.find((l) => l.id === UI)?.name).toBe("UI");
+    expect(labelNames(view)).toContain("UI");
+  });
+
+  it("stale recolor: a held first recolor that fails late changes nothing", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(isWrite("labels", "update"), () => held.promise);
+    act(() => {
+      view.result.current.labelWrites.recolor(BUG, "blue");
+    });
+    act(() => {
+      view.result.current.labelWrites.recolor(BUG, "green");
+    });
+    held.resolve(failure(503));
+    await settled();
+    expect(view.result.current.labels.labels[0]?.color).toBe("green");
+    expect(toastText(view)).toEqual([]);
+  });
+
+  it("a recolor and a rename of one label fail and retry separately", async () => {
+    const view = await mount();
+    once(isWrite("labels", "update"), () => failure(503));
+    act(() => {
+      view.result.current.labelWrites.recolor(BUG, "blue");
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("Could not change the label's color. Retry in a moment.");
+    expect(view.result.current.labels.labels[0]?.color).toBe("orange");
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(server.db.labels[0]?.color).toBe("blue");
+  });
+
+  it("delete takes the label off every task at once; a failure puts it all back", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(isWrite("labels", "delete"), () => held.promise);
+    act(() => {
+      view.result.current.labelWrites.remove(BUG);
+    });
+    await waitFor(() => {
+      expect(labelled(view, T1)).toEqual([]);
+    });
+    held.resolve(failure(503));
+    await settled();
+    expect(labelled(view, T1)).toEqual([BUG]);
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(labelNames(view)).toEqual(["UI"]);
+    expect(server.db.task_labels).toEqual([]);
+  });
+});
+
+describe("join writes", () => {
+  it("send only the difference, as one delete and one insert that skips duplicates", async () => {
+    const view = await mount();
+    act(() => {
+      view.result.current.assigneeWrites.set(T2, [BO, CY]);
+    });
+    await waitFor(() => {
+      expect(assigned(view, T2)).toEqual([BO, CY].sort());
+    });
+    await settled();
+    const writes = server.writes();
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({
+      op: "delete",
+      filters: [
+        { column: "task_id", op: "eq", value: T2 },
+        { column: "member_id", op: "in", value: [ADA] },
+      ],
+    });
+    expect(writes[1]).toMatchObject({
+      op: "upsert",
+      values: [{ task_id: T2, member_id: CY }],
+      options: { onConflict: "task_id,member_id", ignoreDuplicates: true },
+    });
+    expect(JSON.stringify(writes)).not.toContain("user_id");
+  });
+
+  it("send nothing when the set does not change, and drop unknown ids", async () => {
+    const view = await mount();
+    act(() => {
+      view.result.current.assigneeWrites.set(T2, [BO, ADA, uuid(99)]);
+      view.result.current.taskLabelWrites.set(T1, [BUG, BUG]);
+    });
+    await settled();
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it("refuse a task waiting to be deleted", async () => {
+    const view = await mount();
+    pendingDeletes(client).set(T1, { phase: "sending" });
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [BO]);
+    });
+    await settled();
+    expect(server.calls).toHaveLength(0);
+    pendingDeletes(client).remove(T1);
+  });
+
+  it("a half-applied change rolls this task back, shows the server, and Retry converges", async () => {
+    const view = await mount();
+    once(isWrite("task_assignees", "upsert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.set(T2, [BO, CY]);
+    });
+    await settled();
+    // The delete of Ada landed, the insert of Cy did not: the card shows what the server holds.
+    expect(assigned(view, T2)).toEqual([BO]);
+    expect(lastToast(view)?.message).toBe("Could not save the assignees. Retry in a moment.");
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(assigned(view, T2)).toEqual([BO, CY].sort());
+    expect(
+      server.db.task_assignees
+        .filter((r) => r.task_id === T2)
+        .map((r) => r.member_id)
+        .sort(),
+    ).toEqual([BO, CY].sort());
+  });
+
+  it("a change that timed out but committed ends correct after Retry", async () => {
+    const view = await mount();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    once(isWrite("task_labels", "upsert"), () => {
+      server.db.task_labels.push({ task_id: T1, label_id: UI, user_id: "guest-1" });
+      return new Promise<Result>(() => undefined);
+    });
+    act(() => {
+      view.result.current.taskLabelWrites.set(T1, [BUG, UI]);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.message).toBe(
+        "Could not save the labels. Check your connection and retry.",
+      );
+    });
+    vi.useRealTimers();
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(labelled(view, T1)).toEqual([BUG, UI].sort());
+    expect(server.db.task_labels.filter((r) => r.task_id === T1)).toHaveLength(2);
+  });
+
+  it("tell a gone task from a gone member, with no Retry", async () => {
+    const view = await mount();
+    server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("This task no longer exists.");
+    expect(lastToast(view)?.action).toBeUndefined();
+
+    server.db.tasks.push({ id: T1 });
+    server.db.team_members = server.db.team_members.filter((m) => m.id !== CY);
+    act(() => {
+      view.result.current.assigneeWrites.set(T2, [ADA, BO, CY]);
+    });
+    await settled();
+    expect(lastToast(view)?.message).toBe("That person no longer exists.");
+    expect(lastToast(view)?.action).toBeUndefined();
+    expect(assigned(view, T2)).toEqual([ADA, BO].sort());
+  });
+
+  it("stale join: a held first change that fails late leaves the later one in place", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(
+      (call) => call.table === "task_assignees",
+      () => held.promise,
+    );
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+    });
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [CY]);
+    });
+    held.resolve(failure(503));
+    await settled();
+    expect(assigned(view, T1)).toEqual([CY]);
+    expect(
+      server.db.task_assignees.filter((r) => r.task_id === T1).map((r) => r.member_id),
+    ).toEqual([CY]);
+    expect(toastText(view)).toEqual([]);
+  });
+
+  it("a failure undoes only its own task, never a concurrent write", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(
+      (call) => call.table === "task_assignees",
+      () => held.promise,
+    );
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, BO]);
+      view.result.current.assigneeWrites.set(T2, [CY]);
+      view.result.current.labelWrites.rename(UI, "Design");
+    });
+    held.resolve(failure(503));
+    await settled();
+    expect(assigned(view, T1)).toEqual([ADA]);
+    expect(assigned(view, T2)).toEqual([CY]);
+    expect(labelNames(view)).toEqual(["Bug", "Design"]);
+  });
+
+  it("writes reach the server in the order they were made", async () => {
+    const view = await mount();
+    const held = deferred<Result>();
+    once(isWrite("team_members", "insert"), () => held.promise);
+    const made = { id: "" };
+    act(() => {
+      made.id = view.result.current.memberWrites.add({ name: "Dee", color: "gray" }) ?? "";
+    });
+    const { id } = made;
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, id]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.calls.map((c) => c.table)).toEqual(["team_members"]);
+    held.resolve({ data: [{ id }], error: null, status: 201 });
+    server.db.team_members.push({
+      id: id,
+      name: "Dee",
+      color: "gray",
+      created_at: "2026-12-09T00:00:00Z",
+    });
+    await settled();
+    expect(assigned(view, T1)).toEqual([ADA, id].sort());
+  });
+});
+
+describe("create and attach", () => {
+  it("creates the member and assigns them to the task, ids planned up front", async () => {
+    const view = await mount();
+    act(() => {
+      expect(view.result.current.assigneeWrites.createAndAttach(T1, "Dee")).toBe(true);
+    });
+    await waitFor(() => {
+      expect(assigned(view, T1)).toHaveLength(2);
+    });
+    const dee = view.result.current.members.members.find((m) => m.name === "Dee");
+    expect(assigned(view, T1)).toEqual([ADA, dee?.id ?? ""].sort());
+    await settled();
+    expect(server.writes().map((c) => [c.table, c.op])).toEqual([
+      ["team_members", "insert"],
+      ["task_assignees", "upsert"],
+    ]);
+    expect(server.writes()[1]?.values).toEqual([{ task_id: T1, member_id: dee?.id }]);
+  });
+
+  it("if the attach fails, the new label stays and only the attach rolls back", async () => {
+    const view = await mount();
+    once(isWrite("task_labels", "upsert"), () => failure(503));
+    act(() => {
+      view.result.current.taskLabelWrites.createAndAttach(T1, "Docs");
+    });
+    await settled();
+    expect(labelNames(view)).toEqual(["Bug", "UI", "Docs"]);
+    expect(labelled(view, T1)).toEqual([BUG]);
+    expect(lastToast(view)?.message).toBe(
+      "Could not add the new label to the task. Retry in a moment.",
+    );
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(labelled(view, T1)).toHaveLength(2);
+    expect(server.db.labels.filter((l) => l.name === "Docs")).toHaveLength(1);
+  });
+
+  it("if the create fails, both are undone and Retry does both", async () => {
+    const view = await mount();
+    once(isWrite("team_members", "insert"), () => failure(503));
+    act(() => {
+      view.result.current.assigneeWrites.createAndAttach(T1, "Dee");
+    });
+    await settled();
+    expect(names(view)).toEqual(["Ada", "Bo", "Cy"]);
+    expect(assigned(view, T1)).toEqual([ADA]);
+    expect(server.writes().map((c) => c.op)).toEqual(["insert"]);
+    expect(lastToast(view)?.message).toBe("Could not add the person. Retry in a moment.");
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+    expect(names(view)).toContain("Dee");
+    expect(assigned(view, T1)).toHaveLength(2);
+  });
+});

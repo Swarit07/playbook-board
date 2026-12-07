@@ -1,0 +1,41 @@
+import * as z from "zod";
+import { LABEL_COLORS } from "../../../lib/colors";
+import { LABEL_NAME_MAX, MEMBER_NAME_MAX } from "../../../lib/names";
+
+/*
+ * Mirrors the database's checks for team_members and labels; the database stays the authority.
+ * Names are trimmed and counted in code points, as char_length counts them. Nothing else is
+ * accepted, so `user_id` can never be sent.
+ */
+
+const nameSchema = (max: number) =>
+  z
+    .string()
+    .trim()
+    .refine((name) => {
+      const length = Array.from(name).length;
+      return length >= 1 && length <= max;
+    });
+
+export const colorSchema = z.enum(LABEL_COLORS);
+
+export const memberNameSchema = nameSchema(MEMBER_NAME_MAX);
+export const labelNameSchema = nameSchema(LABEL_NAME_MAX);
+
+const newRowSchema = (name: z.ZodType<string>) =>
+  z.object({ id: z.uuid(), name, color: colorSchema }).strict();
+
+export const newMemberSchema = newRowSchema(memberNameSchema);
+export const newLabelSchema = newRowSchema(labelNameSchema);
+
+/** A task and the full set of members or labels it should have. */
+export const joinSetSchema = z.object({
+  taskId: z.uuid(),
+  ids: z.array(z.uuid()).transform((ids) => [...new Set(ids)]),
+});
+
+export type NewNamedRow = z.infer<typeof newMemberSchema>;
+export interface NamedRowPatch {
+  name?: string;
+  color?: z.infer<typeof colorSchema>;
+}
