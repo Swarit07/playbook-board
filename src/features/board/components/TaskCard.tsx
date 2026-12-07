@@ -1,6 +1,12 @@
 import { useId, type HTMLAttributes, type Ref } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "../../../components/icons";
+import { AvatarStack } from "../../../components/AvatarStack";
 import { IconButton } from "../../../components/IconButton";
+import { SWATCH_CLASS, TAG_SHAPE } from "../../../components/swatches";
+import { splitOverflow } from "../../../lib/people";
+import { LabelTag } from "../../labels/components/LabelTag";
+import type { Label } from "../../labels/types";
+import type { Member } from "../../team/types";
 import { DueDate } from "./DueDate";
 import { PriorityMeter } from "./PriorityMeter";
 import type { StatusInfo, Task } from "./statuses";
@@ -24,6 +30,10 @@ interface TaskCardProps {
    * "overlay": the lifted copy under the pointer, not interactive.
    */
   appearance?: "resting" | "source" | "overlay";
+  /** The task's labels, in the order to show them. */
+  labels?: readonly Label[];
+  /** The task's assignees, in the order to show them. */
+  assignees?: readonly Member[];
 }
 
 export interface CardDrag {
@@ -35,10 +45,12 @@ export interface CardDrag {
   describedBy: string | undefined;
 }
 
+/** Label tags shown on a card before "+N". */
+const CARD_LABELS = 2;
+
 /**
- * A task card (design system section 8) with the fields that exist so far: key, title,
- * priority and due date. Label tags go before the key in the top row; subtask count and
- * avatars follow the due date in the bottom row.
+ * A task card (design system section 8): up to two label tags then "+N" and the key; the title;
+ * priority, due date and assignee avatars. The subtask count will go before the avatars.
  */
 export function TaskCard({
   task,
@@ -49,10 +61,13 @@ export function TaskCard({
   onOpen,
   drag,
   appearance = "resting",
+  labels = [],
+  assignees = [],
 }: TaskCardProps) {
   const overlay = appearance === "overlay";
   const resting = appearance === "resting";
   const titleId = useId();
+  const tags = splitOverflow(labels, CARD_LABELS);
   // The arrows (24 px, 44 px on touch) overhang the 18 px top row so the card keeps its height.
   // On touch only the hit area grows; the visible shape stays 24 px.
   const arrowClass = "relative z-10 -my-0.75 bg-transparent text-fg-2 pointer-coarse:-my-3.25";
@@ -71,8 +86,29 @@ export function TaskCard({
         overlay ? "cursor-grabbing bg-card-hover" : "",
       ].join(" ")}
     >
-      <div className="flex min-h-(--label-height) items-center gap-1.5">
-        <TaskKey number={task.number} />
+      <div data-slot="top" className="flex min-h-(--label-height) min-w-0 items-center gap-1.5">
+        {tags.shown.length > 0 && (
+          <ul aria-label="Labels" className="m-0 flex min-w-0 list-none items-center gap-1 p-0">
+            {tags.shown.map((label) => (
+              <li key={label.id} className="flex min-w-0">
+                <LabelTag label={label} />
+              </li>
+            ))}
+            {tags.hidden.length > 0 && (
+              <li className="flex">
+                <span aria-hidden="true" className={`${TAG_SHAPE} ${SWATCH_CLASS.gray}`}>
+                  +{tags.hidden.length}
+                </span>
+                <span className="sr-only">
+                  and {tags.hidden.length} more: {tags.hidden.map((label) => label.name).join(", ")}
+                </span>
+              </li>
+            )}
+          </ul>
+        )}
+        <span className="flex-none">
+          <TaskKey number={task.number} />
+        </span>
         <div
           hidden={!resting}
           className="ml-auto flex gap-0.5 opacity-0 transition-opacity duration-(--duration-press) group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
@@ -127,9 +163,15 @@ export function TaskCard({
         </button>
       </h3>
 
-      <div className="flex items-center gap-2 text-meta text-fg-2">
+      <div data-slot="meta" className="flex items-center gap-2 text-meta text-fg-2">
         <PriorityMeter priority={task.priority} />
         {task.due_date && <DueDate dueDate={task.due_date} done={done} />}
+        {assignees.length > 0 && (
+          // No height of its own, so the 20 px avatars never make the row taller.
+          <span className="ml-auto flex h-0 items-center">
+            <AvatarStack members={assignees} />
+          </span>
+        )}
       </div>
     </article>
   );

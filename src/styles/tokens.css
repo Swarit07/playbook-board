@@ -137,6 +137,8 @@
   --label-height: 18px;
   --label-radius: 5px;
 
+  --text-avatar: 9px; /* two initials inside a 20 px avatar */
+
   --text-key: 11px;
 
   /* 5. Radii */
@@ -167,6 +169,7 @@
   --control-height: 32px;
   --control-height-sm: 28px;
   --avatar-size: 20px;
+  --avatar-ring: 0 0 0 1.5px var(--card); /* separates overlapping avatars on a card */
   --sidebar-width: 216px;
   --sidebar-width-collapsed: 56px;
   --sidebar-width-phone: 256px;
