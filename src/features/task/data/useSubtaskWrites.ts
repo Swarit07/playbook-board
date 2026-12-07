@@ -278,12 +278,14 @@ export function useSubtaskWrites(): SubtaskWrites {
     mutationFn: ({ id, plan }: MoveRequest) => updateSubtaskPositions(id, plan),
     onMutate: async (request) => {
       const { id: taskId, subtaskId, position } = request;
-      request.attempts[subtaskId] = nextAttempt(fieldKey(subtaskId, "position"));
       await holdLists(client, [listKey]);
       const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
       request.plan = planSubtaskMove(rows, subtaskId, position);
+      // Every row is numbered here, after the await, with the plan: continuations run in the order
+      // of the calls, so a re-space and a later move of one of its rows keep the order they were
+      // made in, and the later move's failure is not mistaken for an overtaken one.
       for (const { id } of request.plan) {
-        if (id !== subtaskId) request.attempts[id] = nextAttempt(fieldKey(id, "position"));
+        request.attempts[id] = nextAttempt(fieldKey(id, "position"));
         const row = rows.find((r) => r.id === id);
         if (row) request.before[id] = row.position;
       }

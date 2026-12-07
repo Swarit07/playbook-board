@@ -1319,6 +1319,28 @@ describe("subtask moves", () => {
     expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
   });
 
+  it("a move of a row that a re-space in the same tick also placed still reports its failure", async () => {
+    crowd();
+    const view = await mountBoard();
+    server.state.intercept = (call) =>
+      isWrite("subtasks", "update")(call) &&
+      call.filters[0]?.value === B &&
+      (call.values as { position?: number }).position === 500
+        ? failure(503)
+        : undefined;
+    act(() => {
+      writes(view).move(T1, C, between);
+      writes(view).move(T1, B, 500);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    expect(toastText(view)).toEqual(["Could not move the subtask. Retry in a moment."]);
+    await settled();
+    expect(serverRow(B)?.position).toBe(3000);
+    expect(order(view)).toEqual([A, C, B]);
+  });
+
   it("a failed move a later move of the same row has overtaken is silent", async () => {
     const view = await mountBoard();
     const held = deferred<Result>();
