@@ -146,6 +146,21 @@ describe("InsightsGrid", () => {
     ]);
   });
 
+  it("moves one place per arrow press, either way, and stops at the ends", async () => {
+    renderGrid();
+    await lift("Completion");
+    await key("ArrowRight");
+    await key("ArrowRight");
+    expect(liveText()).toContain("Completion widget: position 4 of 6.");
+    await key("ArrowLeft");
+    await key("ArrowUp");
+    await key("ArrowUp");
+    await key("ArrowUp");
+    expect(liveText()).toContain("Completion widget: position 1 of 6.");
+    await key("Space");
+    expect(titlesOnScreen().slice(0, 2)).toEqual(["Completion", "Flow"]);
+  });
+
   it("Escape cancels a keyboard move and saves nothing", async () => {
     const storage = memoryStorage();
     renderGrid({ storage });

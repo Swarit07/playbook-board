@@ -8,14 +8,10 @@ import {
   useSensors,
   type Announcements,
   type DragEndEvent,
+  type KeyboardCoordinateGetter,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
-import {
-  arrayMove,
-  rectSortingStrategy,
-  SortableContext,
-  sortableKeyboardCoordinates,
-} from "@dnd-kit/sortable";
+import { arrayMove, rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { useRef, useState } from "react";
 import { GripIcon } from "../../../components/icons";
 import { readDragTokens, type DragTokens } from "../../board/components/dragTokens";
@@ -66,6 +62,14 @@ const WIDGETS: Readonly<Record<WidgetId, { title: string; sub: string; wide: boo
   session: { title: "Session", sub: "Auth and data", wide: false },
 };
 
+/** Arrow keys step one place through the order, whatever the widgets' widths. */
+const KEY_STEPS: Partial<Record<string, 1 | -1>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
+
 /** The browser's localStorage, or null where reaching it throws (blocked or private modes). */
 function browserStorage(): Storage | null {
   try {
@@ -103,12 +107,33 @@ export function InsightsGrid({
     setOrder(readOrder(store, storageKey));
   }
 
+  /**
+   * One arrow press, one place: the lifted widget's center goes to the center of the widget
+   * before or after its current spot. Null at either end. dnd kit's own grid stepping can jump
+   * several places when a two-column widget moves among single ones.
+   */
+  const coordinateGetter: KeyboardCoordinateGetter = (event, { context }) => {
+    const step = KEY_STEPS[event.code];
+    const active = context.active;
+    if (!step || !active) return undefined;
+    event.preventDefault();
+    const from = order.indexOf((context.over?.id ?? active.id) as WidgetId);
+    const target = order[from + step];
+    const rect = target ? context.droppableRects.get(target) : undefined;
+    const size = active.rect.current.initial;
+    if (!rect || !size) return undefined;
+    return {
+      x: rect.left + rect.width / 2 - size.width / 2,
+      y: rect.top + rect.height / 2 - size.height / 2,
+    };
+  };
+
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: tokens.distance } }),
     useSensor(TouchSensor, {
       activationConstraint: { delay: tokens.pressDelay, tolerance: tokens.pressTolerance },
     }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, { coordinateGetter }),
   );
 
   const spot = (id: UniqueIdentifier, at: UniqueIdentifier = id) => ({

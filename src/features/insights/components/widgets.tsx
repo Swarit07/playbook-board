@@ -26,11 +26,11 @@ const STATUS_NAME = new Map<string, string>(STATUSES.map((status) => [status.id,
 export function FlowWidget({ tasks }: { tasks: readonly Task[] }) {
   const { columns, max } = flow(tasks);
   return (
-    <div className="flex min-h-(--insights-flow-min-height) flex-1 flex-col justify-end rounded-(--radius-well-lg) bg-well px-4.5 pt-4.5 pb-3.5 shadow-(--well-ring)">
+    <div className="flex min-h-(--insights-flow-min-height) flex-1 flex-col justify-end rounded-(--radius-well-lg) bg-well px-3 pt-4.5 pb-3.5 shadow-(--well-ring) md:px-4.5">
       {max === 0 && <Empty>No tasks yet. Each column’s count shows here.</Empty>}
       <ul
         aria-label="Tasks per column"
-        className="m-0 grid flex-1 list-none grid-cols-4 items-end gap-4.5 p-0"
+        className="m-0 grid flex-1 list-none grid-cols-4 items-end gap-2 p-0 md:gap-4.5"
       >
         {columns.map((column) => (
           <li key={column.status} className="flex h-full flex-col justify-end gap-2.5">
@@ -43,13 +43,13 @@ export function FlowWidget({ tasks }: { tasks: readonly Task[] }) {
             </span>
             <span
               aria-hidden="true"
-              className="insights-grow-y min-h-(--insights-flow-bar-min) rounded-t-(--radius-field) rounded-b-(--label-radius)"
+              className="insights-grow-y block min-h-(--insights-flow-bar-min) rounded-t-(--radius-field) rounded-b-(--label-radius)"
               style={{
                 height: `calc(var(--insights-flow-bar-max) * ${String(max ? column.count / max : 0)})`,
                 backgroundColor: STATUS_COLOR.get(column.status),
               }}
             />
-            <span aria-hidden="true" className="truncate text-meta text-fg-2">
+            <span aria-hidden="true" className="text-meta leading-tight text-fg-2">
               {column.name}
             </span>
           </li>
@@ -174,7 +174,7 @@ export function DueNextWidget({ tasks, today, onOpenTask }: DueNextProps) {
                 }}
                 className="control flex w-full cursor-pointer items-center gap-3 rounded-control border-0 bg-transparent px-0 py-2.5 text-left text-control text-fg-1"
               >
-                <span className="flex w-(--insights-date-width) flex-none items-center gap-1 font-mono text-meta">
+                <span className="flex min-w-(--insights-date-width) flex-none items-center gap-1 font-mono text-meta whitespace-nowrap">
                   {urgency === "overdue" && <AlertIcon className="flex-none text-danger" />}
                   {(urgency === "today" || urgency === "soon") && (
                     <ClockIcon className="flex-none text-warning" />
