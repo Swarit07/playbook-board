@@ -158,3 +158,45 @@ test("a bad ?task= value loads the board with no drawer and a clean URL", async 
   await expect(drawer(page)).toBeHidden();
   await expect(page.locator("body")).not.toContainText("not-a-task");
 });
+
+test("Delete removes the card at once and sends the delete when the toast goes", async ({
+  page,
+  tasks,
+}) => {
+  await page.goto("/");
+  await cardTitle(page, "Draft release notes").click();
+
+  await drawer(page).getByRole("button", { name: "Delete task" }).click();
+
+  await expect(drawer(page)).toBeHidden();
+  await expect(card(page, "Draft release notes")).toHaveCount(0);
+  await expect(cardTitle(page, "Plan customer interviews")).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Task deleted." })).toBeVisible();
+  expect(tasks.writes).toEqual([]);
+
+  // Past the toast's 4.5 seconds.
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => tasks.writes).toEqual([expect.stringMatching(/^DELETE /)]);
+  await settled(page);
+  await page.reload();
+  await expect(card(page, "Write onboarding checklist")).toBeVisible();
+  await expect(card(page, "Draft release notes")).toHaveCount(0);
+});
+
+test("Undo puts the card back where it was, with focus on it", async ({ page, tasks }) => {
+  await page.goto("/");
+  const todo = column(page, "To Do").getByRole("article");
+  await expect(todo).toHaveCount(3);
+  const before = await todo.allTextContents();
+  await cardTitle(page, "Draft release notes").click();
+  await drawer(page).getByRole("button", { name: "Delete task" }).click();
+  await expect(card(page, "Draft release notes")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  await expect(cardTitle(page, "Draft release notes")).toBeFocused();
+  expect(await todo.allTextContents()).toEqual(before);
+  await page.clock.fastForward(5_000);
+  await settled(page);
+  expect(tasks.writes).toEqual([]);
+});
