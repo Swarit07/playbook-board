@@ -172,7 +172,7 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       const retryable = () => loaded() && !isPendingDelete(client, taskId);
       if (row && !created) {
         failureToast(copy.create, error, () => {
-          if (!retryable()) return;
+          if (!retryable() || !latest(row.id)) return;
           // A create that timed out may have been saved: the refetch then lists the row, and
           // only the attach is left. Otherwise the row is sent again with the same id; a
           // duplicate reads back as saved.

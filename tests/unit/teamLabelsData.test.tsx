@@ -944,6 +944,70 @@ describe("create and attach that timed out after saving", () => {
     });
   }
 
+  for (const kind of ["members", "labels"] as const) {
+    it(`an old create Retry does not re-add a ${kind === "members" ? "member" : "label"} assigned and then taken off`, async () => {
+      const view = await mount();
+      const table = kind === "members" ? "team_members" : "labels";
+      const name = kind === "members" ? "Dee" : "Docs";
+      const first = kind === "members" ? ADA : BUG;
+      const writes = () =>
+        kind === "members"
+          ? view.result.current.assigneeWrites
+          : view.result.current.taskLabelWrites;
+      const shown = () => (kind === "members" ? assigned(view, T1) : labelled(view, T1));
+      const listed = () =>
+        (kind === "members"
+          ? view.result.current.members.members
+          : view.result.current.labels.labels
+        ).map((row) => row.id);
+      // The create commits, but its answer never comes.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      once(isWrite(table, "insert"), () => {
+        const row = server.calls.at(-1)?.values as Record<string, string>;
+        server.db[table].push({ ...row, created_at: "2026-12-09T00:00:00Z" });
+        return new Promise<Result>(() => undefined);
+      });
+      act(() => {
+        writes().createAndAttach(T1, name);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+      });
+      await waitFor(() => {
+        expect(lastToast(view)?.action).toBeDefined();
+      });
+      vi.useRealTimers();
+      await settled();
+      const oldRetry = lastToast(view)?.action?.onAction;
+      const made = server.db[table].find((row) => row.name === name)?.id ?? "";
+      // The refetch lists the row; the user assigns it, then takes it off again.
+      await waitFor(() => {
+        expect(listed()).toContain(made);
+      });
+      act(() => {
+        writes().set(T1, [first, made], [first]);
+      });
+      await settled();
+      await waitFor(() => {
+        expect(shown()).toEqual([first, made].sort());
+      });
+      act(() => {
+        writes().set(T1, [first], [first, made]);
+      });
+      await settled();
+      server.calls.length = 0;
+      act(() => {
+        oldRetry?.();
+      });
+      await settled();
+      expect(server.writes()).toEqual([]);
+      const joins = kind === "members" ? server.db.task_assignees : server.db.task_labels;
+      const column = kind === "members" ? "member_id" : "label_id";
+      expect(joins.filter((r) => r.task_id === T1).map((r) => r[column])).toEqual([first]);
+      expect(shown()).toEqual([first]);
+    });
+  }
+
   it("the create Retry does nothing for a task waiting to be deleted", async () => {
     const view = await mount();
     once(isWrite("team_members", "insert"), () => failure(503));
