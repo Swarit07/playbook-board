@@ -27,7 +27,7 @@ type Follow = { id: string; focus: MoveDirection | "open" };
 /**
  * A card moved with its arrows, whose focus travels with it. The move may reach `tasks` a moment
  * later, and may be rolled back after that; each time the card re-renders in another column its
- * focused control is lost, so it is given back. Ends once focus goes anywhere else.
+ * focused control is lost, so it is given back. Ends once focus or a click goes anywhere else.
  */
 type Keep = { id: string; control: MoveDirection };
 
@@ -100,16 +100,20 @@ export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps
   });
 
   useEffect(() => {
-    // A click elsewhere ends the watch, so a later re-render never pulls focus back.
-    const release = (event: PointerEvent) => {
+    // A click or focus anywhere outside the card ends the watch, so a later re-render never pulls
+    // focus back: not even after focus moved to a toast's button and fell to the page when the
+    // toast closed.
+    const release = (event: Event) => {
       const keep = keepRef.current;
       const card =
         keep && rootRef.current?.querySelector(`[data-task-id="${CSS.escape(keep.id)}"]`);
       if (!card?.contains(event.target as Node)) keepRef.current = null;
     };
     document.addEventListener("pointerdown", release, true);
+    document.addEventListener("focusin", release, true);
     return () => {
       document.removeEventListener("pointerdown", release, true);
+      document.removeEventListener("focusin", release, true);
     };
   }, []);
 
