@@ -111,7 +111,7 @@ export interface NamedRowWrites {
 const editKey = (kind: string, id: string, field: Field) => `${kind}:${id}:${field}`;
 /** Where a failure from a task's drawer is said, and what a later write of it replaces. */
 const spotOf = (taskId: string | undefined, field: string) =>
-  taskId === undefined ? undefined : { taskId, field };
+  taskId === undefined ? undefined : { taskId, fields: [field] };
 const fieldsOf = (patch: NamedRowPatch) => Object.keys(patch) as Field[];
 /** The named fields of a patch or a row. A stored color reads back as one of the six. */
 const pick = (source: Partial<Record<Field, string>>, fields: Field[]): NamedRowPatch =>

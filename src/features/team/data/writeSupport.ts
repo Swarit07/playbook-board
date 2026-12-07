@@ -101,8 +101,8 @@ export function failureToast(copy: WriteCopy, error: unknown, retry: () => void)
 /** Where a write was made from a task's drawer: the task, and what the write changed there. */
 export interface FailureSpot {
   taskId: string;
-  /** What a later write of the same thing replaces, such as `assignees` or a label's name. */
-  field: string;
+  /** What a later write of the same things replaces, such as an assignee or a label's name. */
+  fields: string[];
 }
 
 /**
@@ -122,7 +122,7 @@ export function reportFailure(
     return;
   }
   const message = describeWriteError(copy, error);
-  const failure = saveFailures(client).add(spot.taskId, [spot.field], message, retry);
+  const failure = saveFailures(client).add(spot.taskId, spot.fields, message, retry);
   const onAction = failure.retry;
   failure.setToast(
     showToast({

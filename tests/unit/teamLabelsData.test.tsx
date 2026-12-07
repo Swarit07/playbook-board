@@ -1493,7 +1493,7 @@ describe("failures from a task's drawer", () => {
     expect(toastText(view)).not.toContain(message);
   });
 
-  it("a new change of the same task clears the old failure", async () => {
+  it("a new change to the same ids closes the old failure", async () => {
     const view = await mount();
     once(isWrite("task_labels", "upsert"), () => failure(503));
     act(() => {
@@ -1502,10 +1502,48 @@ describe("failures from a task's drawer", () => {
     await settled();
     expect(view.result.current.drawerT1).not.toBeNull();
     act(() => {
-      pickLabels(view, T1, []);
+      pickLabels(view, T1, [BUG, UI]);
     });
     await settled();
     expect(view.result.current.drawerT1).toBeNull();
+    expect(labelled(view, T1)).toEqual([BUG, UI].sort());
+  });
+
+  it("a change to other ids keeps the earlier failure and its Retry", async () => {
+    const view = await mount();
+    once(isWrite("task_assignees", "upsert"), () => failure(503));
+    act(() => {
+      pickAssignees(view, T1, [ADA, BO]);
+    });
+    await settled();
+    act(() => {
+      pickAssignees(view, T1, [ADA, CY]);
+    });
+    await settled();
+    expect(assigned(view, T1)).toEqual([ADA, CY].sort());
+    // Bo's Retry is still offered in the drawer, and it adds Bo.
+    act(() => {
+      view.result.current.drawerT1?.onRetry?.();
+    });
+    await settled();
+    expect(assigned(view, T1)).toEqual([ADA, BO, CY].sort());
+  });
+
+  it("a drawer label rename whose Retry fails again is still said in the drawer", async () => {
+    const view = await mount();
+    once(isWrite("labels", "update"), () => failure(503));
+    act(() => {
+      view.result.current.labelWrites.rename(BUG, "Defect", T1);
+    });
+    await settled();
+    once(isWrite("labels", "update"), () => failure(503));
+    act(() => {
+      view.result.current.drawerT1?.onRetry?.();
+    });
+    await settled();
+    expect(view.result.current.drawerT1?.message).toBe(
+      "Could not rename the label. Retry in a moment.",
+    );
   });
 
   it("a name taken on the server ends in the drawer with no Retry, nothing created or attached", async () => {
@@ -1594,5 +1632,57 @@ describe("a member or label gone during a change", () => {
     await settled();
     expect(lastToast(view)?.message).toBe("This task no longer exists.");
     expect(lastToast(view)?.action).toBeUndefined();
+  });
+
+  it("does not hold later writes while it reads the list again (W1)", async () => {
+    const view = await mount();
+    server.db.team_members = server.db.team_members.filter((m) => m.id !== CY);
+    const held = deferred<Result>();
+    let holding = false;
+    server.state.intercept = (call) => {
+      if (holding && call.table === "team_members" && call.op === "select") return held.promise;
+      return undefined;
+    };
+    holding = true;
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, CY], [ADA]);
+    });
+    await waitFor(() => {
+      expect(server.calls.some(isWrite("task_assignees", "upsert"))).toBe(true);
+    });
+    act(() => {
+      view.result.current.labelWrites.recolor(BUG, "green");
+    });
+    // The recolor goes out while the members read is still held.
+    await waitFor(() => {
+      expect(server.calls.some(isWrite("labels", "update"))).toBe(true);
+    });
+    expect(view.result.current.saveT1).not.toBe("saving");
+
+    holding = false;
+    held.resolve({ data: server.db.team_members, error: null, status: 200 });
+    await settled();
+    expect(lastToast(view)?.message).toBe(
+      "A person in this change no longer exists, so it was not fully saved.",
+    );
+  });
+
+  it("still says it, with Retry, when the list cannot be read again", async () => {
+    const view = await mount();
+    server.db.team_members = server.db.team_members.filter((m) => m.id !== CY);
+    let refusing = false;
+    server.state.intercept = (call) =>
+      refusing && call.table === "team_members" && call.op === "select" ? failure(503) : undefined;
+    refusing = true;
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, CY], [ADA]);
+    });
+    await waitFor(
+      () => {
+        expect(lastToast(view)?.action?.label).toBe("Retry");
+      },
+      { timeout: 4000 },
+    );
+    refusing = false;
   });
 });
