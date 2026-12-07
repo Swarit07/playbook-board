@@ -143,7 +143,7 @@ Target: WCAG 2.2 AA.
 | Contrast | Body text at least 4.5:1 and large text and essential icons at least 3:1, measured against the darkest and lightest backdrop a glass pane can sit on. `--text-faint` is decorative only |
 | Keyboard | Every action is reachable. Tab order follows reading order. Escape closes the top layer and returns focus to what opened it |
 | Dragging | Three paths: pointer drag, keyboard drag (Space to lift, arrows to move, Space to drop, Escape to cancel), and the arrow buttons or Status menu. This satisfies the "dragging movements" criterion |
-| Focus | A 2 px accent ring with a 2 px offset, never removed, never hidden under the sticky top bar |
+| Focus | A 2 px accent ring with a 2 px offset on every control, never removed, never hidden under the sticky top bar. A non-interactive element the app focuses for screen readers, such as a full-page card's title, shows no ring |
 | Names and roles | Columns are labelled regions or lists with their count. Cards are named by title. Icon buttons have labels |
 | Announcements | A polite live region announces moves, saves, failures, and filter result counts |
 | Color | Status, priority, labels, and due urgency always pair color with text or an icon |

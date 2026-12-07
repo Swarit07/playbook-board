@@ -12,11 +12,12 @@ export function FullPageCard({ title, children, action }: FullPageCardProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   // Focus starts on the card's title, so a screen reader reads it and Tab reaches its action next.
+  // The title is not a control, so it shows no focus ring; the card's controls keep theirs.
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
   return (
-    <main className="relative z-10 flex min-h-dvh items-start justify-center px-5 pt-[16vh] text-(--text-1)">
+    <main className="relative z-10 flex min-h-dvh items-center justify-center p-5 text-(--text-1)">
       <section
         role="alert"
         aria-labelledby={titleId}
@@ -26,7 +27,7 @@ export function FullPageCard({ title, children, action }: FullPageCardProps) {
           id={titleId}
           ref={titleRef}
           tabIndex={-1}
-          className="m-0 text-(length:--text-pane-title) font-(--weight-semibold) leading-snug"
+          className="m-0 text-(length:--text-pane-title) font-(--weight-semibold) leading-snug focus:outline-none"
         >
           {title}
         </h1>

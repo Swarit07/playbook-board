@@ -102,3 +102,51 @@ test("the chrome stays in place while the session starts", async ({ page }) => {
   await expect(boardHeading(page)).toBeVisible();
   expect(await header.boundingBox()).toEqual(before);
 });
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`the launch card is centered at ${String(viewport.width)}x${String(viewport.height)}, its title focused without a ring`, async ({
+    page,
+    auth,
+  }) => {
+    auth.reply = "disabled";
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+
+    const card = page.getByRole("alert").filter({ hasText: "Playbook could not start" });
+    await expect(card).toBeVisible();
+    const box = await card.boundingBox();
+    if (!box) throw new Error("the card has no box");
+    const above = box.y;
+    const below = viewport.height - (box.y + box.height);
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(2);
+
+    const title = page.getByRole("heading", { name: "Playbook could not start" });
+    await expect(title).toBeFocused();
+    await expect(title).toHaveCSS("outline-style", "none");
+
+    await page.keyboard.press("Tab");
+    const retry = page.getByRole("button", { name: "Retry" });
+    await expect(retry).toBeFocused();
+    await expect(retry).toHaveCSS("outline-style", "solid");
+  });
+}
+
+test("a launch card taller than the viewport scrolls instead of clipping", async ({
+  page,
+  auth,
+}) => {
+  auth.reply = "disabled";
+  await page.setViewportSize({ width: 390, height: 240 });
+  await page.goto("/");
+
+  const card = page.getByRole("alert").filter({ hasText: "Playbook could not start" });
+  await expect(card).toBeVisible();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("the card has no box");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  await page.getByRole("button", { name: "Retry" }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeInViewport();
+});
