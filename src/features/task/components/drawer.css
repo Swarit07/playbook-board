@@ -1,0 +1,12 @@
+/* The drawer's floating glass surface (design system section 2), solid where blur is missing. */
+.drawer-surface {
+  background: var(--float);
+  backdrop-filter: var(--float-backdrop);
+  box-shadow: var(--shadow-pane);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .drawer-surface {
+    background: var(--float-fallback);
+  }
+}
