@@ -41,6 +41,8 @@ interface TaskDrawerProps {
   onDescriptionCommit: (text: string | null) => void;
   /** The Delete button. No confirmation: the page undoes it from a toast (D19). */
   onDelete: () => void;
+  /** A failed save from this drawer: fixed copy and Retry, shown in the status area as an alert. */
+  saveError?: { message: string; onRetry: () => void } | null;
   /** Where focus goes once the drawer closes; by default, the control that opened it. */
   finalFocus?: () => HTMLElement | null;
   /** The whole team, for the assignee picker. */
@@ -129,6 +131,7 @@ function DrawerPanel({
   onDescriptionCommit,
   onDelete,
   finalFocus,
+  saveError = null,
   members = none,
   assigneeIds = none,
   onAssigneesChange,
@@ -256,6 +259,18 @@ function DrawerPanel({
                 </span>
               )}
             </div>
+            {saveError && (
+              <div role="alert" className="flex items-center gap-2 text-meta text-(--danger)">
+                <span className="min-w-0">{saveError.message}</span>
+                <button
+                  type="button"
+                  onClick={saveError.onRetry}
+                  className="control h-(--control-height-sm) shrink-0 cursor-pointer rounded-control border-0 bg-accent px-3 font-(--weight-semibold) text-accent-ink"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
           </div>
           {/* The task's sections, in reading order: properties, description, then subtasks, comments and activity. */}
           <div data-slot="sections" className="flex flex-col gap-4.5">

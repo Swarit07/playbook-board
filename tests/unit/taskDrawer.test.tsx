@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Task } from "../../src/features/board/data/types";
@@ -240,6 +240,33 @@ describe("TaskDrawer", () => {
     });
     await settled();
     expect(screen.getByRole("button", { name: "Card now" })).toHaveFocus();
+  });
+
+  it("shows a failed save inside the drawer as an alert with Retry", async () => {
+    const onRetry = vi.fn();
+    render(
+      <TaskDrawer
+        {...fieldCallbacks()}
+        task={makeTask({ title: "Failed save" })}
+        selectTitleOnOpen={false}
+        onClose={vi.fn()}
+        onTitleCommit={vi.fn()}
+        status="idle"
+        saveError={{ message: "Could not save the change. Retry in a moment.", onRetry }}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    const alert = within(dialog).getByRole("alert");
+    expect(alert).toHaveTextContent("Could not save the change. Retry in a moment.");
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no alert without a failed save", async () => {
+    renderDrawer({ task: makeTask({ title: "Fine" }) });
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("says Saved quietly in a polite live region", async () => {
