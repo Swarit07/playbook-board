@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import * as z from "zod";
 
@@ -36,7 +36,8 @@ export interface TaskInUrl {
  */
 export function useOpenTask(): TaskInUrl {
   const [params, setSearchParams] = useSearchParams();
-  const state: unknown = useLocation().state;
+  const location = useLocation();
+  const state: unknown = location.state;
   const navigate = useNavigate();
   const raw = params.get(OPEN_TASK);
   const parsed = raw === null ? null : taskIdSchema.safeParse(raw);
@@ -71,13 +72,20 @@ export function useOpenTask(): TaskInUrl {
     setSearchParams(without, { replace: true });
   }, [setSearchParams, without]);
 
+  /** The history entry already being closed: the drawer can ask twice before history moves. */
+  const closing = useRef<string | null>(null);
+  useEffect(() => {
+    closing.current = null;
+  }, [location.key]);
   const close = useCallback(() => {
+    if (closing.current === location.key) return;
+    closing.current = location.key;
     if (pushedHere) {
       void navigate(-1);
       return;
     }
     drop();
-  }, [drop, navigate, pushedHere]);
+  }, [drop, location.key, navigate, pushedHere]);
 
   return { id, malformed: raw !== null && id === null, open, close, drop };
 }
