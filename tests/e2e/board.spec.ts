@@ -116,3 +116,16 @@ test("Tab reaches the first card from the top of the page, through the filters",
   expect(add).toBeGreaterThan(filter);
   expect(stops.at(-1)).toBe("Write onboarding checklist");
 });
+
+test("a plain press outside the drawer, on the page heading, closes it", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, "on a phone the drawer covers the heading");
+  await page.goto("/");
+  const title = "Write onboarding checklist";
+  await column(page, "To Do").getByRole("button", { name: title, exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  // The drawer hides the page from assistive tech while open, so find the heading as an element.
+  await page.locator("h1", { hasText: "Board" }).click();
+
+  await expect(page.getByRole("dialog")).toBeHidden();
+});

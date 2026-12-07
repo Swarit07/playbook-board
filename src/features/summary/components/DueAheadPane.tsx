@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { AlertIcon, ClockIcon } from "../../../components/icons";
 import { addDays, formatDay, type DueUrgency } from "../../../lib/dates";
 import { priorityOf } from "../../board/components/statuses";
@@ -49,6 +50,14 @@ export function DueAheadPane({ tasks, today, onOpenTask }: DueAheadPaneProps) {
   const lanes = timelineLanes(numbers.items);
   const marks = numbers.items.map((item, index) => ({ item, lane: lanes[index] ?? 0 }));
   const laneCount = Math.max(2, ...lanes.map((lane) => lane + 1));
+  const scroller = useRef<HTMLDivElement>(null);
+  // Which lane each mark is in: when it changes, show the lane next to the axis again. Not on
+  // other renders, so a person who scrolled up stays where they are. No animation.
+  const laneKey = marks.map(({ item, lane }) => `${item.task.id}:${String(lane)}`).join(",");
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [laneKey]);
   const ticks = [0, 5, 10, 15].map((offset) =>
     offset === 0 ? "Today" : day(addDays(today, offset)),
   );
@@ -98,67 +107,73 @@ export function DueAheadPane({ tasks, today, onOpenTask }: DueAheadPaneProps) {
             Nothing due in the next two weeks.
           </p>
         ) : (
-          // The well keeps one height: lanes past it scroll here, every mark still reachable.
-          <div data-timeline-scroll className="min-h-0 flex-1 overflow-y-auto">
+          // The well keeps one height: the lanes scroll above the pinned axis, nearest lane
+          // first, every mark still reachable.
+          <div className="relative flex min-h-0 flex-1 flex-col">
             <div
-              className="relative"
-              style={{
-                height: `calc(var(--timeline-axis) + ${String(laneCount + 0.4)} * var(--timeline-lane))`,
-              }}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-(--timeline-axis) h-px bg-(--divider)"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 bottom-(--timeline-axis) left-0 w-px bg-accent shadow-(--drop-line-glow)"
+            />
+            <div
+              ref={scroller}
+              data-timeline-scroll
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
             >
               <div
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-(--timeline-axis) h-px bg-(--divider)"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute top-0 bottom-(--timeline-axis) left-0 w-px bg-accent shadow-(--drop-line-glow)"
-              />
-              <ul aria-label="Due in the next two weeks" className="m-0 list-none p-0">
-                {marks.map(({ item, lane }) => {
-                  const { task, urgency } = item;
-                  const due = day(task.due_date ?? today);
-                  const words = [
-                    `PB-${String(task.number)} ${task.title}`,
-                    `due ${due}`,
-                    URGENCY_WORDS[urgency],
-                    `${priorityOf(task.priority).name} priority`,
-                  ].filter(Boolean);
-                  return (
-                    <li key={task.id}>
-                      <button
-                        type="button"
-                        aria-label={words.join(", ")}
-                        title={words.join(", ")}
-                        onClick={() => {
-                          onOpenTask(task.id);
-                        }}
-                        className="control absolute flex h-5 cursor-pointer items-center gap-1 rounded-(--radius-control-sm) border-0 bg-(--control-fill) px-1.75 font-mono text-key font-(--weight-medium) whitespace-nowrap text-fg-1"
-                        style={{
-                          left: `${String(placeOf(item.days))}%`,
-                          translate: `-${String(placeOf(item.days))}% 0`,
-                          bottom: `calc(var(--timeline-axis) + 0.375rem + ${String(lane)} * var(--timeline-lane))`,
-                          boxShadow: `inset 0 0 0 1px ${ringOf(task.priority)}`,
-                        }}
-                      >
-                        {urgency === "overdue" && <AlertIcon className="text-danger" />}
-                        {(urgency === "today" || urgency === "soon") && (
-                          <ClockIcon className="text-warning" />
-                        )}
-                        PB-{task.number}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div
-                aria-hidden="true"
-                className={`absolute inset-x-0 bottom-0 flex justify-between ${AXIS}`}
+                className="relative mt-auto flex-none"
+                style={{ height: `calc(${String(laneCount + 0.4)} * var(--timeline-lane))` }}
               >
-                {ticks.map((tick) => (
-                  <span key={tick}>{tick}</span>
-                ))}
+                <ul aria-label="Due in the next two weeks" className="m-0 list-none p-0">
+                  {marks.map(({ item, lane }) => {
+                    const { task, urgency } = item;
+                    const due = day(task.due_date ?? today);
+                    const words = [
+                      `PB-${String(task.number)} ${task.title}`,
+                      `due ${due}`,
+                      URGENCY_WORDS[urgency],
+                      `${priorityOf(task.priority).name} priority`,
+                    ].filter(Boolean);
+                    return (
+                      <li key={task.id}>
+                        <button
+                          type="button"
+                          aria-label={words.join(", ")}
+                          title={words.join(", ")}
+                          onClick={() => {
+                            onOpenTask(task.id);
+                          }}
+                          className="control absolute flex h-5 cursor-pointer items-center gap-1 rounded-(--radius-control-sm) border-0 bg-(--control-fill) px-1.75 font-mono text-key font-(--weight-medium) whitespace-nowrap text-fg-1"
+                          style={{
+                            left: `${String(placeOf(item.days))}%`,
+                            translate: `-${String(placeOf(item.days))}% 0`,
+                            bottom: `calc(0.375rem + ${String(lane)} * var(--timeline-lane))`,
+                            boxShadow: `inset 0 0 0 1px ${ringOf(task.priority)}`,
+                          }}
+                        >
+                          {urgency === "overdue" && <AlertIcon className="text-danger" />}
+                          {(urgency === "today" || urgency === "soon") && (
+                            <ClockIcon className="text-warning" />
+                          )}
+                          PB-{task.number}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
+            </div>
+            <div
+              data-timeline-axis
+              aria-hidden="true"
+              className={`flex h-(--timeline-axis) flex-none items-end justify-between ${AXIS}`}
+            >
+              {ticks.map((tick) => (
+                <span key={tick}>{tick}</span>
+              ))}
             </div>
           </div>
         )}

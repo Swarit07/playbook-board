@@ -151,6 +151,17 @@ describe("BoardPage states", () => {
     expect(screen.queryByRole("region", { name: /^To Do/ })).not.toBeInTheDocument();
   });
 
+  it("holds the panes' space while loading with a placeholder no one can reach", () => {
+    state.isPending = true;
+    renderPage();
+    expect(screen.queryByRole("region", { name: "Open work" })).not.toBeInTheDocument();
+    const placeholder = document
+      .querySelector('section[aria-label="Open work"]')
+      ?.closest("[inert]");
+    expect(placeholder).not.toBeNull();
+    expect(placeholder).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("keeps a loaded board when a later refresh fails", () => {
     state.tasks = [task({})];
     state.error = { kind: "unknown", message: "Could not load your board. Reload to try again." };
