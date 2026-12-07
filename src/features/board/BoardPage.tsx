@@ -8,6 +8,7 @@ import { useTasks } from "./data/useTasks";
 import { OfflineNotice } from "./OfflineNotice";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
+import { useUnsavedWritesWarning } from "./useUnsavedWritesWarning";
 
 export function BoardPage() {
   const { tasks, isPending, error, reload } = useTasks();
@@ -15,6 +16,7 @@ export function BoardPage() {
   const moveTask = useMoveTask();
   const openTask = useOpenTask();
   const online = useOnline();
+  useUnsavedWritesWarning();
 
   const onCreate = useCallback(
     (status: TaskStatus) => {
