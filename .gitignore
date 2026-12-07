@@ -21,3 +21,6 @@ test-results/
 
 # Local verification logs
 build/
+
+# Supabase CLI working files
+supabase/.temp/
