@@ -72,3 +72,51 @@ export function formatDueDate(dueDate: string, today: string): string {
   const instant = new Date(Date.UTC(year, month - 1, day));
   return (year === parts(today)[0] ? monthDay : monthDayYear).format(instant);
 }
+
+/** 0 for Sunday through 6 for Saturday. Day zero of the count, 1970-01-01, was a Thursday. */
+export function dayOfWeek(date: string): number {
+  return (((dayNumber(date) + 4) % 7) + 7) % 7;
+}
+
+/** Every date of `date`'s month, in order. */
+export function monthDays(date: string): string[] {
+  const [year, month] = parts(date);
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const first = Date.UTC(year, month - 1, 1) / DAY_MS;
+  return Array.from({ length: count }, (_, index) => fromDayNumber(first + index));
+}
+
+/** The same day `count` months later, pulled back to the month's last day where needed. */
+export function addMonths(date: string, count: number): string {
+  const [year, month, day] = parts(date);
+  const target = new Date(Date.UTC(year, month - 1 + count, 1));
+  const last = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return fromDayNumber(Math.round(target.getTime() / DAY_MS));
+}
+
+const monthYear = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const longDate = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const instantOf = (date: string) => {
+  const [year, month, day] = parts(date);
+  return new Date(Date.UTC(year, month - 1, day));
+};
+
+/** "December 2026". */
+export const formatMonth = (date: string) => monthYear.format(instantOf(date));
+
+/** "Tuesday, December 8, 2026", for screen readers. */
+export const formatLongDate = (date: string) => longDate.format(instantOf(date));
