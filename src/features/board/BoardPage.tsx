@@ -1,5 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useLocation } from "react-router";
 import { PlusIcon } from "../../components/icons";
 import { OfflineBanner } from "../../components/OfflineBanner";
@@ -11,13 +19,26 @@ import { DueAheadPane } from "../summary/components/DueAheadPane";
 import { NextUpTable } from "../summary/components/NextUpTable";
 import { OpenTasksPane } from "../summary/components/OpenTasksPane";
 import { WorkByLabelPane } from "../summary/components/WorkByLabelPane";
+import type { SectionLoad } from "../task/components/sectionLoad";
 import { TaskDrawer } from "../task/components/TaskDrawer";
+import { useTaskActivity } from "../task/data/useActivity";
+import { useCommentWrites, useFailedCommentDraft } from "../task/data/useCommentWrites";
+import { useTaskComments } from "../task/data/useComments";
+import { refusalOf, UNSAVABLE_TEXT } from "../task/data/schemas";
+import { useSubtasks } from "../task/data/useSubtasks";
+import { useSubtaskWrites } from "../task/data/useSubtaskWrites";
+import type { Subtask } from "../task/types";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
 import { useLabelWrites, useTaskLabelWrites } from "../labels/data/useLabels";
 import { nameTaken } from "../team/data/namedRowWrites";
 import { useAssigneeWrites } from "../team/data/useMembers";
 import { NAME_TAKEN } from "../team/data/writeSupport";
-import { CardPeopleContext, PEOPLE_LOAD_FAILED, useBoardPeople, usePeopleOf } from "./boardPeople";
+import {
+  CardExtrasContext,
+  PEOPLE_LOAD_FAILED,
+  useBoardPeople,
+  useCardExtrasOf,
+} from "./boardPeople";
 import { BoardSummary } from "./components/BoardSummary";
 import { FilterBar } from "./components/FilterBar";
 import { NoMatches } from "./components/NoMatches";
@@ -52,7 +73,10 @@ export function BoardPage() {
   const url = useOpenTask();
   const online = useOnline();
   const people = useBoardPeople();
-  const peopleOf = usePeopleOf(people);
+  // Every task's subtasks, read once for the board: the cards' counts and the drawer's list.
+  const subtasks = useSubtasks();
+  const subtaskWrites = useSubtaskWrites();
+  const extrasOf = useCardExtrasOf(people, subtasks.progress);
   const assigneeWrites = useAssigneeWrites();
   const taskLabelWrites = useTaskLabelWrites();
   const labelWrites = useLabelWrites();
@@ -142,6 +166,7 @@ export function BoardPage() {
   // captured with it in this render, never re-read from the cache when the click lands.
   const assigneeIds = (openTask && people.taskAssignees.get(openTask.id)) ?? NO_IDS;
   const labelIds = (openTask && people.taskLabels.get(openTask.id)) ?? NO_IDS;
+  const openSubtasks = (openTask && subtasks.byTask.get(openTask.id)) ?? NO_SUBTASKS;
 
   /** The card focus returns to once the drawer closes, kept after the task leaves the URL. */
   const returnTo = useRef<Pick<Task, "id" | "status"> | null>(null);
@@ -228,7 +253,7 @@ export function BoardPage() {
   };
 
   return (
-    <CardPeopleContext value={peopleOf}>
+    <CardExtrasContext value={extrasOf}>
       <title>Board · Playbook</title>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
@@ -331,7 +356,7 @@ export function BoardPage() {
           </div>
         </div>
       )}
-      <TaskDrawer
+      <BoardTaskDrawer
         task={openTask}
         selectTitleOnOpen={
           openTask !== null && (openTask.id === justCreated || openTask.id === createdByMenu)
@@ -386,12 +411,85 @@ export function BoardPage() {
         onDeleteLabel={(id) => {
           labelWrites.remove(id, openTask?.id);
         }}
+        subtasks={openSubtasks}
+        // A failed read is said here, once, and not on every card: the cards show no count.
+        subtasksLoad={sectionLoad(subtasks)}
+        checkSubtaskTitle={unsavableText}
+        onSubtaskAdd={(title) => (openTask ? subtaskWrites.add(openTask.id, title) : undefined)}
+        onSubtaskToggle={(id, done) => {
+          if (openTask) subtaskWrites.toggle(openTask.id, id, done);
+        }}
+        onSubtaskRename={(id, title) => {
+          if (openTask) subtaskWrites.rename(openTask.id, id, title);
+        }}
+        onSubtaskRemove={(id) => {
+          if (openTask) subtaskWrites.remove(openTask.id, id);
+        }}
+        onSubtaskMove={(id, position) => {
+          if (openTask) subtaskWrites.move(openTask.id, id, position);
+        }}
       />
-    </CardPeopleContext>
+    </CardExtrasContext>
   );
 }
 
 const NO_IDS: readonly string[] = [];
+const NO_SUBTASKS: readonly Subtask[] = [];
+
+/** A read's state as a drawer section shows it. */
+function sectionLoad(read: {
+  isPending: boolean;
+  error: { message: string } | null;
+  reload: () => unknown;
+}): SectionLoad {
+  return {
+    isPending: read.isPending,
+    error: read.error?.message ?? null,
+    onRetry: () => {
+      void read.reload();
+    },
+  };
+}
+
+/** The error a subtask title shows before it is sent, when the database could not store it. */
+const unsavableText = (title: string) => (refusalOf(title) === "unsavable" ? UNSAVABLE_TEXT : null);
+
+type DrawerProps = ComponentProps<typeof TaskDrawer>;
+
+/**
+ * The drawer, with the comments and history of the task it shows. They are read only once a task
+ * has been opened, and the last one stays read while the drawer animates out.
+ */
+function BoardTaskDrawer(props: DrawerProps) {
+  const [timelineId, setTimelineId] = useState<string | null>(null);
+  if (props.task && props.task.id !== timelineId) setTimelineId(props.task.id);
+  return timelineId === null ? (
+    <TaskDrawer {...props} />
+  ) : (
+    <TimelineDrawer taskId={timelineId} {...props} />
+  );
+}
+
+function TimelineDrawer({ taskId, ...props }: DrawerProps & { taskId: string }) {
+  const comments = useTaskComments(taskId);
+  const activity = useTaskActivity(taskId);
+  const { send } = useCommentWrites();
+  // Kept outside the drawer, so a comment that failed to send survives closing it.
+  const failed = useFailedCommentDraft(taskId);
+  return (
+    <TaskDrawer
+      {...props}
+      comments={comments.comments}
+      commentsLoad={sectionLoad(comments)}
+      onCommentSend={(body) => send(taskId, body)}
+      failedComment={
+        failed && { body: failed.body, onRetry: failed.retry, onDiscard: failed.discard }
+      }
+      activity={activity.activity}
+      activityLoad={sectionLoad(activity)}
+    />
+  );
+}
 
 /** Said once for the whole board when the team or labels could not load; the board still works. */
 function PeopleLoadAlert({ onRetry }: { onRetry: () => void }) {

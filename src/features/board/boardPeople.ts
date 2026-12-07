@@ -4,6 +4,7 @@ import { queryKeys } from "../../lib/queryKeys";
 import { useLabels, useTaskLabels } from "../labels/data/useLabels";
 import type { Label } from "../labels/types";
 import { useMembers, useTaskAssignees } from "../team/data/useMembers";
+import type { SubtaskProgress } from "../task/data/useSubtasks";
 import type { Member } from "../team/types";
 
 /** Team members, labels, and which of them each task has, as the board and Insights read them. */
@@ -71,28 +72,33 @@ export function useBoardPeople(): BoardPeople {
   );
 }
 
-/** One task's people, resolved in list order, as a card shows them. */
-export interface CardPeople {
+/** What a card shows beyond its task row: its people, in list order, and its subtask count. */
+export interface CardExtras {
   assignees: readonly Member[];
   labels: readonly Label[];
+  /** Done and total, or null when the task has none or the subtasks have not loaded. */
+  subtaskCount: SubtaskProgress | null;
 }
 
-export type PeopleOf = (taskId: string) => CardPeople;
+export type CardExtrasOf = (taskId: string) => CardExtras;
 
-const NOBODY: CardPeople = { assignees: [], labels: [] };
+const NOTHING: CardExtras = { assignees: [], labels: [], subtaskCount: null };
 
 /**
- * Each card's assignees and labels, given by the board page to every card under it, the drag
- * overlay included. The function changes only when the people do, so a refetch that brings
- * nothing new re-renders no card.
+ * Each card's extras, given by the board page to every card under it, the drag overlay included.
+ * The function changes only when what it reads does, so a refetch that brings nothing new
+ * re-renders no card.
  */
-export const CardPeopleContext = createContext<PeopleOf>(() => NOBODY);
+export const CardExtrasContext = createContext<CardExtrasOf>(() => NOTHING);
 
-/** A task's people for its card. */
-export const useCardPeople = (taskId: string) => useContext(CardPeopleContext)(taskId);
+/** A task's extras for its card. */
+export const useCardExtras = (taskId: string) => useContext(CardExtrasContext)(taskId);
 
-/** The card resolver for a board's people. */
-export function usePeopleOf(people: BoardPeople): PeopleOf {
+/** The card resolver for a board's people and subtask counts. */
+export function useCardExtrasOf(
+  people: BoardPeople,
+  subtaskCounts: ReadonlyMap<string, SubtaskProgress>,
+): CardExtrasOf {
   const { members, labels, taskAssignees, taskLabels } = people;
   return useMemo(() => {
     const pick = <T extends { id: string }>(rows: readonly T[], ids: readonly string[] = []) =>
@@ -100,8 +106,13 @@ export function usePeopleOf(people: BoardPeople): PeopleOf {
     return (taskId) => {
       const assigneeIds = taskAssignees.get(taskId);
       const labelIds = taskLabels.get(taskId);
-      if (!assigneeIds && !labelIds) return NOBODY;
-      return { assignees: pick(members, assigneeIds), labels: pick(labels, labelIds) };
+      const subtaskCount = subtaskCounts.get(taskId) ?? null;
+      if (!assigneeIds && !labelIds && !subtaskCount) return NOTHING;
+      return {
+        assignees: pick(members, assigneeIds),
+        labels: pick(labels, labelIds),
+        subtaskCount,
+      };
     };
-  }, [members, labels, taskAssignees, taskLabels]);
+  }, [members, labels, taskAssignees, taskLabels, subtaskCounts]);
 }

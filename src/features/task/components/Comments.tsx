@@ -1,15 +1,20 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { BUTTON_PRIMARY, FIELD_ERROR } from "../../../components/fields";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR } from "../../../components/fields";
 import { Timestamp } from "../../../components/Timestamp";
 import { useNow } from "../../../components/useNow";
 import { checkName } from "../../../lib/names";
+import { UNSAVABLE_TEXT, type TextWriteResult } from "../data/schemas";
 import { COMMENT_MAX, type Comment } from "../types";
+import { isLoaded, type SectionLoad } from "./sectionLoad";
+import { SectionState } from "./SectionState";
 
 /** The count appears this close to the limit. */
 const COUNT_FROM = COMMENT_MAX - 100;
 
 interface CommentListProps {
   comments: readonly Comment[];
+  /** Whether the comments have loaded; without it they count as loaded. */
+  load?: SectionLoad;
   /** Fixed in tests; otherwise the clock, refreshed each minute. */
   now?: Date;
 }
@@ -18,7 +23,7 @@ const byTime = (a: Comment, b: Comment) =>
   a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
 
 /** Comments oldest first. Bodies are plain text with their line breaks, never markup or links. */
-export function CommentList({ comments, now }: CommentListProps) {
+export function CommentList({ comments, load, now }: CommentListProps) {
   const clock = useNow();
   const headingId = useId();
   const sorted = useMemo(() => [...comments].sort(byTime), [comments]);
@@ -28,7 +33,9 @@ export function CommentList({ comments, now }: CommentListProps) {
       <h3 id={headingId} className="m-0 text-meta font-(--weight-semibold) text-fg-2">
         Comments
       </h3>
-      {sorted.length === 0 ? (
+      {!isLoaded(load) && load ? (
+        <SectionState load={load} what="comments" />
+      ) : sorted.length === 0 ? (
         <p className="m-0 text-meta text-fg-3">No comments yet.</p>
       ) : (
         <ul aria-label="Comments" className="m-0 flex list-none flex-col gap-2 p-0">
@@ -60,8 +67,23 @@ function detectPlatform(): Platform {
   return /mac|iphone|ipad|ipod/i.test(name) ? "mac" : "other";
 }
 
+/** A comment whose send failed: its text, kept until it is sent again or let go. */
+export interface FailedComment {
+  body: string;
+  onRetry: () => void;
+  onDiscard: () => void;
+}
+
 interface CommentComposerProps {
-  onSend: (body: string) => void;
+  /** Sends; "unsavable" keeps the text and says why at the field. */
+  onSend: (body: string) => TextWriteResult | undefined;
+  /** While the comments cannot be sent to, such as before they load. */
+  disabled?: boolean;
+  /**
+   * A comment that failed to send, shown on its own above the field with Retry and Discard, so
+   * whatever is being typed now is never replaced. Shown even while the field is disabled.
+   */
+  failed?: FailedComment | null;
   /** Which shortcut to name; read from the browser when not given. */
   platform?: Platform;
 }
@@ -70,8 +92,15 @@ interface CommentComposerProps {
  * The comment field pinned to the drawer's bottom. Cmd or Ctrl + Enter sends, Enter makes a new
  * line. Whitespace never sends; past the limit the text stays and the field says why.
  */
-export function CommentComposer({ onSend, platform }: CommentComposerProps) {
+export function CommentComposer({
+  onSend,
+  disabled = false,
+  failed = null,
+  platform,
+}: CommentComposerProps) {
   const [draft, setDraft] = useState("");
+  const [unsavable, setUnsavable] = useState(false);
+  const failedId = useId();
   const [shownPlatform] = useState(() => platform ?? detectPlatform());
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const hintId = useId();
@@ -82,8 +111,14 @@ export function CommentComposer({ onSend, platform }: CommentComposerProps) {
 
   function send() {
     const checked = checkName(draft, COMMENT_MAX);
-    if (!checked.ok) return;
-    onSend(checked.name);
+    if (!checked.ok || disabled) return;
+    const result = onSend(checked.name);
+    if (result === "unsavable") {
+      setUnsavable(true);
+      return;
+    }
+    // Refused (the comments are not there to add to): the text stays to send once they are.
+    if (result === "refused") return;
     setDraft("");
     fieldRef.current?.focus();
   }
@@ -94,15 +129,40 @@ export function CommentComposer({ onSend, platform }: CommentComposerProps) {
     send();
   }
 
+  const invalid = over || unsavable;
   return (
     <form
       noValidate
+      aria-describedby={failed ? failedId : undefined}
       className="flex flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault();
         send();
       }}
     >
+      {failed && (
+        <div
+          id={failedId}
+          role="alert"
+          className="flex flex-col gap-1.5 rounded-control bg-well px-3 py-2 text-meta text-fg-2 shadow-(--well-ring)"
+        >
+          <p className="m-0 font-(--weight-semibold) text-danger">This comment was not sent.</p>
+          <p
+            data-failed-body
+            className="m-0 line-clamp-3 text-body whitespace-pre-wrap text-fg-1 [overflow-wrap:anywhere]"
+          >
+            {failed.body}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className={BUTTON_PRIMARY} onClick={failed.onRetry}>
+              Retry
+            </button>
+            <button type="button" className={BUTTON_SECONDARY} onClick={failed.onDiscard}>
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
       <label className="flex flex-col">
         <span className="sr-only">Comment</span>
         <textarea
@@ -110,18 +170,20 @@ export function CommentComposer({ onSend, platform }: CommentComposerProps) {
           value={draft}
           rows={2}
           placeholder="Write a comment"
-          aria-invalid={over ? true : undefined}
-          aria-describedby={over ? `${errorId} ${hintId}` : hintId}
+          disabled={disabled}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={invalid ? `${errorId} ${hintId}` : hintId}
           onChange={(event) => {
             setDraft(event.target.value);
+            setUnsavable(false);
           }}
           onKeyDown={onKeyDown}
           className="max-h-40 resize-none rounded-(--radius-field) border border-transparent bg-well px-3 py-2 font-[inherit] text-body leading-(--leading-description) text-fg-1 [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none aria-invalid:border-danger"
         />
       </label>
-      {over && (
+      {invalid && (
         <p id={errorId} className={FIELD_ERROR}>
-          Use {COMMENT_MAX} characters or fewer.
+          {over ? `Use ${String(COMMENT_MAX)} characters or fewer.` : UNSAVABLE_TEXT}
         </p>
       )}
       <div className="flex items-center gap-2 text-meta text-fg-3">
@@ -135,7 +197,7 @@ export function CommentComposer({ onSend, platform }: CommentComposerProps) {
         )}
         <button
           type="submit"
-          disabled={empty || over}
+          disabled={empty || invalid || disabled}
           className={`${BUTTON_PRIMARY} ${length >= COUNT_FROM ? "" : "ml-auto"}`}
         >
           Send

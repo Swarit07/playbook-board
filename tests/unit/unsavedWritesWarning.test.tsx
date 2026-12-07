@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { taskMutationKey, taskWriteScope } from "../../src/features/board/data/mutationSupport";
 import { useUnsavedWritesWarning } from "../../src/features/board/useUnsavedWritesWarning";
+import { failedDrafts } from "../../src/features/task/data/failedDrafts";
 import { createQueryClient } from "../../src/lib/queryClient";
 
 let client: QueryClient;
@@ -181,6 +182,32 @@ describe("useUnsavedWritesWarning", () => {
     });
 
     unmount();
+    expect(wouldAsk()).toBe(false);
+  });
+
+  it("asks while a comment that failed to send is kept only as a draft", () => {
+    renderHook(() => useHarness(new Map()), { wrapper });
+    expect(wouldAsk()).toBe(false);
+    const drafts = failedDrafts(client);
+    const draft = (commentId: string) => ({
+      commentId,
+      taskId: "t1",
+      body: "Looks good",
+      toastId: null,
+      retry: () => undefined,
+    });
+    act(() => {
+      drafts.add(draft("c1"));
+      drafts.add(draft("c2"));
+    });
+    expect(wouldAsk()).toBe(true);
+    act(() => {
+      drafts.remove((entry) => entry.commentId === "c1");
+    });
+    expect(wouldAsk()).toBe(true);
+    act(() => {
+      drafts.remove((entry) => entry.commentId === "c2");
+    });
     expect(wouldAsk()).toBe(false);
   });
 });

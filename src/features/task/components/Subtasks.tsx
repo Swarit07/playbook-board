@@ -5,15 +5,23 @@ import { FIELD_ERROR } from "../../../components/fields";
 import { PlusIcon } from "../../../components/icons";
 import { checkName } from "../../../lib/names";
 import { inOrder, positionAt } from "../subtaskOrder";
+import { UNSAVABLE_TEXT, type TextWriteResult } from "../data/schemas";
 import { SUBTASK_TITLE_MAX, type Subtask } from "../types";
+import { isLoaded, type SectionLoad } from "./sectionLoad";
+import { SectionState } from "./SectionState";
 import { SubtaskRow } from "./SubtaskRow";
 import { useSubtaskDrag } from "./useSubtaskDrag";
 
 interface SubtasksProps {
   subtasks: readonly Subtask[];
-  onAdd: (title: string) => void;
+  /** Whether the subtasks have loaded; without it they count as loaded. */
+  load?: SectionLoad;
+  /** Adds one; "unsavable" keeps the text and says why at the field. */
+  onAdd: (title: string) => TextWriteResult | undefined;
   onToggle: (id: string, done: boolean) => void;
   onRename: (id: string, title: string) => void;
+  /** Whether a title can be saved, checked before a rename is sent; returns the error to show. */
+  checkTitle?: (title: string) => string | null;
   onRemove: (id: string) => void;
   /** A new position strictly between the subtask's new neighbors. */
   onMove: (id: string, position: number) => void;
@@ -23,7 +31,17 @@ interface SubtasksProps {
  * The task's checklist: progress, the subtasks in order (drag, touch or keyboard to reorder),
  * and a field that adds one with Enter.
  */
-export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove }: SubtasksProps) {
+export function Subtasks({
+  subtasks,
+  load,
+  onAdd,
+  onToggle,
+  onRename,
+  checkTitle,
+  onRemove,
+  onMove,
+}: SubtasksProps) {
+  const loaded = isLoaded(load);
   const headingId = useId();
   const errorId = useId();
   const [draft, setDraft] = useState("");
@@ -92,7 +110,9 @@ export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove
         )}
       </div>
 
-      {total === 0 ? (
+      {!loaded && load ? (
+        <SectionState load={load} what="subtasks" />
+      ) : total === 0 ? (
         <p className="m-0 text-meta text-fg-3">No subtasks yet.</p>
       ) : (
         <DndContext {...drag.contextProps}>
@@ -113,6 +133,7 @@ export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove
                     onRename={(title) => {
                       onRename(id, title);
                     }}
+                    {...(checkTitle ? { checkTitle } : {})}
                     onRemove={() => {
                       removedAt.current = { id, index };
                       onRemove(id);
@@ -139,7 +160,13 @@ export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove
             setError(checked.error);
             return;
           }
-          onAdd(checked.name);
+          const result = onAdd(checked.name);
+          if (result === "unsavable") {
+            setError(UNSAVABLE_TEXT);
+            return;
+          }
+          // Refused (its list is not there to add to): the text stays to send once it is.
+          if (result === "refused") return;
           setDraft("");
           setError(null);
         }}
@@ -153,6 +180,7 @@ export function Subtasks({ subtasks, onAdd, onToggle, onRename, onRemove, onMove
             autoComplete="off"
             value={draft}
             placeholder="Add subtask, press Enter"
+            disabled={!loaded}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             onChange={(event) => {
