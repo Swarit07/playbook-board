@@ -1,10 +1,14 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PlusIcon } from "../../components/icons";
+import { sortByPosition, positionBetween } from "../../lib/position";
+import { TaskDrawer } from "../task/components/TaskDrawer";
 import { BoardLoadErrorCard } from "./BoardLoadErrorCard";
 import { Board, type TaskStatus } from "./components/Board";
 import { useCreateTask } from "./data/useCreateTask";
 import { useMoveTask } from "./data/useMoveTask";
 import { useTasks } from "./data/useTasks";
+import { useTaskSaveStatus } from "./data/useTaskSaveStatus";
+import { useUpdateTask } from "./data/useUpdateTask";
 import { OfflineNotice } from "./OfflineNotice";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
@@ -13,14 +17,45 @@ export function BoardPage() {
   const { tasks, isPending, error, reload } = useTasks();
   const createTask = useCreateTask();
   const moveTask = useMoveTask();
-  const openTask = useOpenTask();
+  const updateTask = useUpdateTask();
+  const url = useOpenTask();
   const online = useOnline();
+  /** The task just created, whose drawer opens with its title selected. */
+  const [justCreated, setJustCreated] = useState<string | null>(null);
 
+  // A failed refresh of a board that is already on screen keeps the board; the next save or
+  // refresh tries again.
+  const loadFailed = error !== null && !isPending && tasks.length === 0;
+
+  const openTask = url.id === null ? null : (tasks.find((task) => task.id === url.id) ?? null);
+  const saveStatus = useTaskSaveStatus(openTask?.id ?? url.id);
+
+  // A `?task=` that is not a UUID, or names no task this guest has (unknown, another guest's, or
+  // a create that was rolled back), closes the drawer the same way and says nothing about it.
+  const leadsNowhere =
+    url.malformed ||
+    (url.id !== null && !isPending && !loadFailed && !openTask && saveStatus !== "saving");
+  const { drop } = url;
+  useEffect(() => {
+    if (leadsNowhere) drop();
+  }, [leadsNowhere, drop]);
+
+  const { open } = url;
   const onCreate = useCallback(
     (status: TaskStatus) => {
-      openTask(createTask({ status }).id);
+      const { id } = createTask({ status });
+      setJustCreated(id);
+      open(id);
     },
-    [createTask, openTask],
+    [createTask, open],
+  );
+
+  const onOpen = useCallback(
+    (id: string) => {
+      setJustCreated(null);
+      open(id);
+    },
+    [open],
   );
 
   const onMove = useCallback(
@@ -30,9 +65,18 @@ export function BoardPage() {
     [moveTask],
   );
 
-  // A failed refresh of a board that is already on screen keeps the board; the next save or
-  // refresh tries again.
-  const loadFailed = error !== null && !isPending && tasks.length === 0;
+  /** A status change from the drawer is a move to the bottom of the new column. */
+  const onStatusChange = (status: TaskStatus) => {
+    if (!openTask || status === openTask.status) return;
+    const last = sortByPosition(
+      tasks.filter((task) => task.status === status && task.id !== openTask.id),
+    ).at(-1);
+    moveTask({ id: openTask.id, status, position: positionBetween(last?.position ?? null, null) });
+  };
+
+  const edit = (patch: Parameters<typeof updateTask>[0]["patch"]) => {
+    if (openTask) updateTask({ id: openTask.id, patch });
+  };
 
   return (
     <>
@@ -64,10 +108,30 @@ export function BoardPage() {
             isPending={isPending}
             onCreate={onCreate}
             onMove={onMove}
-            onOpen={openTask}
+            onOpen={onOpen}
           />
         )}
       </section>
+      <TaskDrawer
+        task={openTask}
+        selectTitleOnOpen={openTask !== null && openTask.id === justCreated}
+        onClose={url.close}
+        onTitleCommit={(title) => {
+          edit({ title });
+        }}
+        status={saveStatus}
+        onStatusChange={onStatusChange}
+        onPriorityChange={(priority) => {
+          edit({ priority });
+        }}
+        onDueDateChange={(due_date) => {
+          edit({ due_date });
+        }}
+        onDescriptionCommit={(description) => {
+          edit({ description });
+        }}
+        onDelete={() => undefined}
+      />
     </>
   );
 }
