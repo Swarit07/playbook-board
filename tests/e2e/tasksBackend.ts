@@ -113,6 +113,16 @@ export class TasksBackend {
 
   async #read(route: Route, url: URL, userId: string) {
     const id = equals(url, "id");
+    const except = noneOf(url, "id");
+    if (except) {
+      const limit = Number(url.searchParams.get("limit") ?? Infinity);
+      const others = this.rows.filter((row) => !except.has(row.id) && owns(row, userId));
+      await route.fulfill({
+        status: 200,
+        json: others.slice(0, limit).map((row) => pick(row, url)),
+      });
+      return;
+    }
     const among = oneOf(url, "id");
     if (among) {
       const found = this.rows.filter((row) => among.has(row.id) && owns(row, userId));
@@ -227,6 +237,13 @@ function owns(row: TaskRow, userId: string): boolean {
 function oneOf(url: URL, column: string): Set<string> | null {
   const value = url.searchParams.get(column);
   const list = value?.match(/^in\.\((.*)\)$/)?.[1];
+  return list === undefined ? null : new Set(list.split(",").map((id) => id.replace(/"/g, "")));
+}
+
+/** The ids of an `id=not.in.(a,b)` filter, or null when there is none. */
+function noneOf(url: URL, column: string): Set<string> | null {
+  const value = url.searchParams.get(column);
+  const list = value?.match(/^not\.in\.\((.*)\)$/)?.[1];
   return list === undefined ? null : new Set(list.split(",").map((id) => id.replace(/"/g, "")));
 }
 

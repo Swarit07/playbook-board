@@ -23,6 +23,7 @@ const handlers = {
   select: vi.fn<() => Promise<Result>>(),
   insert: vi.fn<(rows: Record<string, unknown>[]) => Promise<Result>>(),
   readBack: vi.fn<(ids: unknown) => Promise<Result>>(),
+  others: vi.fn<(except: string) => Promise<Result>>(),
 };
 const signals: AbortSignal[] = [];
 
@@ -46,6 +47,9 @@ const fakeClient = {
     select: () => ({
       order: () => handlers.select(),
       in: (_column: string, ids: unknown) => sendWith(() => handlers.readBack(ids)),
+      not: (_column: string, _operator: string, except: string) => ({
+        limit: () => sendWith(() => handlers.others(except)),
+      }),
     }),
     insert: (rows: Record<string, unknown>[]) => ({
       select: () => sendWith(() => handlers.insert(rows)),
@@ -60,6 +64,7 @@ const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { WRITE_TIMEOUT_MS } = await import("../../src/features/board/data/api");
 const { readDemoTaskIds } = await import("../../src/features/board/demoTasks");
 const { SAMPLE_TASKS } = await import("../../src/features/board/sampleBoard");
+const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 
 let client: QueryClient;
 /** The table on the server. */
@@ -106,8 +111,36 @@ beforeEach(() => {
       ok(server.filter((t) => wanted.has(t.id)).map((t) => ({ id: t.id, user_id: t.user_id }))),
     );
   });
+  handlers.others.mockReset().mockImplementation((except) => {
+    const mine = new Set(except.replace(/^\(|\)$/g, "").split(","));
+    return Promise.resolve(
+      ok(
+        server
+          .filter((t) => !mine.has(t.id))
+          .slice(0, 1)
+          .map((t) => ({ id: t.id })),
+      ),
+    );
+  });
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
 });
+
+/** A task of the guest's own, as the server stores it. */
+function ownTask(title: string): Task {
+  return {
+    id: crypto.randomUUID(),
+    user_id: GUEST,
+    number: server.length + 1,
+    title,
+    description: null,
+    status: "todo",
+    priority: "normal",
+    due_date: null,
+    position: 1000,
+    created_at: "2026-12-07T10:00:00.000Z",
+    updated_at: "2026-12-07T10:00:00.000Z",
+  };
+}
 
 afterEach(() => {
   expect(document.body.innerHTML).not.toContain(RAW);
@@ -151,7 +184,7 @@ describe("useLoadSampleBoard", () => {
         ].sort(),
       );
     }
-    expect(signals).toHaveLength(1);
+    expect(signals).toHaveLength(2);
     expect([...readDemoTaskIds(GUEST)].sort()).toEqual(sent.map((row) => String(row.id)).sort());
   });
 
@@ -229,5 +262,75 @@ describe("useLoadSampleBoard", () => {
     expect(new Set(cached()?.map((t) => t.id)).size).toBe(SAMPLE_TASKS.length);
     expect(readDemoTaskIds(GUEST)).toHaveLength(SAMPLE_TASKS.length);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("loads when the board's only task is waiting to be deleted", async () => {
+    const leaving = ownTask("Leaving soon");
+    client.setQueryData(queryKeys.tasks(), [leaving]);
+    pendingDeletes(client).set(leaving.id, { phase: "waiting", toastId: -1 });
+    const { result } = renderHook(() => useLoadSampleBoard(), { wrapper });
+
+    act(() => {
+      result.current.load();
+    });
+
+    await waitFor(() => {
+      expect(handlers.insert).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("sends no insert when the guest already has tasks this tab has not seen, and refetches", async () => {
+    const elsewhere = ownTask("Added in another tab");
+    server.push(elsewhere);
+    const { result } = renderHook(() => useBoard(), { wrapper });
+
+    act(() => {
+      result.current.load();
+    });
+
+    await waitFor(() => {
+      expect(cached()?.map((t) => t.id)).toEqual([elsewhere.id]);
+    });
+    expect(handlers.others).toHaveBeenCalledTimes(1);
+    expect(handlers.insert).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(readDemoTaskIds(GUEST)).toEqual([]);
+  });
+
+  it("Retry does not load once the board has a task of the guest's own", async () => {
+    handlers.insert.mockResolvedValueOnce(failure(500));
+    const { result } = renderHook(() => useBoard(), { wrapper });
+    act(() => {
+      result.current.load();
+    });
+    await screen.findByRole("alert");
+
+    act(() => {
+      client.setQueryData(queryKeys.tasks(), [ownTask("My own task")]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handlers.insert).toHaveBeenCalledTimes(1);
+    expect(handlers.others).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the rows missing when a duplicate id reads back only some of them", async () => {
+    handlers.insert.mockResolvedValueOnce(failure(409, "23505"));
+    handlers.readBack.mockImplementationOnce((ids) =>
+      Promise.resolve(ok([{ id: (ids as string[])[0], user_id: GUEST }])),
+    );
+    const { result } = renderHook(() => useBoard(), { wrapper });
+
+    act(() => {
+      result.current.load();
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load the sample board.");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(cached()).toEqual([]);
+    expect(readDemoTaskIds(GUEST)).toEqual([]);
   });
 });

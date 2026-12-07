@@ -153,6 +153,24 @@ export async function insertTasks(rows: SampleRows): Promise<string> {
   return guestOf(found);
 }
 
+/**
+ * Whether the guest has any task other than these, read from the server rather than this tab's
+ * cache, so a board filled in another tab is seen. The given ids are left out so that rows an
+ * earlier unanswered attempt saved do not count.
+ */
+export async function hasOtherTasks(exceptIds: readonly string[]): Promise<boolean> {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .select("id")
+      .not("id", "in", `(${exceptIds.join(",")})`)
+      .limit(1)
+      .abortSignal(signal),
+  );
+  assertOk(response);
+  return (response.data ?? []).length > 0;
+}
+
 function guestOf(rows: readonly { user_id: string }[]): string {
   const [first] = rows;
   if (!first) throw new TaskMissingError();
