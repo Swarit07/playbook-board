@@ -229,6 +229,8 @@
   --drag-distance: 4px; /* a mouse press must travel this far to become a drag */
   --drag-press-delay: 250ms; /* a touch must be held this long to lift a card */
   --drag-press-tolerance: 8px; /* movement during the hold that still counts as holding */
+  --drag-edge-zone: 48px; /* a dragged card this close to the board's side scrolls it */
+  --drag-edge-dwell: 800ms; /* the side scroll advances one column per dwell, never faster */
 
   /* 9. Focus */
   --focus-ring-width: 2px;

@@ -17,7 +17,7 @@ import {
   type KeyboardCoordinateGetter,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   announceCancel,
   announceDrop,
@@ -28,6 +28,7 @@ import {
 } from "./dragAnnouncements";
 import { readDragTokens, type DragTokens } from "./dragTokens";
 import { dropToMove, type MoveTarget } from "./dropToMove";
+import { useEdgeScroll } from "./useEdgeScroll";
 import { columnDropId, STATUSES, statusOfDropId, type Task, type TaskStatus } from "./statuses";
 
 /** Task ids per column, in display order, while a drag is under way. */
@@ -102,14 +103,17 @@ interface BoardDragOptions {
   announce: (text: string) => void;
   /** A finished drag: the move to make (null for the same place), so the board can keep focus. */
   onDropped: (id: string, move: MoveTarget | null) => void;
+  /** The board's sideways scroller, stepped one column at a time during a drag. */
+  scrollerRef: RefObject<HTMLElement | null>;
 }
 
 /**
  * Drag and drop for the board: pointer, touch and keyboard, one live region, positions from
  * the drop table. Returns the props for `DndContext` and what the columns need to render.
  */
-export function useBoardDrag({ columns, announce, onDropped }: BoardDragOptions) {
+export function useBoardDrag({ columns, announce, onDropped, scrollerRef }: BoardDragOptions) {
   const [tokens] = useState<DragTokens>(readDragTokens);
+  const edge = useEdgeScroll(scrollerRef, { zone: tokens.edgeZone, dwell: tokens.edgeDwell });
   const [motion, setMotion] = useState(tokens.motion);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [lists, setLists] = useState<Lists | null>(null);
@@ -162,6 +166,7 @@ export function useBoardDrag({ columns, announce, onDropped }: BoardDragOptions)
   }
 
   function reset() {
+    edge.end();
     keyboardRef.current = false;
     lastOverRef.current = null;
     setActiveId(null);
@@ -236,6 +241,7 @@ export function useBoardDrag({ columns, announce, onDropped }: BoardDragOptions)
     sensors,
     collisionDetection,
     measuring: { droppable: { strategy: MeasuringStrategy.Always } },
+    autoScroll: { canScroll: edge.canAutoScroll },
     accessibility: {
       announcements: silent,
       screenReaderInstructions: { draggable: DRAG_INSTRUCTIONS },
@@ -244,13 +250,19 @@ export function useBoardDrag({ columns, announce, onDropped }: BoardDragOptions)
       const id = String(active.id);
       const base = idsOf(columnsRef.current);
       keyboardRef.current = activatorEvent instanceof KeyboardEvent;
-      setMotion(readDragTokens().motion);
+      const motionNow = readDragTokens().motion;
+      setMotion(motionNow);
+      // Keyboard drags scroll through dnd kit's keyboard sensor; only pointers use the edge.
+      edge.begin(keyboardRef.current ? null : activatorEvent, motionNow.duration > 0);
       setActiveId(id);
       setBoth(base);
       const where = landing(base, id, null);
       if (!where) return;
       lastSpokenRef.current = announceMove(spot(id, where.status, where.index, where.total));
       announce(announceLift(spot(id, where.status, where.index, where.total)));
+    },
+    onDragMove: ({ delta }) => {
+      edge.move(delta.x);
     },
     onDragOver: ({ active, over }) => {
       const current = listsRef.current;

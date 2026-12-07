@@ -49,6 +49,7 @@ export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps
 
   const drag = useBoardDrag({
     columns,
+    scrollerRef: rootRef,
     announce: setAnnouncement,
     onDropped: (id, move) => {
       followRef.current = { id, focus: "open" };

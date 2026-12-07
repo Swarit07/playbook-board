@@ -12,6 +12,10 @@ export interface DragTokens {
   pressDelay: number;
   /** Pixels a held touch may wander before it counts as a scroll instead. */
   pressTolerance: number;
+  /** Pixels from the board's side where a dragged card starts scrolling it sideways. */
+  edgeZone: number;
+  /** One column per this many ms while the card stays at the side, so it can't run past. */
+  edgeDwell: number;
 }
 
 function readLength(style: CSSStyleDeclaration, name: string): number {
@@ -37,5 +41,7 @@ export function readDragTokens(): DragTokens {
     distance: readLength(style, "--drag-distance"),
     pressDelay: readDuration(style, "--drag-press-delay"),
     pressTolerance: readLength(style, "--drag-press-tolerance"),
+    edgeZone: readLength(style, "--drag-edge-zone"),
+    edgeDwell: readDuration(style, "--drag-edge-dwell"),
   };
 }
