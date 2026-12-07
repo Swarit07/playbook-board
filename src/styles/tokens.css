@@ -12,6 +12,7 @@
   --sidebar: rgba(9, 10, 12, 0.86);
   --sidebar-border: rgba(255, 255, 255, 0.05);
   --divider: rgba(255, 255, 255, 0.06); /* between drawer sections */
+  --composer-edge: inset 0 1px 0 var(--divider); /* the pinned comment composer's top line */
 
   --pane: linear-gradient(180deg, rgba(30, 33, 38, 0.56), rgba(14, 16, 19, 0.52));
   --pane-backdrop: blur(14px) saturate(150%);
