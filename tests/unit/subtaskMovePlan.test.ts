@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planSubtaskMove } from "../../src/features/task/data/planMove";
+import { placeOf, planSubtaskMove, positionAtPlace } from "../../src/features/task/data/planMove";
 import type { Subtask } from "../../src/features/task/types";
 
 const row = (id: string, position: number): Subtask => ({
@@ -39,5 +39,26 @@ describe("planSubtaskMove", () => {
 
   it("writes only the moved row when it is not in the list", () => {
     expect(planSubtaskMove(rows, "x", 1000)).toEqual([{ id: "x", position: 1000 }]);
+  });
+});
+
+describe("placeOf and positionAtPlace", () => {
+  it("put a row back between the same neighbours, whatever their numbers are now", () => {
+    const place = placeOf([row("a", 1000), row("c", 1500), row("b", 2000)], "c");
+    expect(place).toEqual({ before: "a", after: "b", index: 1 });
+    const now = [row("a", 5000), row("b", 6000), row("c", 7000)];
+    expect(positionAtPlace(now, "c", place)).toBe(5500);
+  });
+
+  it("fall back to the same index when a neighbour is gone or out of order", () => {
+    const place = { before: "a", after: "b", index: 1 };
+    expect(positionAtPlace([row("a", 5000), row("c", 1)], "c", place)).toBe(6000);
+    expect(positionAtPlace([row("b", 1000), row("a", 2000), row("c", 9)], "c", place)).toBe(1500);
+  });
+
+  it("keep an end of the list as an end", () => {
+    const first = placeOf([row("c", 10), row("a", 1000)], "c");
+    expect(first).toEqual({ before: null, after: "a", index: 0 });
+    expect(positionAtPlace([row("a", 4000), row("b", 5000), row("c", 1)], "c", first)).toBe(3000);
   });
 });

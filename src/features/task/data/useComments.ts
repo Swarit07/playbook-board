@@ -19,7 +19,7 @@ const oldestFirst = (a: Comment, b: Comment) =>
 export function useTaskComments(taskId: string) {
   const { data, isPending, error, reload } = useRead(
     queryKeys.taskComments(taskId),
-    () => fetchComments(taskId),
+    (signal) => fetchComments(taskId, signal),
     COPY,
   );
   const comments = useMemo(() => (data ? [...data].sort(oldestFirst) : NONE), [data]);

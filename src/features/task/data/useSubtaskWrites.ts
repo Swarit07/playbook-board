@@ -13,7 +13,13 @@ import {
 } from "../../team/data/writeSupport";
 import type { Subtask } from "../types";
 import { deleteSubtask, insertSubtask, updateSubtask, updateSubtaskPositions } from "./api";
-import { planSubtaskMove, type PositionUpdate } from "./planMove";
+import {
+  placeOf,
+  planSubtaskMove,
+  positionAtPlace,
+  type Place,
+  type PositionUpdate,
+} from "./planMove";
 import {
   newSubtaskSchema,
   positionSchema,
@@ -79,6 +85,8 @@ interface MoveRequest {
   attempts: Record<string, number>;
   /** Each planned row's position as the list showed it before this move. */
   before: Record<string, number>;
+  /** Where the move put the row, so a Retry can put it there again in the list as it is then. */
+  place: Place | null;
 }
 
 export interface SubtaskWrites {
@@ -153,6 +161,7 @@ const moveRequest = (id: string, subtaskId: string, position: number): MoveReque
   plan: [],
   attempts: {},
   before: {},
+  place: null,
 });
 
 /**
@@ -278,19 +287,23 @@ export function useSubtaskWrites(): SubtaskWrites {
     mutationFn: ({ id, plan }: MoveRequest) => updateSubtaskPositions(id, plan),
     onMutate: async (request) => {
       const { id: taskId, subtaskId, position } = request;
-      request.attempts[subtaskId] = nextAttempt(fieldKey(subtaskId, "position"));
       await holdLists(client, [listKey]);
       const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
       request.plan = planSubtaskMove(rows, subtaskId, position);
+      // Every row is numbered here, after the await, with the plan: continuations run in the order
+      // of the calls, so a re-space and a later move of one of its rows keep the order they were
+      // made in, and the later move's failure is not mistaken for an overtaken one.
       for (const { id } of request.plan) {
-        if (id !== subtaskId) request.attempts[id] = nextAttempt(fieldKey(id, "position"));
+        request.attempts[id] = nextAttempt(fieldKey(id, "position"));
         const row = rows.find((r) => r.id === id);
         if (row) request.before[id] = row.position;
       }
       setPositions(client, request.plan);
+      const placed = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
+      request.place = placeOf(placed, subtaskId);
     },
     onError: (error, request) => {
-      const { id: taskId, subtaskId, position, plan, attempts, before } = request;
+      const { id: taskId, subtaskId, position, plan, attempts, before, place } = request;
       const latest = (id: string) => isLatest(fieldKey(id, "position"), attempts[id] ?? -1);
       const missing = error instanceof RowMissingError;
       const wasShown = rowOf(client, taskId, subtaskId) !== undefined;
@@ -302,10 +315,9 @@ export function useSubtaskWrites(): SubtaskWrites {
           return previous !== undefined && latest(id) ? [{ id, position: previous }] : [];
         }),
       );
+      // Some of a re-space's rows may have been saved: the list is refetched, like after any
+      // write, once no other write holds it, so a refetch never lands between queued writes.
       if (missing) drop(client, subtaskId);
-      // Some of a re-space's rows may have been saved, or the moved row is gone: show what the
-      // server holds now rather than once the other writes settle.
-      if (missing || plan.length > 1) void client.invalidateQueries({ queryKey: listKey });
       if (isPendingDelete(client, taskId)) return;
       if (missing) {
         if (wasShown) failureToast(SUBTASK_COPY.move, error, () => undefined);
@@ -313,9 +325,12 @@ export function useSubtaskWrites(): SubtaskWrites {
       }
       if (!latest(subtaskId)) return;
       failureToast(SUBTASK_COPY.move, error, () => {
-        if (latest(subtaskId) && shownRow(taskId, subtaskId)) {
-          mutateMove(moveRequest(taskId, subtaskId, position));
-        }
+        if (!latest(subtaskId) || !shownRow(taskId, subtaskId)) return;
+        // The numbers may have changed since (another tab re-spaced the list): place the row as
+        // the person did, among the rows as they are now.
+        const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
+        const again = place ? positionAtPlace(rows, subtaskId, place) : position;
+        mutateMove(moveRequest(taskId, subtaskId, again));
       });
     },
     onSettled: (_data, _error, { id }) => {

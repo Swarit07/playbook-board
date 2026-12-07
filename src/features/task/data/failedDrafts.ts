@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { dismissToast } from "../../../components/toast/toastStore";
+import { commentWriteKey } from "./support";
 
 /**
  * A comment whose send failed. Its text is kept here, in memory only (never in storage, never
@@ -19,7 +20,19 @@ export interface FailedDraft {
 
 type Listener = () => void;
 
-function createStore() {
+/**
+ * Removes the failed sends of these comments from the mutation cache, which would otherwise keep
+ * their text in memory until it collects them.
+ */
+function forgetFailedSends(client: QueryClient, commentIds: readonly string[]) {
+  const cache = client.getMutationCache();
+  for (const mutation of cache.findAll({ mutationKey: commentWriteKey, status: "error" })) {
+    const variables = mutation.state.variables as { row?: { id?: unknown } } | undefined;
+    if (commentIds.some((id) => id === variables?.row?.id)) cache.remove(mutation);
+  }
+}
+
+function createStore(client: QueryClient) {
   let drafts: readonly FailedDraft[] = [];
   const listeners = new Set<Listener>();
   const changed = () => {
@@ -32,6 +45,8 @@ function createStore() {
         listeners.delete(listener);
       };
     },
+    /** How many failed drafts there are, on every task. */
+    count: () => drafts.length,
     /** The task's oldest failed draft, so every failed text gets its turn. */
     first: (taskId: string) => drafts.find((draft) => draft.taskId === taskId) ?? null,
     find: (commentId: string) => drafts.find((draft) => draft.commentId === commentId) ?? null,
@@ -39,12 +54,16 @@ function createStore() {
       drafts = [...drafts, draft];
       changed();
     },
-    /** Forgets drafts and closes their toasts. */
+    /** Forgets drafts, closes their toasts and drops their failed sends from memory. */
     remove: (match: (draft: FailedDraft) => boolean) => {
       const gone = drafts.filter(match);
       if (gone.length === 0) return;
       drafts = drafts.filter((draft) => !match(draft));
       for (const { toastId } of gone) if (toastId !== null) dismissToast(toastId);
+      forgetFailedSends(
+        client,
+        gone.map((draft) => draft.commentId),
+      );
       changed();
     },
   };
@@ -56,7 +75,7 @@ const stores = new WeakMap<QueryClient, ReturnType<typeof createStore>>();
 export function failedDrafts(client: QueryClient) {
   const existing = stores.get(client);
   if (existing) return existing;
-  const store = createStore();
+  const store = createStore(client);
   stores.set(client, store);
   return store;
 }

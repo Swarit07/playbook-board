@@ -18,39 +18,49 @@ const ACTIVITY_COLUMNS = "id, task_id, user_id, kind, detail, created_at";
 
 /*
  * Reads: Row Level Security decides which rows; the client never filters by user. Each read loads
- * every row through readAll, so nothing is cut at the API's row cap.
+ * every row through readAll, so nothing is cut at the API's row cap, and each page carries the
+ * write deadline and the query's abort signal.
  */
 
 const countFirst = (first: boolean) => (first ? { count: "exact" as const } : {});
 
 /** Every subtask the guest can read, for the whole board. */
-export function fetchSubtasks(): Promise<Subtask[]> {
-  return readAll<Subtask>((after, first) => {
+export function fetchSubtasks(signal?: AbortSignal): Promise<Subtask[]> {
+  return readAll<Subtask>((after, first, pageSignal) => {
     const query = boardClient().from("subtasks").select(SUBTASK_COLUMNS, countFirst(first));
-    return (after === null ? query : query.gt("id", after)).order("id").limit(PAGE_SIZE);
-  });
+    return (after === null ? query : query.gt("id", after))
+      .order("id")
+      .limit(PAGE_SIZE)
+      .abortSignal(pageSignal);
+  }, signal);
 }
 
 /** One task's comments. */
-export function fetchComments(taskId: string): Promise<Comment[]> {
-  return readAll<Comment>((after, first) => {
+export function fetchComments(taskId: string, signal?: AbortSignal): Promise<Comment[]> {
+  return readAll<Comment>((after, first, pageSignal) => {
     const query = boardClient()
       .from("comments")
       .select(COMMENT_COLUMNS, countFirst(first))
       .eq("task_id", taskId);
-    return (after === null ? query : query.gt("id", after)).order("id").limit(PAGE_SIZE);
-  });
+    return (after === null ? query : query.gt("id", after))
+      .order("id")
+      .limit(PAGE_SIZE)
+      .abortSignal(pageSignal);
+  }, signal);
 }
 
 /** One task's history, written only by the database's triggers. */
-export function fetchActivity(taskId: string): Promise<ActivityRow[]> {
-  return readAll<ActivityRow>((after, first) => {
+export function fetchActivity(taskId: string, signal?: AbortSignal): Promise<ActivityRow[]> {
+  return readAll<ActivityRow>((after, first, pageSignal) => {
     const query = boardClient()
       .from("task_activity")
       .select(ACTIVITY_COLUMNS, countFirst(first))
       .eq("task_id", taskId);
-    return (after === null ? query : query.gt("id", after)).order("id").limit(PAGE_SIZE);
-  });
+    return (after === null ? query : query.gt("id", after))
+      .order("id")
+      .limit(PAGE_SIZE)
+      .abortSignal(pageSignal);
+  }, signal);
 }
 
 /*

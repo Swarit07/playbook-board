@@ -33,7 +33,7 @@ const { taskMutationKey } = await import("../../src/features/board/data/mutation
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { useSubtaskWrites } = await import("../../src/features/task/data/useSubtaskWrites");
-const { useCommentWrites, useFailedCommentDraft } =
+const { useCommentWrites, useFailedCommentDraft, useFailedCommentDraftCount } =
   await import("../../src/features/task/data/useCommentWrites");
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -92,7 +92,7 @@ const reads = () => server.calls.filter((call) => call.op === "select");
 const ids = (rows: readonly { id: string | number }[] | undefined) => (rows ?? []).map((r) => r.id);
 
 /** Answers every request matching `match` with `answer`; the rest reach the database. */
-function always(match: (call: Call) => boolean, answer: (call: Call) => Result) {
+function always(match: (call: Call) => boolean, answer: (call: Call) => Result | Promise<Result>) {
   server.state.intercept = (call) => (match(call) ? answer(call) : undefined);
 }
 
@@ -158,6 +158,25 @@ describe("reads", () => {
     expect(view.result.current.error).toBeNull();
   });
 
+  it("page to an empty page when the first page comes back without a total", async () => {
+    server.state.maxRows = 2;
+    always(
+      (call) => call.table === "subtasks" && call.op === "select",
+      (call) => ({ ...server.commit(call), count: null }),
+    );
+    const view = renderHook(() => useSubtasks(), { wrapper });
+    await waitFor(() => {
+      expect(view.result.current.isPending).toBe(false);
+    });
+    expect(ids(view.result.current.byTask.get(T1))).toEqual([A, B, C]);
+    expect(ids(view.result.current.byTask.get(T2))).toEqual([D]);
+    expect(
+      reads()
+        .at(-1)
+        ?.filters.map((f) => f.op),
+    ).toEqual(["gt"]);
+  });
+
   it("fail with fixed copy past the page ceiling, showing no partial list", async () => {
     let next = 0;
     always(
@@ -201,6 +220,44 @@ describe("reads", () => {
     );
     expect(view.result.current.error?.message).not.toContain(RAW);
     expect(view.result.current.byTask.size).toBe(0);
+  });
+
+  it("fail a read whose page never answers within the deadline, with the connection copy", async () => {
+    always(
+      (call) => call.table === "subtasks" && call.op === "select",
+      () => new Promise<Result>(() => undefined),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = renderHook(() => useSubtasks(), { wrapper });
+    // The read, then its one retry a second later, each abandoned at the deadline.
+    for (const step of [WRITE_TIMEOUT_MS, 1000, WRITE_TIMEOUT_MS, 1000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(step);
+      });
+    }
+    vi.useRealTimers();
+    await waitFor(() => {
+      expect(view.result.current.error?.message).toBe(
+        "Could not load the subtasks. Check your connection, then try again.",
+      );
+    });
+    expect(reads().every((r) => r.signal?.aborted)).toBe(true);
+  });
+
+  it("abort a read's request when its fetch is cancelled", async () => {
+    always(
+      (call) => call.table === "comments" && call.op === "select",
+      () => new Promise<Result>(() => undefined),
+    );
+    renderHook(() => useTaskComments(T1), { wrapper });
+    await waitFor(() => {
+      expect(reads()).toHaveLength(1);
+    });
+    expect(reads()[0]?.signal?.aborted).toBe(false);
+    await act(async () => {
+      await client.cancelQueries({ queryKey: queryKeys.taskComments(T1) });
+    });
+    expect(reads()[0]?.signal?.aborted).toBe(true);
   });
 
   it("load a task's comments oldest first, only for that task", async () => {
@@ -386,6 +443,19 @@ describe("subtask writes", () => {
     await waitFor(() => {
       expect(kinds(view)[0]).toBe("subtask_added");
     });
+  });
+
+  it("refuse a title the database cannot store, sending nothing", async () => {
+    const view = await mountBoard();
+    const results: boolean[] = [];
+    act(() => {
+      results.push(writes(view).add(T1, "Null\u0000byte"));
+      results.push(writes(view).rename(T1, B, "Lone \uD800 surrogate"));
+    });
+    expect(results).toEqual([false, false]);
+    await settled();
+    expect(server.calls).toEqual([]);
+    expect(view.result.current.toasts).toEqual([]);
   });
 
   it("refuse an add that is blank, too long or not for a task, sending nothing", async () => {
@@ -1194,7 +1264,7 @@ describe("subtask moves", () => {
     expect(order(view)).toEqual([A, B, C]);
   });
 
-  it("a failed re-space restores every row it moved, refetches at once, and Retry plans again", async () => {
+  it("a failed re-space restores its rows, refetches once the writes after it settle, and Retry plans again", async () => {
     crowd();
     const view = await mountBoard();
     const later = deferred<undefined>();
@@ -1209,6 +1279,8 @@ describe("subtask moves", () => {
       }
       return undefined;
     };
+    const listReads = () =>
+      server.calls.filter((c) => c.table === "subtasks" && c.op === "select" && !c.filters.length);
     act(() => {
       writes(view).move(T1, C, between);
       writes(view).rename(T1, A, "Outline, again");
@@ -1217,14 +1289,19 @@ describe("subtask moves", () => {
       expect(lastToast(view)?.action).toBeDefined();
     });
     expect(toastText(view)).toEqual(["Could not move the subtask. Retry in a moment."]);
-    // The rename still holds its write, yet the list already shows what the server holds: the
-    // moved row was saved, its neighbour was not.
-    await waitFor(() => {
-      expect(shownRow(view, C)?.position).toBe(2000);
+    // The rename still holds its write, so the list is not read between the two: it shows the
+    // move undone until the rename settles.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
+    expect(listReads()).toEqual([]);
+    expect(shownRow(view, C)?.position).toBe(3000);
     later.resolve(undefined);
     await settled();
+    // Then the list shows what the server holds: the moved row was saved, its neighbour was not.
+    expect(listReads()).toHaveLength(1);
+    expect(shownRow(view, C)?.position).toBe(2000);
+    expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
     server.calls.length = 0;
     act(() => {
       lastToast(view)?.action?.onAction();
@@ -1285,6 +1362,28 @@ describe("subtask moves", () => {
     await writesDone();
     expect(shownRow(view, C)?.position).toBe(3000);
     expect(shownRow(view, B)?.position).toBe(1000 + 1e-7);
+  });
+
+  it("a move of a row that a re-space in the same tick also placed still reports its failure", async () => {
+    crowd();
+    const view = await mountBoard();
+    server.state.intercept = (call) =>
+      isWrite("subtasks", "update")(call) &&
+      call.filters[0]?.value === B &&
+      (call.values as { position?: number }).position === 500
+        ? failure(503)
+        : undefined;
+    act(() => {
+      writes(view).move(T1, C, between);
+      writes(view).move(T1, B, 500);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    expect(toastText(view)).toEqual(["Could not move the subtask. Retry in a moment."]);
+    await settled();
+    expect(serverRow(B)?.position).toBe(3000);
+    expect(order(view)).toEqual([A, C, B]);
   });
 
   it("a failed move a later move of the same row has overtaken is silent", async () => {
@@ -1377,6 +1476,53 @@ describe("subtask moves", () => {
     expect(order(view)).toEqual([A, C, B]);
   });
 
+  async function failMoveThen(view: Board, elsewhere: () => void) {
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).move(T1, C, 1500);
+    });
+    await waitFor(() => {
+      expect(lastToast(view)?.action).toBeDefined();
+    });
+    await settled();
+    elsewhere();
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.subtasks() });
+    });
+    server.calls.length = 0;
+    act(() => {
+      lastToast(view)?.action?.onAction();
+    });
+    await settled();
+  }
+
+  it("a move Retry places the row between the same neighbours as the list is now", async () => {
+    const view = await mountBoard();
+    await failMoveThen(view, () => {
+      for (const [id, position] of [
+        [A, 5000],
+        [B, 6000],
+        [C, 7000],
+      ] as const) {
+        const row = serverRow(id);
+        if (row) row.position = position;
+      }
+    });
+    expect(sent()).toEqual([[C, { position: 5500 }]]);
+    expect(order(view)).toEqual([A, C, B]);
+  });
+
+  it("a move Retry whose neighbour is gone keeps the place it had in the list", async () => {
+    const view = await mountBoard();
+    await failMoveThen(view, () => {
+      server.db.subtasks = server.db.subtasks.filter((s) => s.id !== B);
+      const row = serverRow(A);
+      if (row) row.position = 5000;
+    });
+    expect(sent()).toEqual([[C, { position: 6000 }]]);
+    expect(order(view)).toEqual([A, C]);
+  });
+
   it("an old move Retry sends nothing once the row was moved again", async () => {
     const view = await mountBoard();
     once(isWrite("subtasks", "update"), () => failure(503));
@@ -1411,6 +1557,7 @@ describe("comment send", () => {
       activity: useTaskActivity(T1),
       writes: useCommentWrites(),
       draft: useFailedCommentDraft(T1),
+      unsent: useFailedCommentDraftCount(),
       toasts: useToasts(),
       saveT1: useTaskSaveStatus(T1),
     };
@@ -1480,6 +1627,15 @@ describe("comment send", () => {
     expect(results).toEqual([false, false, false, false]);
     await settled();
     expect(server.calls).toEqual([]);
+  });
+
+  it("refuse a body the database cannot store, keeping no draft", async () => {
+    const view = await open();
+    expect(send(view, "Null\u0000byte")).toBe(false);
+    expect(send(view, "Lone \uDC00 surrogate")).toBe(false);
+    await settled();
+    expect(server.calls).toEqual([]);
+    expect(view.result.current.draft).toBeNull();
   });
 
   it("refuse a send while the task's comments have not loaded", async () => {
@@ -1575,6 +1731,59 @@ describe("comment send", () => {
     await settled();
     expect(server.writes()).toHaveLength(2);
     expect(serverBodies().filter((b) => b === BODY)).toHaveLength(1);
+  });
+
+  it("Discard, a successful Retry, or the same text saved leave no failed send holding the text", async () => {
+    const failedBodies = () =>
+      client
+        .getMutationCache()
+        .findAll({ status: "error" })
+        .map((m) => (m.state.variables as { row?: { body?: string } } | undefined)?.row?.body);
+    const view = await open();
+    await failOnce(view);
+    expect(failedBodies()).toEqual([BODY]);
+    act(() => {
+      view.result.current.draft?.discard();
+    });
+    expect(failedBodies()).toEqual([]);
+
+    await failOnce(view);
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(failedBodies()).toEqual([]);
+
+    await failOnce(view);
+    send(view);
+    await settled();
+    expect(view.result.current.draft).toBeNull();
+    expect(failedBodies()).toEqual([]);
+  });
+
+  it("count every failed draft for the leave-page prompt, but none for a task that is gone", async () => {
+    const view = await open();
+    expect(view.result.current.unsent).toBe(0);
+    server.state.intercept = (call) =>
+      isWrite("comments", "insert")(call) ? failure(503) : undefined;
+    send(view, "One");
+    send(view, "Two");
+    await settled();
+    expect(view.result.current.unsent).toBe(2);
+    server.state.intercept = () => undefined;
+    act(() => {
+      view.result.current.draft?.discard();
+    });
+    expect(view.result.current.unsent).toBe(1);
+    act(() => {
+      view.result.current.draft?.retry();
+    });
+    await settled();
+    expect(view.result.current.unsent).toBe(0);
+    server.db.tasks = server.db.tasks.filter((t) => t.id !== T1);
+    send(view, "Three");
+    await settled();
+    expect(view.result.current.unsent).toBe(0);
   });
 
   it("closing the drawer keeps the draft, and its Retry still works when it opens again", async () => {
