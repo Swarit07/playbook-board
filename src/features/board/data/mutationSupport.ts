@@ -1,0 +1,64 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { showToast } from "../../../components/toast/toastStore";
+import { queryKeys } from "../../../lib/queryKeys";
+import { classifyDataError, describeDataError, type DataAction } from "./errors";
+import type { Task } from "./types";
+
+export const taskMutationKey = [...queryKeys.tasks(), "mutation"] as const;
+
+/**
+ * Task mutations that have written optimistically and not yet settled, per query client. Counted
+ * here rather than with isMutating(), which still includes mutations whose callbacks are running,
+ * so two moves settling together would each wait for the other and neither would refetch.
+ */
+const inFlight = new WeakMap<QueryClient, number>();
+
+export interface TasksSnapshot {
+  previous: Task[] | undefined;
+}
+
+/** Cancels in-flight task fetches, snapshots the cache and writes the optimistic state. */
+export async function writeOptimistically(
+  client: QueryClient,
+  update: (tasks: Task[]) => Task[],
+): Promise<TasksSnapshot> {
+  inFlight.set(client, (inFlight.get(client) ?? 0) + 1);
+  await client.cancelQueries({ queryKey: queryKeys.tasks() });
+  const previous = client.getQueryData<Task[]>(queryKeys.tasks());
+  if (previous) client.setQueryData<Task[]>(queryKeys.tasks(), update(previous));
+  return { previous };
+}
+
+/** Restores the snapshot and offers Retry with human copy. */
+export function rollBack(
+  client: QueryClient,
+  snapshot: TasksSnapshot | undefined,
+  error: unknown,
+  action: DataAction,
+  retry: () => void,
+): void {
+  if (snapshot?.previous) client.setQueryData(queryKeys.tasks(), snapshot.previous);
+  showToast({
+    tone: "error",
+    message: describeDataError(action, classifyDataError(error, navigator.onLine)),
+    action: { label: "Retry", onAction: retry },
+  });
+}
+
+/**
+ * Invalidates the task's activity, and the task list once no other task mutation is in flight, so
+ * a refetch never lands between two quick moves and flickers a card back. Pass
+ * `tasksAlreadyInvalidated` when the error path has already refetched the list.
+ */
+export function invalidateAfter(
+  client: QueryClient,
+  taskId: string,
+  tasksAlreadyInvalidated = false,
+): void {
+  const remaining = Math.max(0, (inFlight.get(client) ?? 1) - 1);
+  inFlight.set(client, remaining);
+  void client.invalidateQueries({ queryKey: queryKeys.taskActivity(taskId) });
+  if (remaining === 0 && !tasksAlreadyInvalidated) {
+    void client.invalidateQueries({ queryKey: queryKeys.tasks() });
+  }
+}

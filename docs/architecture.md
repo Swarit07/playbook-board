@@ -73,7 +73,7 @@ Each task has a `position` (double precision). Within a column, cards sort by `p
 | At the bottom | last card's position plus `1000` |
 | Between two cards | the midpoint of the two |
 
-A move therefore writes one row: `status` and `position` together. If the gap between two neighbors becomes smaller than `1e-6`, re-space that column in steps of `1000` in one batched update. The functions that compute this live in `src/lib/position.ts` and are unit tested.
+A move therefore writes one row: `status` and `position` together. If the gap between two neighbors becomes smaller than `1e-6`, re-space that column in steps of `1000`: one position update per card whose position changes, sent together, with the moved card's update first. If any of them fails, the cache is restored and the board refetches at once to show what the server holds; Retry sends the same set again, so the column converges. The functions that compute this live in `src/lib/position.ts` and are unit tested.
 
 Drag and drop uses dnd kit's `@dnd-kit/core` and `@dnd-kit/sortable`: one `DndContext`, one `SortableContext` per column, a `DragOverlay` for the lifted card, pointer, touch (with a press delay so scrolling still works), and keyboard sensors, and live-region announcements written for this board ("Moved Fix login bug to In Review, position 2 of 4"). The arrow buttons on each card and the Status menu in the drawer are the non-drag paths.
 
