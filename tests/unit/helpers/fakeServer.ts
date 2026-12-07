@@ -1,8 +1,10 @@
 /**
  * A chainable stand-in for the Supabase client over an in-memory database with the same rules
  * as 0001_initial_schema.sql for the tables these tests touch: primary keys, the unique label
- * name ignoring case, the join tables' foreign keys and the cascades. One guest only, so Row
- * Level Security is not modelled. No network.
+ * name ignoring case, the length checks on subtask titles and comment bodies, the foreign keys
+ * and the cascades, and the trigger that writes a subtask's activity. One guest only, so Row
+ * Level Security is not modelled. Reads honour `order`, `gt`, `limit` and `count`, and return at
+ * most `state.maxRows` rows, as the API's max-rows setting does. No network.
  *
  * Every request is recorded in `calls`. `intercept` may answer a request itself (a failure, or a
  * held promise) before the database sees it; returning undefined lets the database answer.
@@ -12,6 +14,7 @@ export type Result = {
   data: unknown;
   error: { code: string; message: string } | null;
   status: number;
+  count?: number | null;
 };
 
 export interface Call {
@@ -21,7 +24,10 @@ export interface Call {
   returning?: string;
   values?: unknown;
   options?: { onConflict?: string; ignoreDuplicates?: boolean };
-  filters: { column: string; op: "eq" | "in"; value: unknown }[];
+  filters: { column: string; op: "eq" | "in" | "gt"; value: unknown }[];
+  order?: { column: string; ascending: boolean };
+  limit?: number;
+  count?: string;
   signal?: AbortSignal;
 }
 
@@ -36,37 +42,125 @@ export const failure = (status: number, code = ""): Result => ({
 
 type Row = Record<string, string>;
 
+export interface SubtaskRecord {
+  id: string;
+  task_id: string;
+  title: string;
+  is_done: boolean;
+  position: number;
+  user_id?: string;
+  created_at?: string;
+}
+
+export interface CommentRecord {
+  id: string;
+  task_id: string;
+  body: string;
+  user_id?: string;
+  created_at?: string;
+}
+
+export interface ActivityRecord {
+  id: number;
+  task_id: string;
+  kind: string;
+  detail: Record<string, unknown>;
+  user_id?: string;
+  created_at?: string;
+}
+
 export interface Db {
   tasks: Row[];
   team_members: Row[];
   labels: Row[];
   task_assignees: Row[];
   task_labels: Row[];
+  subtasks: SubtaskRecord[];
+  comments: CommentRecord[];
+  task_activity: ActivityRecord[];
 }
+
+type Loose = Record<string, unknown>;
 
 const REF: Record<string, [string, keyof Db]> = {
   task_assignees: ["member_id", "team_members"],
   task_labels: ["label_id", "labels"],
 };
 
+/** Each table's check on a text column: the column and its length, trimmed, as char_length. */
+const CHECKS: Record<string, [string, number]> = {
+  subtasks: ["title", 200],
+  comments: ["body", 4000],
+};
+
+/** Tables whose rows belong to a task through a foreign key that cascades. */
+const CHILDREN = ["task_assignees", "task_labels", "subtasks", "comments", "task_activity"];
+
+const DEFAULTS: Record<string, Loose> = {
+  subtasks: { is_done: false, position: 0 },
+};
+
+const emptyDb = (): Db => ({
+  tasks: [],
+  team_members: [],
+  labels: [],
+  task_assignees: [],
+  task_labels: [],
+  subtasks: [],
+  comments: [],
+  task_activity: [],
+});
+
+/** The API's default max rows per request. */
+export const MAX_ROWS = 1000;
+
 export function createFakeServer() {
-  const db: Db = { tasks: [], team_members: [], labels: [], task_assignees: [], task_labels: [] };
+  const db: Db = emptyDb();
+  const tables = db as unknown as Record<string, Loose[]>;
   const calls: Call[] = [];
-  const state: { intercept: (call: Call) => Result | Promise<Result> | undefined } = {
+  const state: {
+    intercept: (call: Call) => Result | Promise<Result> | undefined;
+    maxRows: number;
+  } = {
     intercept: () => undefined,
+    maxRows: MAX_ROWS,
+  };
+  let activityId = 1;
+
+  /** Numbers by value, anything else by code unit, as Postgres orders uuids and ISO times. */
+  const compare = (a: unknown, b: unknown) => {
+    if (typeof a === "number" && typeof b === "number") return a - b;
+    const [x, y] = [String(a), String(b)];
+    return x < y ? -1 : x > y ? 1 : 0;
   };
 
-  const matches = (row: Row, call: Call) =>
-    call.filters.every(({ column, op, value }) =>
-      op === "eq" ? row[column] === value : (value as string[]).includes(row[column] ?? ""),
-    );
+  const matches = (row: Loose, call: Call) =>
+    call.filters.every(({ column, op, value }) => {
+      if (op === "eq") return row[column] === value;
+      if (op === "gt") return compare(row[column], value) > 0;
+      return (value as unknown[]).includes(row[column]);
+    });
 
-  const project = (rows: Row[], columns?: string) =>
+  const project = (rows: Loose[], columns?: string) =>
     columns
       ? rows.map((row) =>
           Object.fromEntries(columns.split(",").map((c) => [c.trim(), row[c.trim()]])),
         )
       : rows;
+
+  const taskExists = (id: unknown) => db.tasks.some((task) => task.id === id);
+
+  /** What log_subtask_change writes. */
+  function log(taskId: unknown, kind: string, title: unknown) {
+    db.task_activity.push({
+      id: activityId++,
+      task_id: String(taskId),
+      user_id: "guest-1",
+      kind,
+      detail: { title },
+      created_at: "2026-12-07T10:00:00Z",
+    });
+  }
 
   function cascade(table: string, id: string) {
     if (table === "team_members") {
@@ -74,66 +168,98 @@ export function createFakeServer() {
     }
     if (table === "labels") db.task_labels = db.task_labels.filter((r) => r.label_id !== id);
     if (table === "tasks") {
-      db.task_assignees = db.task_assignees.filter((r) => r.task_id !== id);
-      db.task_labels = db.task_labels.filter((r) => r.task_id !== id);
+      for (const child of CHILDREN) {
+        tables[child] = (tables[child] ?? []).filter((r) => r.task_id !== id);
+      }
     }
+  }
+
+  /** The table's length check, as a Postgres check violation. */
+  function violatesCheck(table: string, values: Loose): boolean {
+    const check = CHECKS[table];
+    if (!check) return false;
+    const [column, max] = check;
+    if (!(column in values)) return false;
+    const length = Array.from(String(values[column]).trim()).length;
+    return length < 1 || length > max;
   }
 
   /** The database's answer, applying the change. */
   function execute(call: Call): Result {
-    const table = db[call.table as keyof Db];
+    const table = tables[call.table] ?? [];
     switch (call.op) {
-      case "select":
-        return ok(
-          project(
-            table.filter((row) => matches(row, call)),
-            call.columns,
-          ),
-        );
+      case "select": {
+        const found = table.filter((row) => matches(row, call));
+        const { order } = call;
+        if (order) {
+          found.sort(
+            (a, b) => compare(a[order.column], b[order.column]) * (order.ascending ? 1 : -1),
+          );
+        }
+        const rows = found.slice(0, Math.min(call.limit ?? Infinity, state.maxRows));
+        return { ...ok(project(rows, call.columns)), count: call.count ? found.length : null };
+      }
       case "insert": {
-        const row: Row = {
+        const row: Loose = {
           user_id: "guest-1",
           created_at: "2026-12-07T10:00:00Z",
-          ...(call.values as Row),
+          ...DEFAULTS[call.table],
+          ...(call.values as Loose),
         };
+        if (violatesCheck(call.table, row)) return failure(400, "23514");
         if (table.some((r) => r.id === row.id)) return failure(409, "23505");
         if (
           call.table === "labels" &&
-          table.some((r) => r.name?.toLowerCase() === row.name?.toLowerCase())
+          table.some((r) => String(r.name).toLowerCase() === String(row.name).toLowerCase())
         ) {
           return failure(409, "23505");
         }
+        if (CHECKS[call.table] && !taskExists(row.task_id)) return failure(409, "23503");
         table.push(row);
+        if (call.table === "subtasks") log(row.task_id, "subtask_added", row.title);
         return ok(project([row], call.returning), 201);
       }
       case "update": {
-        const values = call.values as Row;
+        const values = call.values as Loose;
         const hit = table.filter((row) => matches(row, call));
+        if (violatesCheck(call.table, values)) return failure(400, "23514");
         if (
           call.table === "labels" &&
-          values.name &&
+          typeof values.name === "string" &&
           table.some(
-            (r) => !hit.includes(r) && r.name?.toLowerCase() === values.name?.toLowerCase(),
+            (r) =>
+              !hit.includes(r) &&
+              String(r.name).toLowerCase() === String(values.name).toLowerCase(),
           )
         ) {
           return failure(409, "23505");
         }
-        for (const row of hit) Object.assign(row, values);
+        for (const row of hit) {
+          const wasDone = row.is_done;
+          Object.assign(row, values);
+          if (call.table === "subtasks" && row.is_done !== wasDone) {
+            log(row.task_id, row.is_done ? "subtask_checked" : "subtask_unchecked", row.title);
+          }
+        }
         return call.returning ? ok(project(hit, call.returning)) : ok(null, 204);
       }
       case "delete": {
         const hit = table.filter((row) => matches(row, call));
-        db[call.table as keyof Db] = table.filter((row) => !hit.includes(row));
-        for (const row of hit) if (row.id) cascade(call.table, row.id);
+        tables[call.table] = table.filter((row) => !hit.includes(row));
+        for (const row of hit) {
+          if (typeof row.id === "string") cascade(call.table, row.id);
+          if (call.table === "subtasks" && taskExists(row.task_id)) {
+            log(row.task_id, "subtask_removed", row.title);
+          }
+        }
         return call.returning ? ok(project(hit, call.returning)) : ok(null, 204);
       }
       case "upsert": {
         const [refColumn, refTable] = REF[call.table] ?? ["", "tasks"];
-        const rows = call.values as Row[];
+        const rows = call.values as Loose[];
         for (const row of rows) {
-          const taskOk = db.tasks.some((t) => t.id === row.task_id);
-          const refOk = db[refTable].some((r) => r.id === row[refColumn]);
-          if (!taskOk || !refOk) return failure(409, "23503");
+          const refOk = (tables[refTable] ?? []).some((r) => r.id === row[refColumn]);
+          if (!taskExists(row.task_id) || !refOk) return failure(409, "23503");
         }
         for (const row of rows) {
           const exists = table.some(
@@ -162,9 +288,10 @@ export function createFakeServer() {
   function builder(table: string) {
     const call: Call = { table, op: "select", filters: [] };
     const chain = {
-      select(columns: string) {
+      select(columns: string, options?: { count?: string }) {
         if (call.op === "select") call.columns = columns;
         else call.returning = columns;
+        if (options?.count) call.count = options.count;
         return chain;
       },
       insert(values: unknown) {
@@ -195,7 +322,16 @@ export function createFakeServer() {
         call.filters.push({ column, op: "in", value });
         return chain;
       },
-      order() {
+      gt(column: string, value: unknown) {
+        call.filters.push({ column, op: "gt", value });
+        return chain;
+      },
+      order(column: string, options?: { ascending?: boolean }) {
+        call.order = { column, ascending: options?.ascending ?? true };
+        return chain;
+      },
+      limit(count: number) {
+        call.limit = count;
         return chain;
       },
       abortSignal(signal: AbortSignal) {
@@ -219,10 +355,14 @@ export function createFakeServer() {
     client: { from: builder },
     /** The writes sent, without reads. */
     writes: () => calls.filter((call) => call.op !== "select"),
+    /** Applies a request to the database, for an intercept that commits and then loses the answer. */
+    commit: (call: Call) => execute(call),
     reset() {
-      for (const key of Object.keys(db) as (keyof Db)[]) db[key] = [];
+      Object.assign(db, emptyDb());
       calls.length = 0;
       state.intercept = () => undefined;
+      state.maxRows = MAX_ROWS;
+      activityId = 1;
     },
   };
 }

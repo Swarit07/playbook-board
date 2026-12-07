@@ -43,7 +43,7 @@ Guard step 2 so it runs once even under React's development double-invocation, o
 
 ## 3. Data flow
 
-**Reads.** Load everything the board needs on entry: tasks, team members, labels, and the three join and child tables needed for cards (assignees, task labels, subtask counts). A guest's board is small, so it is loaded whole and filtered in the browser, which makes search and filters instant. Comments and activity are loaded per task when its drawer opens.
+**Reads.** Load everything the board needs on entry: tasks, team members, labels, and the three join and child tables needed for cards (assignees, task labels, subtask counts). A guest's board is small, so it is loaded whole and filtered in the browser, which makes search and filters instant. Comments and activity are loaded per task when its drawer opens. Subtasks, comments and activity are read in pages ordered by id, each after the last id of the one before, so the API's row cap never cuts a list short; a failed page, or more than 20 pages, fails the read with fixed copy and no partial list.
 
 **Query keys.** One factory in `src/lib/queryKeys.ts`, for example `['tasks']`, `['task', id, 'comments']`, `['task', id, 'activity']`.
 
@@ -54,7 +54,7 @@ Guard step 2 so it runs once even under React's development double-invocation, o
 | `onMutate` | Cancel in-flight fetches for the affected keys, snapshot the cache, write the new state into the cache |
 | request | Send the change through supabase-js |
 | `onError` | Restore the snapshot, show an error toast with Retry |
-| `onSettled` | Invalidate the affected keys. Also invalidate the task's activity, since triggers add rows the client did not write |
+| `onSettled` | Invalidate the affected keys. Also invalidate the task's activity, since triggers add rows the client did not write (no trigger records a comment, so sending one does not) |
 
 **Write deadline.** Task writes are sent one after another, so a request that never answers would hold back every write behind it. Each task write request (create, its read-back, a move and each re-space update) carries an `AbortSignal` that fires after `WRITE_TIMEOUT_MS` (15 seconds, in `src/features/board/data/api.ts`); the timer is cleared however the request ends. supabase-js reports the abort as status 0 with no code, so it takes the offline path: rollback, the connection toast with Retry, and the next queued write is sent. A write that timed out may still have been saved; Retry copes, since a move re-plans absolute positions and a create reads its id back on a duplicate. Reads keep the client's own behavior.
 
