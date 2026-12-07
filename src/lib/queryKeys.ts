@@ -9,4 +9,6 @@ export const queryKeys = {
   taskAssignees: () => ["task-assignees"] as const,
   /** Every task's labels: the task_labels table, loaded whole. */
   taskLabels: () => ["task-labels"] as const,
+  /** Every task's subtasks: the subtasks table, loaded whole. */
+  subtasks: () => ["subtasks"] as const,
 };
