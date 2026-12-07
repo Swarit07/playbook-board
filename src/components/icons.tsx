@@ -64,3 +64,27 @@ export function MenuIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <Icon width="13" height="13" strokeWidth={2.2} {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Icon width="12" height="12" strokeWidth={2.2} {...props}>
+      <path d="M15 6l-6 6 6 6" />
+    </Icon>
+  );
+}
+
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <Icon width="12" height="12" strokeWidth={2.2} {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </Icon>
+  );
+}
