@@ -142,3 +142,48 @@ describe("FilterBar", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("FilterBar tasks from a quick answer", () => {
+  const T1 = "00000000-0000-4000-8000-0000000000c1";
+  const T2 = "00000000-0000-4000-8000-0000000000c2";
+
+  function renderWithTasks(taskIds: string[], onBoard: number) {
+    const onChange = vi.fn();
+    const filters: BoardFilters = { ...NO_FILTERS, quick: "urgent_high", taskIds };
+    render(
+      <FilterBar
+        filters={filters}
+        members={[]}
+        labels={[]}
+        listedTasksOnBoard={onBoard}
+        onChange={onChange}
+        onClear={vi.fn()}
+      />,
+    );
+    return { onChange, filters };
+  }
+
+  it("shows no chip without a task list", () => {
+    renderBar();
+    expect(screen.queryByText(/from a quick answer/)).not.toBeInTheDocument();
+  });
+
+  it("counts only the listed tasks still on the board", () => {
+    renderWithTasks([T1, T2], 1);
+    expect(screen.getByText("1 task from a quick answer")).toBeInTheDocument();
+  });
+
+  it("uses the plural for several tasks", () => {
+    renderWithTasks([T1, T2], 2);
+    expect(screen.getByText("2 tasks from a quick answer")).toBeInTheDocument();
+  });
+
+  it("removes only the task list, by keyboard", () => {
+    const { onChange } = renderWithTasks([T1, T2], 2);
+    const remove = screen.getByRole("button", { name: "Remove the quick answer filter" });
+    remove.focus();
+    expect(remove).toHaveFocus();
+    fireEvent.click(remove);
+    expect(onChange).toHaveBeenCalledWith({ ...NO_FILTERS, quick: "urgent_high" });
+  });
+});
