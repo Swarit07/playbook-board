@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Board, type TaskStatus } from "../../src/features/board/components/Board";
@@ -177,6 +177,116 @@ describe("Board", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Move Focus me right to In Review" }),
     );
+  });
+
+  describe("when the move reaches the tasks later, as with real data", () => {
+    /** The board's tasks, changed only when the test says so: onMove changes nothing at once. */
+    function DelayedHarness({ moving, onMove }: { moving: Task; onMove?: () => void }) {
+      const [tasks, setTasks] = useState([moving]);
+      harness.setTasks = setTasks;
+      return (
+        <Board
+          tasks={tasks}
+          isPending={false}
+          onCreate={noop}
+          onOpen={noop}
+          onMove={(id, status, position) => {
+            onMove?.();
+            harness.pending = () => {
+              setTasks((all) => all.map((t) => (t.id === id ? { ...t, status, position } : t)));
+            };
+          }}
+        />
+      );
+    }
+    const harness: {
+      setTasks: (update: (all: Task[]) => Task[]) => void;
+      pending: () => void;
+    } = { setTasks: noop, pending: noop };
+
+    function pressRight(title: string, to: string) {
+      const right = screen.getByRole("button", { name: `Move ${title} right to ${to}` });
+      right.focus();
+      fireEvent.click(right);
+    }
+
+    it("follows the card once it arrives in the next column", () => {
+      const moving = task({ title: "Later", status: "todo" });
+      render(<DelayedHarness moving={moving} />);
+
+      pressRight("Later", "In Progress");
+      expect(cardTitles("To Do")).toEqual(["Later"]);
+      act(() => {
+        harness.pending();
+      });
+
+      expect(cardTitles("In Progress")).toEqual(["Later"]);
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Move Later right to In Review" }),
+      );
+    });
+
+    it("keeps focus on the card in its own column when the move never arrives", () => {
+      const moving = task({ title: "Stays", status: "todo" });
+      render(<DelayedHarness moving={moving} />);
+
+      pressRight("Stays", "In Progress");
+
+      expect(cardTitles("To Do")).toEqual(["Stays"]);
+      const card = screen.getByRole("article", { name: "Stays" });
+      expect(card).toContainElement(document.activeElement as HTMLElement);
+    });
+
+    it("brings focus back with the card when the move is rolled back", () => {
+      const moving = task({ title: "Rolled back", status: "todo" });
+      render(<DelayedHarness moving={moving} />);
+
+      pressRight("Rolled back", "In Progress");
+      act(() => {
+        harness.pending();
+      });
+      expect(cardTitles("In Progress")).toEqual(["Rolled back"]);
+      act(() => {
+        harness.setTasks(() => [moving]);
+      });
+
+      expect(cardTitles("To Do")).toEqual(["Rolled back"]);
+      expect(screen.getByRole("article", { name: "Rolled back" })).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+    });
+
+    it("does not take focus back after a click elsewhere on the page", () => {
+      const moving = task({ title: "Clicked away", status: "todo" });
+      render(<DelayedHarness moving={moving} />);
+
+      pressRight("Clicked away", "In Progress");
+      fireEvent.pointerDown(document.body);
+      (document.activeElement as HTMLElement).blur();
+      act(() => {
+        harness.pending();
+      });
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("does not take focus back once the person has moved on", () => {
+      const moving = task({ title: "Left alone", status: "todo" });
+      render(
+        <>
+          <DelayedHarness moving={moving} />
+          <button type="button">Elsewhere</button>
+        </>,
+      );
+
+      pressRight("Left alone", "In Progress");
+      screen.getByRole("button", { name: "Elsewhere" }).focus();
+      act(() => {
+        harness.pending();
+      });
+
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
+    });
   });
 
   it("shows the skeleton, not the columns, while pending", () => {

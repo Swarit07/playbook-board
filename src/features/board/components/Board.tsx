@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects } from "@dnd-kit/core";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BoardSkeleton } from "./BoardSkeleton";
 import { Column } from "./Column";
@@ -24,6 +24,13 @@ interface BoardProps {
 /** What to focus once a moved card has re-rendered in its new place. */
 type Follow = { id: string; focus: MoveDirection | "open" };
 
+/**
+ * A card moved with its arrows, whose focus travels with it. The move may reach `tasks` a moment
+ * later, and may be rolled back after that; each time the card re-renders in another column its
+ * focused control is lost, so it is given back. Ends once focus goes anywhere else.
+ */
+type Keep = { id: string; control: MoveDirection };
+
 /** A drop shown until the next `tasks` arrive, so the card never flashes back to where it was. */
 type Landed = MoveTarget & { id: string; over: Task[] };
 
@@ -34,6 +41,7 @@ type Landed = MoveTarget & { id: string; over: Task[] };
 export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const followRef = useRef<Follow | null>(null);
+  const keepRef = useRef<Keep | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [landed, setLanded] = useState<Landed | null>(null);
 
@@ -73,6 +81,38 @@ export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps
     target?.focus();
   });
 
+  useLayoutEffect(() => {
+    const keep = keepRef.current;
+    const root = rootRef.current;
+    if (!keep || !root) return;
+    const card = root.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(keep.id)}"]`);
+    const active = document.activeElement;
+    if (card?.contains(active)) return;
+    // Focus went somewhere else on purpose: let it be.
+    if (active && active !== document.body) {
+      keepRef.current = null;
+      return;
+    }
+    const target =
+      card?.querySelector<HTMLElement>(`[data-move="${keep.control}"]`) ??
+      card?.querySelector<HTMLElement>("[data-open]");
+    target?.focus();
+  });
+
+  useEffect(() => {
+    // A click elsewhere ends the watch, so a later re-render never pulls focus back.
+    const release = (event: PointerEvent) => {
+      const keep = keepRef.current;
+      const card =
+        keep && rootRef.current?.querySelector(`[data-task-id="${CSS.escape(keep.id)}"]`);
+      if (!card?.contains(event.target as Node)) keepRef.current = null;
+    };
+    document.addEventListener("pointerdown", release, true);
+    return () => {
+      document.removeEventListener("pointerdown", release, true);
+    };
+  }, []);
+
   function moveByArrow(task: Task, direction: MoveDirection) {
     const from = STATUSES.findIndex((status) => status.id === task.status);
     const to = STATUSES[from + (direction === "next" ? 1 : -1)];
@@ -80,7 +120,7 @@ export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps
     const move = dropToMove(columns, task.id, to.id, Number.MAX_SAFE_INTEGER);
     if (!move) return;
     const total = columns[to.id].length + 1;
-    followRef.current = { id: task.id, focus: direction };
+    keepRef.current = { id: task.id, control: direction };
     setAnnouncement(
       announceDrop({ title: task.title, column: to.name, position: total, total }, true),
     );
