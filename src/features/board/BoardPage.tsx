@@ -246,15 +246,13 @@ export function BoardPage() {
           />
         ) : (
           <>
-            {!isPending && (
-              <FilterBar
-                filters={filters}
-                members={people.members}
-                labels={people.labels}
-                onChange={updateFilters}
-                onClear={clearFilters}
-              />
-            )}
+            <FilterBar
+              filters={filters}
+              members={people.members}
+              labels={people.labels}
+              onChange={updateFilters}
+              onClear={clearFilters}
+            />
             {noMatches ? (
               <NoMatches onClear={clearFilters} />
             ) : (
