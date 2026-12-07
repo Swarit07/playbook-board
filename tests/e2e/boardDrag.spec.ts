@@ -1,5 +1,7 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
+import { DEMO_TASKS } from "./demoTasks.ts";
 import { expect, test } from "./fixtures.ts";
+import type { TasksBackend } from "./tasksBackend.ts";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
@@ -8,6 +10,14 @@ const column = (page: Page, name: string) =>
   board(page).getByRole("region", { name: new RegExp(`^${name}, \\d+ tasks?$`) });
 const card = (page: Page, title: string) => board(page).getByRole("article", { name: title });
 const titles = (page: Page, name: string) => column(page, name).getByRole("heading", { level: 3 });
+
+/** Waits for the move to reach the server, then reloads and checks the board kept it. */
+async function expectSavedAfterReload(page: Page, tasks: TasksBackend, check: () => Promise<void>) {
+  await expect.poll(() => tasks.writes.length).toBeGreaterThan(0);
+  await page.reload();
+  await expect(column(page, "To Do")).toBeVisible();
+  await check();
+}
 
 async function center(locator: Locator) {
   await locator.scrollIntoViewIfNeeded();
@@ -46,12 +56,13 @@ async function touch(
   });
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, tasks }) => {
+  tasks.seed(DEMO_TASKS);
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
 });
 
-test("a pointer drag moves a card to the bottom of another column", async ({ page }) => {
+test("a pointer drag moves a card to the bottom of another column", async ({ page, tasks }) => {
   const dragged = card(page, "Draft release notes");
   const start = await center(dragged);
   await page.mouse.move(start.x, start.y);
@@ -95,9 +106,17 @@ test("a pointer drag moves a card to the bottom of another column", async ({ pag
       exact: true,
     }),
   ).toBeFocused();
+
+  await expectSavedAfterReload(page, tasks, async () => {
+    await expect(titles(page, "In Progress")).toHaveText([
+      "Redesign the settings page",
+      "Add CSV export to reports",
+      "Draft release notes",
+    ]);
+  });
 });
 
-test("a pointer drag reorders a card within its column", async ({ page }) => {
+test("a pointer drag reorders a card within its column", async ({ page, tasks }) => {
   const first = await center(card(page, "Write onboarding checklist"));
   await mouseDrag(page, card(page, "Plan customer interviews"), {
     x: first.x,
@@ -109,14 +128,23 @@ test("a pointer drag reorders a card within its column", async ({ page }) => {
     "Write onboarding checklist",
     "Draft release notes",
   ]);
+
+  await expectSavedAfterReload(page, tasks, async () => {
+    await expect(titles(page, "To Do")).toHaveText([
+      "Plan customer interviews",
+      "Write onboarding checklist",
+      "Draft release notes",
+    ]);
+  });
 });
 
-test("a card moves by keyboard alone, and focus stays on it", async ({ page }) => {
+test("a card moves by keyboard alone, and focus stays on it", async ({ page, tasks }) => {
   const title = "Write onboarding checklist";
   const handle = card(page, title).getByRole("button", { name: title, exact: true });
 
-  // From the main landmark: the column's "+", the card's right arrow, then the card itself.
+  // From the main landmark: New task, the column's "+", the card's right arrow, then the card.
   await page.locator("main").focus();
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
@@ -137,6 +165,10 @@ test("a card moves by keyboard alone, and focus stays on it", async ({ page }) =
     `Moved ${title} to In Review, position 2 of 2`,
   );
   await expect(card(page, title).getByRole("button", { name: title, exact: true })).toBeFocused();
+
+  await expectSavedAfterReload(page, tasks, async () => {
+    await expect(titles(page, "In Review")).toHaveText(["Update pricing page copy", title]);
+  });
 });
 
 test("Escape cancels a keyboard drag", async ({ page }) => {
@@ -156,7 +188,10 @@ test.describe("touch", () => {
     test.skip(!isPhone(page), "touch runs on the phone project");
   });
 
-  test("holding a card lifts it, and it can be dropped in another column", async ({ page }) => {
+  test("holding a card lifts it, and it can be dropped in another column", async ({
+    page,
+    tasks,
+  }) => {
     const cdp = await page.context().newCDPSession(page);
     const from = await center(card(page, "Write onboarding checklist"));
     const below = await center(card(page, "Plan customer interviews"));
@@ -176,6 +211,14 @@ test.describe("touch", () => {
       "Plan customer interviews",
       "Write onboarding checklist",
     ]);
+
+    await expectSavedAfterReload(page, tasks, async () => {
+      await expect(titles(page, "To Do")).toHaveText([
+        "Draft release notes",
+        "Plan customer interviews",
+        "Write onboarding checklist",
+      ]);
+    });
   });
 
   test("a quick swipe scrolls the columns and drags nothing", async ({ page }) => {

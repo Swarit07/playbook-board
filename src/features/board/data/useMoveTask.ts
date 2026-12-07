@@ -5,7 +5,13 @@ import { queryKeys } from "../../../lib/queryKeys";
 import { updateTaskPositions } from "./api";
 import { applyPositionUpdates, planMove, type PositionUpdate } from "./cache";
 import { TaskMissingError } from "./errors";
-import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
+import {
+  invalidateAfter,
+  rollBack,
+  taskMutationKey,
+  taskWriteScope,
+  writeOptimistically,
+} from "./mutationSupport";
 import { moveTaskInputSchema, type MoveTaskInput } from "./schemas";
 
 /**
@@ -45,6 +51,7 @@ export function useMoveTask(): (input: MoveTaskInput) => void {
 
   const { mutate } = useMutation({
     mutationKey: taskMutationKey,
+    scope: taskWriteScope,
     mutationFn: ({ plan }: MoveRequest) => updateTaskPositions(plan),
     onMutate: (move) => {
       const { id } = move.input;
