@@ -13,9 +13,18 @@ export const taskTitleSchema = z
   .min(1)
   .max(200);
 
+/**
+ * Descriptions: up to 4000 characters, as the database checks a new or changed one. Counted as code
+ * points of the text as sent, untrimmed, the way `char_length` counts it.
+ */
+export const DESCRIPTION_MAX = 4000;
+
+export const descriptionFits = (text: string) => Array.from(text).length <= DESCRIPTION_MAX;
+
 export const taskDescriptionSchema = z
   .string()
   .refine(storable, { error: UNSAVABLE_TEXT })
+  .refine(descriptionFits)
   .nullable();
 
 export const createTaskInputSchema = z.object({ status: taskStatusSchema });

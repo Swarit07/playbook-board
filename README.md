@@ -163,22 +163,23 @@ auth.users  (one row per guest, managed by Supabase)
 | `comments` | Comments on a task | `body`, `created_at` |
 | `task_activity` | History of changes | `kind`, `detail` (JSON), `created_at` |
 
-The full schema is one file: [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql). The reasoning behind it is in [`docs/data-model.md`](docs/data-model.md).
+The schema is two files in [`supabase/migrations/`](supabase/migrations/): `0001_initial_schema.sql` creates it, and `0002_tighten_grants_and_history.sql` narrows what a guest may write to subtasks and comments, records subtask renames and member or label deletions in the history, and caps descriptions at 4,000 characters. The reasoning behind it is in [`docs/data-model.md`](docs/data-model.md).
 
 ## Security
 
-- **Row Level Security on every table.** Four policies per table (select, insert, update, delete), each checking `(select auth.uid()) = user_id` and limited to the `authenticated` role, which is the role Supabase gives anonymous guests. A request with no session gets no table access at all.
+- **Row Level Security on every table.** A policy per operation (select, insert, update, delete; comments have only select and insert, as they are never edited), each checking `(select auth.uid()) = user_id` and limited to the `authenticated` role, which is the role Supabase gives anonymous guests. A request with no session gets no table access at all.
 - **Defense in depth.** Child tables reference `(task_id, user_id)` together, so the database refuses a row that links one guest's label, member, or comment to another guest's task even if a policy were wrong.
 - **A history that cannot be forged.** The activity log is written by database triggers. The client has read access only.
+- **Only the columns the app writes.** Subtasks and comments grant a guest exactly the columns the app sends, so a request cannot move one to another task or backdate it.
 - **No secrets in the project.** The frontend uses the project URL and the publishable key, both public by design. No secret or service-role key is used or stored anywhere. `.env.local` is git-ignored and `.env.example` holds placeholders.
-- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twelve things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows. It passes against Postgres 16, and was run against the live Supabase project on December 8, 2026: all twelve checks passed, and the run rolled back.
+- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twenty-five things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows, and that the column grants, history triggers and description cap hold. It passes against Postgres 16. Its first twelve checks were run against the live Supabase project on December 8, 2026: all passed, and the run rolled back.
 
 ## Run it locally
 
 You need Node 22 or newer and a free Supabase project.
 
 1. **Create the Supabase project.** In the dashboard, open Authentication, then Sign In / Providers, and turn on "Allow anonymous sign-ins".
-2. **Apply the schema.** Open the SQL editor and run each file in [`supabase/migrations/`](supabase/migrations/) in order. Today there is one, `0001_initial_schema.sql`.
+2. **Apply the schema.** Open the SQL editor and run each file in [`supabase/migrations/`](supabase/migrations/) in order: `0001_initial_schema.sql`, then `0002_tighten_grants_and_history.sql`. For a project that already has 0001, follow [`supabase/README.md`](supabase/README.md).
 3. **Configure the app.**
    ```bash
    cp .env.example .env.local
@@ -196,10 +197,10 @@ You need Node 22 or newer and a free Supabase project.
 | What | Command | Covers |
 | --- | --- | --- |
 | Types and lint | `npm run typecheck`, `npm run lint` | Strict TypeScript; ESLint, Prettier, and a check that every design token used exists |
-| Unit | `npm test` | 1,169 tests: ordering, dates, filters, quick answers, the data hooks with rollback and Retry, the guest session, the request guard, the toast, the build guards |
-| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 596 test runs across desktop, phone, and tablet (73 more are skipped where a test does not apply to that size): the board loop with persistence after reload, drag by pointer, touch, and keyboard, the drawer, team and labels, filters and the command menu, Insights, guest sessions across tabs, every state, touch-target sizes, reduced motion, interaction polish (computed easing, transform origins, press feedback), rough use (double clicks, bursts of opening and closing), and accessibility (a keyboard-only run, what a screen reader is told, measured contrast, and axe) |
+| Unit | `npm test` | 1,176 tests: ordering, dates, filters, quick answers, the data hooks with rollback and Retry, the guest session, the request guard, the toast, the build guards |
+| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 626 test runs across desktop, phone, and tablet (73 more are skipped where a test does not apply to that size): the board loop with persistence after reload, drag by pointer, touch, and keyboard, the drawer, team and labels, filters and the command menu, Insights, guest sessions across tabs, every state, touch-target sizes, reduced motion, interaction polish (computed easing, transform origins, press feedback), rough use (double clicks, bursts of opening and closing), and accessibility (a keyboard-only run, what a screen reader is told, measured contrast, and axe) |
 | Build | `npm run build` | Also fails if a secret key would be bundled, or a JavaScript chunk passes 500 kB |
-| Isolation | See [`supabase/README.md`](supabase/README.md) | Twelve checks that two guests cannot see or change each other's data |
+| Isolation | See [`supabase/README.md`](supabase/README.md) | Twenty-five checks that two guests cannot see or change each other's data, and that the grants, history triggers and description cap hold |
 
 The end-to-end suite needs no Supabase project and no network: Supabase is mocked. CI runs all of the above except Isolation.
 
@@ -240,7 +241,7 @@ The short version. Each is explained in [`docs/decisions.md`](docs/decisions.md)
 ## Known limits and next steps
 
 - **A board lives with its browser session.** Clearing site data or switching device starts a new, empty board. Supabase supports linking an email to an anonymous user, which would be the first thing to add.
-- **Some actions leave no history.** The activity timeline records creating a task, status changes, edits to the title, description, priority, and due date, assignees, labels, and adding, checking, and removing subtasks. It does not record renaming or reordering a subtask, comments, reordering a card within its column, or renaming, recoloring, or deleting a member or label.
+- **Some actions leave no history.** The activity timeline records creating a task, status changes, edits to the title, description, priority, and due date, assignees, labels (including a member or label deleted from the board), and adding, renaming, checking, and removing subtasks. It does not record reordering a subtask or a card within its column, comments (each shows in the timeline on its own), or renaming or recoloring a member or label.
 - **No CAPTCHA on guest sign-in.** A first visit stays one step, and Supabase's rate limit is the only guard against scripted sign-ups.
 - **A rejected stored session starts over.** If Supabase no longer accepts the session stored in the browser, the app starts a new guest with an empty board without asking.
 - **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterwards, as the old guest, into that guest's own board.

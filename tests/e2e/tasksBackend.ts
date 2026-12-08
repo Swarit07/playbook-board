@@ -85,6 +85,21 @@ const isTimeline = (table: Table): table is TimelineTable => table in TIMELINE;
 /** The database's length checks, on the trimmed text, in code points. */
 const TEXT_CHECK = { subtasks: ["title", 200], comments: ["body", 4000] } as const;
 
+/** Since 0002: a new or changed description is at most this many code points, untrimmed. */
+const DESCRIPTION_CAP = 4000;
+
+/** Since 0002: the only columns a guest may send to subtasks and comments. */
+const GRANTED = {
+  subtasks: {
+    POST: ["id", "task_id", "title", "position"],
+    PATCH: ["title", "is_done", "position"],
+  },
+  comments: { POST: ["id", "task_id", "body"], PATCH: [] },
+} as const;
+
+const describedTooLong = (before: string | null | undefined, after: unknown) =>
+  typeof after === "string" && after !== before && Array.from(after).length > DESCRIPTION_CAP;
+
 const NAMED = { team_members: "members", labels: "labels" } as const;
 const JOINS = {
   task_assignees: { rows: "assignees", ref: "member_id", refers: "team_members" },
@@ -127,8 +142,16 @@ export class TasksBackend {
    * `POST <n> rows` for a multi-row insert, or `DELETE <id>`.
    */
   writes: string[] = [];
+  /** Subtask and comment writes refused by the column grants. Must stay empty. */
+  refusedColumns: string[] = [];
   /** REST requests that arrived without a guest's token. Must stay empty. */
   unauthenticated: string[] = [];
+  /**
+   * Which schema the fake behaves like. "0002" (the default): subtask and comment column grants,
+   * the description cap, subtask renames and named removals when a member or label is deleted
+   * are in the history. "0001": none of that, as before the second migration.
+   */
+  schema: "0001" | "0002" = "0002";
 
   #failWrites: { status: number; times: number; after: number } | null = null;
   #failLoads: { status: number; times: number } | null = null;
@@ -368,16 +391,27 @@ export class TasksBackend {
       return;
     }
     if (row) {
+      const links = Object.entries(JOINS)
+        .filter(([, join]) => join.refers === table)
+        .map(([joinTable, join]) => ({
+          joinTable: joinTable as keyof typeof JOINS,
+          join,
+          gone: this[join.rows].filter((r) => r.ref_id === row.id),
+        }));
+      // Since 0002 a BEFORE DELETE trigger records the removal from each task, by name, while
+      // the row still exists.
+      if (this.schema === "0002") {
+        for (const { joinTable, gone } of links) {
+          for (const link of gone) this.#logJoin(joinTable, "removed", link);
+        }
+      }
       list.splice(list.indexOf(row), 1);
       // The database's cascade: the row leaves every task. Each link's trigger runs after the
-      // row itself is gone, so its history names no one.
-      for (const [joinTable, join] of Object.entries(JOINS)) {
-        if (join.refers === table) {
-          const gone = this[join.rows].filter((r) => r.ref_id === row.id);
-          this[join.rows] = this[join.rows].filter((r) => r.ref_id !== row.id);
-          for (const link of gone) {
-            this.#logJoin(joinTable as keyof typeof JOINS, "removed", link);
-          }
+      // row itself is gone: before 0002 its history names no one; since, it records nothing.
+      for (const { joinTable, join, gone } of links) {
+        this[join.rows] = this[join.rows].filter((r) => r.ref_id !== row.id);
+        if (this.schema === "0001") {
+          for (const link of gone) this.#logJoin(joinTable, "removed", link);
         }
       }
       this.writes.push(`DELETE ${table} ${row.id}`);
@@ -502,6 +536,10 @@ export class TasksBackend {
       await route.fulfill({ status: 409, json: { code: "23505", message: "raw server text" } });
       return;
     }
+    if (this.schema === "0002" && describedTooLong(null, body.description)) {
+      await route.fulfill({ status: 400, json: { code: "23514", message: "raw server text" } });
+      return;
+    }
     const row = this.#insert({ ...body, user_id: userId } as SeedTask);
     this.writes.push(`POST ${row.id}`);
     await route.fulfill({ status: 201, json: row });
@@ -513,6 +551,10 @@ export class TasksBackend {
       await route.fulfill({ status: 409, json: { code: "23505", message: "raw server text" } });
       return;
     }
+    if (this.schema === "0002" && body.some((task) => describedTooLong(null, task.description))) {
+      await route.fulfill({ status: 400, json: { code: "23514", message: "raw server text" } });
+      return;
+    }
     const rows = body.map((task) => this.#insert({ ...task, user_id: userId } as SeedTask));
     this.writes.push(`POST ${String(rows.length)} rows`);
     await route.fulfill({ status: 201, json: rows.map((row) => pick(row, url)) });
@@ -522,6 +564,10 @@ export class TasksBackend {
     const id = equals(url, "id");
     const body = route.request().postDataJSON() as Partial<TaskRow>;
     const row = this.rows.find((r) => r.id === id && owns(r, userId));
+    if (row && this.schema === "0002" && describedTooLong(row.description, body.description)) {
+      await route.fulfill({ status: 400, json: { code: "23514", message: "raw server text" } });
+      return;
+    }
     if (row) {
       const before = { ...row };
       Object.assign(row, body, { updated_at: new Date().toISOString() });
@@ -627,6 +673,23 @@ export class TasksBackend {
       await route.fulfill({ status, json: { code, message: "raw server text" } });
     };
     const returning = url.searchParams.has("select");
+    if (this.schema === "0002") {
+      // Column grants: a column the guest may not send, or any comment update or delete, is a
+      // permission error before anything else is checked.
+      const allowed: readonly string[] =
+        method === "POST" || method === "PATCH" ? GRANTED[table][method] : [];
+      const sent =
+        method === "POST" || method === "PATCH"
+          ? Object.keys(route.request().postDataJSON() as Record<string, unknown>)
+          : [];
+      const refused =
+        (table === "comments" && method !== "POST") || sent.some((key) => !allowed.includes(key));
+      if (refused) {
+        this.refusedColumns.push(`${method} ${table} ${sent.join(",")}`);
+        await refuse(403, "42501");
+        return;
+      }
+    }
     if (method === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       const [column, max] = TEXT_CHECK[table];
@@ -686,8 +749,11 @@ export class TasksBackend {
         }
       }
       if (row) {
-        const wasDone = row.is_done;
+        const { title: oldTitle, is_done: wasDone } = row;
         Object.assign(row, body);
+        if (this.schema === "0002" && row.title !== oldTitle) {
+          this.#log(row.task_id, row.user_id, "subtask_renamed", { from: oldTitle, to: row.title });
+        }
         if (row.is_done !== wasDone) {
           this.#log(
             row.task_id,

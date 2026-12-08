@@ -210,6 +210,7 @@ export const test = base.extend<{ auth: AuthBackend; tasks: TasksBackend }>({
       await use(auth);
       expect(auth.unmocked, "requests that left the machine").toEqual([]);
       expect(tasks.unauthenticated, "REST requests made without a guest session").toEqual([]);
+      expect(tasks.refusedColumns, "writes the column grants refuse").toEqual([]);
     },
     { auto: true },
   ],

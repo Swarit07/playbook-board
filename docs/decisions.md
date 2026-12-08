@@ -81,6 +81,18 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Cost.** This would not scale to very large boards. Pagination or server-side search would be the change.
 **Filters.** The filters live in the URL beside the open task, so a reload or a shared link restores the view. The two quick filters leave Done tasks out, as the mockup does: they point at work still to do. "Due this week" runs from today to Saturday, since weeks run Sunday to Saturday, as the date picker shows them. The summary line and the panes describe the whole board, not the filtered view, as the mockup's counts do; only the columns follow the filters. Each quick filter's count is that filter alone over the whole board, so the numbers hold still while the search or another filter changes. A drop while filtered lands directly below the card it was dropped under in the full column, and a new task the filters would hide stays on the board until its drawer closes.
 
+### D25. Descriptions capped at 4000 characters by a trigger
+
+**Context.** Descriptions had no length limit in the database or the app. Guests may already have longer ones saved.
+**Decision.** 4000 characters, the same as a comment body, the longest prose the app accepts. A `before insert or update of description` trigger refuses only a description that is new or changed and over the cap, rather than a check constraint, which Postgres re-checks on every update of the row even when added `not valid`. The browser counts the same way, code points of the text as sent, untrimmed, and keeps an over-long edit in the field with the reason under it. A description saved before the cap shows in full and stays editable.
+**Cost.** A rule that lives in a function rather than in the table's definition, and older rows that may stay longer than the cap until their description is next changed.
+
+### D26. What the activity timeline records
+
+**Context.** Every change to a task should show in its history, without noise.
+**Decision.** Recorded: changes to a task's fields, its assignees and labels (including a member or label deleted from the board, by name), and adding, renaming, checking and removing subtasks. Not recorded: reordering a card within its column or a subtask within its task, comments, which already show in the timeline, and adding, renaming or recoloring a member or label, which changes no task. A client shows a kind it does not know as "Updated the task", so the database can add a kind before the client that names it is deployed.
+**Cost.** Reorders leave no trace in a task's history.
+
 ## Product
 
 ### D13. No sign-in gate

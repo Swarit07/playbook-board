@@ -48,6 +48,12 @@ describe("describeActivity", () => {
     ["subtask_checked", { title: "Outline" }, "Checked off “Outline”"],
     ["subtask_unchecked", { title: "Outline" }, "Unchecked “Outline”"],
     ["subtask_removed", { title: "Outline" }, "Removed the subtask “Outline”"],
+    [
+      "subtask_renamed",
+      { from: "Outline", to: "Draft" },
+      "Renamed the subtask “Outline” to “Draft”",
+    ],
+    ["subtask_renamed", { from: "Outline" }, "Renamed a subtask"],
   ])("%s %j → %s", (kind, detail, expected) => {
     expect(say(kind, detail)).toBe(expected);
   });
@@ -68,6 +74,7 @@ describe("describeActivity", () => {
       "subtask_checked",
       "subtask_unchecked",
       "subtask_removed",
+      "subtask_renamed",
     ];
     for (const kind of kinds) expect(say(kind, {})).not.toBe("Updated the task");
   });
