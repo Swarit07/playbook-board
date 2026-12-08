@@ -25,6 +25,19 @@ function advance(ms: number) {
   });
 }
 
+/**
+ * The toast has closed: it is gone, or fading out, silent and out of reach, on its way. Its fade
+ * is checked in its own test below.
+ */
+function expectClosed(text: string) {
+  const element = screen.queryByText(text);
+  if (element === null) return;
+  const leaving = element.closest("[data-leaving]");
+  expect(leaving, `"${text}" is still showing`).not.toBeNull();
+  expect(leaving).toHaveAttribute("aria-hidden", "true");
+  expect(leaving).toHaveAttribute("inert");
+}
+
 describe("Toaster", () => {
   it("announces success politely and errors assertively", () => {
     render(<Toaster />);
@@ -59,7 +72,7 @@ describe("Toaster", () => {
     advance(4499);
     expect(screen.getByText("Saved.")).toBeInTheDocument();
     advance(1);
-    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    expectClosed("Saved.");
   });
 
   it("pauses while hovered and resumes with the time that was left", () => {
@@ -78,7 +91,7 @@ describe("Toaster", () => {
     advance(1499);
     expect(screen.getByText("Saved.")).toBeInTheDocument();
     advance(1);
-    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    expectClosed("Saved.");
   });
 
   it("pauses while focus is inside it", () => {
@@ -99,7 +112,7 @@ describe("Toaster", () => {
       retry.blur();
     });
     advance(TOAST_DURATION_MS);
-    expect(screen.queryByText("Failed.")).not.toBeInTheDocument();
+    expectClosed("Failed.");
   });
 
   it("runs Retry once and closes the toast", () => {
@@ -112,7 +125,7 @@ describe("Toaster", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(onAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Failed.")).not.toBeInTheDocument();
+    expectClosed("Failed.");
   });
 
   it("can be dismissed with a named button", () => {
@@ -123,6 +136,20 @@ describe("Toaster", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
 
+    expectClosed("Saved.");
+  });
+
+  it("fades out once closed, silent and inert, then leaves the page", () => {
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "success", message: "Saved." });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    const leaving = screen.getByText("Saved.").closest("[data-leaving]");
+    expect(leaving).not.toBeNull();
+    expect(leaving).not.toHaveAttribute("role");
+    expect(screen.queryByRole("status")).toBeNull();
+    advance(200);
     expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
   });
 
@@ -132,7 +159,7 @@ describe("Toaster", () => {
       for (const n of [1, 2, 3, 4]) showToast({ tone: "success", message: `Toast ${String(n)}` });
     });
 
-    expect(screen.queryByText("Toast 1")).not.toBeInTheDocument();
+    expectClosed("Toast 1");
     expect(screen.getAllByRole("status")).toHaveLength(3);
   });
 });
@@ -153,11 +180,11 @@ describe("the Undo toast", () => {
       showToast({ tone: "success", message: "Saved." });
     });
     advance(TOAST_DURATION_MS);
-    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    expectClosed("Saved.");
     advance(UNDO_TOAST_DURATION_MS - TOAST_DURATION_MS - 1);
     expect(screen.getByText("Task deleted.")).toBeInTheDocument();
     advance(1);
-    expect(screen.queryByText("Task deleted.")).not.toBeInTheDocument();
+    expectClosed("Task deleted.");
   });
 
   it("names its shortcut on the Undo button", () => {
@@ -173,7 +200,7 @@ describe("the Undo toast", () => {
     const onAction = showUndo();
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     expect(onAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Task deleted.")).not.toBeInTheDocument();
+    expectClosed("Task deleted.");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(onAction).toHaveBeenCalledTimes(1);
   });
