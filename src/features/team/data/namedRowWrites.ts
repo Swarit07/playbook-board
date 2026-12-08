@@ -211,7 +211,8 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
               rows?.map((row) => (row.id === rowId ? { ...row, ...pick(server, now) } : row)),
             );
           },
-          changed: () => {
+          changed: (fields) => {
+            if (!fields.some(isStill)) return;
             reportSaveFailure(client, {
               message: CHANGED_ELSEWHERE,
               retry: null,

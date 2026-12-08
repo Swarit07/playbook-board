@@ -255,6 +255,30 @@ describe("a task field's Retry reads the task first", () => {
     expectChangedNotice(view);
   });
 
+  it("says nothing of a field edited again while the read was out, and sends only the new edit", async () => {
+    const view = await render();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await failThenRetry(view, "tasks", rename(view), () => {
+      taskRow().title = "Their title";
+      server.state.intercept = (call) =>
+        call.table === "tasks" && call.op === "select" ? held.then(() => undefined) : undefined;
+    });
+    act(() => {
+      view.result.current.update({ id: TASK, patch: { title: "Newer" } });
+    });
+    release();
+    await settled();
+
+    expect(updates(server.calls, "tasks").map((call) => call.values)).toEqual([{ title: "Newer" }]);
+    expect(taskRow().title).toBe("Newer");
+    expect(shownTask()?.title).toBe("Newer");
+    expect(errorToast(view.result.current.toasts)).toBeUndefined();
+  });
+
   it("says the task no longer exists when it was deleted elsewhere", async () => {
     const view = await render();
 

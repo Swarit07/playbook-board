@@ -306,6 +306,7 @@ export function useSubtaskWrites(): SubtaskWrites {
             if (latest()) setField(client, subtaskId, { field, value: server[field] } as Edit);
           },
           changed: () => {
+            if (!latest()) return;
             reportSaveFailure(client, {
               message: CHANGED_ELSEWHERE,
               retry: null,
@@ -440,6 +441,7 @@ export function useSubtaskWrites(): SubtaskWrites {
             });
           },
           changed: () => {
+            if (!latest(subtaskId)) return;
             reportSaveFailure(client, {
               message: CHANGED_ELSEWHERE,
               retry: null,

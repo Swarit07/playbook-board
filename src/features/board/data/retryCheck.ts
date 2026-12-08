@@ -24,8 +24,11 @@ export interface RetryCheck<F extends string, V extends Values<F> = Values<F>> {
   send: (fields: F[]) => void;
   /** Shows the server's values of these fields, under the same checks. */
   show: (server: V, fields: F[]) => void;
-  /** Says that some field was changed elsewhere: a notice, with no Retry. */
-  changed: () => void;
+  /**
+   * Says that these fields were changed elsewhere: a notice, with no Retry, unless this tab has
+   * edited them again since, which the caller checks.
+   */
+  changed: (fields: F[]) => void;
   /** The row is gone: the write's own "no longer exists" path. */
   gone: () => void;
   /** The read failed: nothing is sent, and the failure is said again with its Retry. */
@@ -59,5 +62,5 @@ export async function retryAfterCheck<F extends string, V extends Values<F> = Va
   const changed = other.filter((field) => row[field] !== check.to[field]);
   if (other.length > 0) check.show(row, other);
   if (same.length > 0) check.send(same);
-  if (changed.length > 0) check.changed();
+  if (changed.length > 0) check.changed(changed);
 }

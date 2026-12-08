@@ -110,7 +110,8 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
               rows?.map((task) => (task.id === id ? { ...task, ...pick(server, now) } : task)),
             );
           },
-          changed: () => {
+          changed: (fields) => {
+            if (!fields.some(isStill)) return;
             reportSaveFailure(client, { message: CHANGED_ELSEWHERE, retry: null, spot });
           },
           gone: () => {
