@@ -200,19 +200,26 @@ test("every control in the task drawer and its popovers is a touch-sized target"
   await expectTouchSized(page, "the drawer's foot");
 
   await drawer.getByRole("button", { name: /^Status:/ }).click();
-  await expect(page.getByRole("menu", { name: "Status" })).toBeVisible();
+  const menu = page.getByRole("menu", { name: "Status" });
+  await expect(menu).toBeVisible();
   await expectTouchSized(page, "the status menu");
   await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
 
   await drawer.getByRole("button", { name: /^Due date/ }).click();
-  await expect(page.getByRole("dialog", { name: "Choose a due date" })).toBeVisible();
+  const calendar = page.getByRole("dialog", { name: "Choose a due date" });
+  await expect(calendar).toBeVisible();
   await expectTouchSized(page, "the date popover");
   await page.keyboard.press("Escape");
+  await expect(calendar).toBeHidden();
 
   await drawer.getByRole("combobox", { name: /^Assignees:/ }).click();
-  await expect(page.getByRole("combobox", { name: "Search assignees" })).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Search assignees" });
+  // Escape reaches the picker only once its search holds focus.
+  await expect(search).toBeFocused();
   await expectTouchSized(page, "the assignee picker");
   await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
 
   await drawer.getByRole("button", { name: "Edit labels" }).click();
   await expect(page.getByRole("dialog", { name: /labels/i })).toBeVisible();
