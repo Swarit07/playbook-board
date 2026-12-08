@@ -467,13 +467,92 @@ describe("SessionGate after a guest ends a session", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Guest session changed");
   });
 
-  it("treats a restored page as ended when the mark is there", async () => {
+  const restore = () =>
+    act(async () => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+  it("treats a restored page as ended when the mark is there and no session is", async () => {
+    const auth = await liveBoard();
+    markSessionEnded();
+    auth.getSession.mockResolvedValue(ok(null));
+
+    await restore();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest session ended");
+  });
+
+  it("keeps a restored page whose own guest is still stored beside a stale mark", async () => {
     await liveBoard();
     markSessionEnded();
 
-    act(() => {
-      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await restore();
+
+    expect(screen.getByText("Board ready")).toBeInTheDocument();
+  });
+
+  /** The gate's own read finds the guest; every read after it finds `later`. */
+  function endsAfterTheGateRead(later: () => AuthResult) {
+    const auth = makeAuth();
+    let reads = 0;
+    auth.getSession.mockImplementation(() => {
+      reads += 1;
+      return Promise.resolve(reads === 1 ? ok(session) : later());
     });
+    withClient(auth);
+    return auth;
+  }
+
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+  it("leaves at mount when the session ended between the gate's read and the board", async () => {
+    endsAfterTheGateRead(() => {
+      // The other tab signs out and writes the mark; this tab is not told by any event.
+      markSessionEnded();
+      return ok(null);
+    });
+
+    renderGate();
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest session ended");
+    expect(screen.queryByText("Board ready")).not.toBeInTheDocument();
+  });
+
+  it("leaves at mount when another guest is stored by the time the board mounts", async () => {
+    endsAfterTheGateRead(() => ok(otherGuest));
+
+    renderGate();
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest session changed");
+  });
+
+  it("keeps the board at mount when no session is stored but nothing was ended", async () => {
+    endsAfterTheGateRead(() => ok(null));
+
+    renderGate();
+    await settle();
+
+    expect(screen.getByText("Board ready")).toBeInTheDocument();
+  });
+
+  it("hears a mark written while the mount check is still reading", async () => {
+    const auth = makeAuth();
+    let reads = 0;
+    auth.getSession.mockImplementation(() => {
+      reads += 1;
+      return reads === 1 ? Promise.resolve(ok(session)) : new Promise(() => undefined);
+    });
+    withClient(auth);
+    renderGate();
+    expect(await screen.findByText("Board ready")).toBeInTheDocument();
+
+    otherTabMarks();
 
     expect(screen.getByRole("alert")).toHaveTextContent("Guest session ended");
   });
