@@ -157,6 +157,14 @@ describe("FilterBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(onClear).toHaveBeenCalledTimes(1);
   });
+
+  it("moves focus to the title filter when Clear takes itself away", () => {
+    renderBar({ ...NO_FILTERS, text: "notes" });
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.getByRole("searchbox", { name: "Filter by title" })).toHaveFocus();
+  });
 });
 
 describe("FilterBar tasks from a quick answer", () => {

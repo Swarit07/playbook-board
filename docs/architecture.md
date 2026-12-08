@@ -119,7 +119,7 @@ Errors are never swallowed and never shown as raw database messages.
 - Fonts are self-hosted and preloaded. No layout shift on load.
 - The glyph background is one canvas with `pointer-events: none`, paused when the tab is hidden, and a single static frame under reduced motion. If dragging drops below 60 frames per second, lower the background's frame rate first.
 - `backdrop-filter` is limited to panes and floating layers. Cards are solid.
-- Routes are code-split, so the Insights page does not weigh on the board.
+- Routes are code-split, so the Insights page does not weigh on the board. React, the router, Supabase and zod each have their own chunk (`vite.config.ts`), which keeps the entry near 220 kB and lets them stay cached across releases.
 
 ## 8. Testing strategy
 
@@ -127,10 +127,13 @@ Errors are never swallowed and never shown as raw database messages.
 | --- | --- | --- |
 | Database | `supabase/tests/isolation.sql` | Guests cannot read or change each other's data, the activity log cannot be written by a client, anonymous-key requests with no session get nothing |
 | Logic | Vitest | Position math, due-date urgency, filter predicates, quick answers |
-| App | Playwright | First visit creates a session and shows the board, create, drag, refresh and the change persisted, keyboard move, a failed save rolls back, phone viewport |
-| Accessibility | axe via Playwright | No serious violations on the board and the drawer |
+| App | Playwright, on desktop, phone (Pixel 7) and tablet (768 × 1024 with touch) | First visit creates a session and shows the board, create, drag, refresh and the change persisted, keyboard move, a failed save rolls back, touch targets, no sideways scrolling, reduced motion, the mockup's measured values |
+| Keyboard | Playwright, `keyboard.spec.ts` | The whole app from a first visit to a new guest by keys alone, with focus checked after every step: where it is, that it is drawn, and that nothing covers it |
+| Screen reader | Playwright, `screenReader.spec.ts` | In create, move and comment, every control has a role and a name, dialogs are named, nothing hidden is focusable, and each result is announced once |
+| Contrast | Playwright, `contrast.spec.ts` | Every text and essential-icon colour clears 4.5:1 or 3:1 over the darkest and lightest backdrop (design system section 9) |
+| Accessibility | axe via Playwright | Not yet in the suite: it needs a new dependency |
 
-The end-to-end suite needs no Supabase project and no network. Playwright builds the app with fake settings (a reserved `.test` domain and a fake publishable key), and `tests/e2e/fixtures.ts` answers the Supabase endpoints the tests use. Any request it does not answer fails the test.
+CI runs typecheck, lint, the unit tests, the build and the whole end-to-end suite on Chromium, and keeps the report when a run fails. The end-to-end suite needs no Supabase project and no network. Playwright builds the app with fake settings (a reserved `.test` domain and a fake publishable key), and `tests/e2e/fixtures.ts` answers the Supabase endpoints the tests use. Any request it does not answer fails the test.
 
 ## 9. Deployment
 

@@ -151,7 +151,35 @@ Target: WCAG 2.2 AA.
 | Motion | Reduced motion is honored everywhere |
 | Forms | Visible labels, errors tied to their field, nothing cleared on error |
 
-Checked with axe in the end-to-end tests and by hand with a keyboard and a screen reader.
+### Measured contrast
+
+`tests/e2e/contrast.spec.ts` measures every text and essential-icon colour against every surface it can sit on, as the browser resolves the tokens, and fails below the bars above. Glass is composited over the darkest backdrop, the bare canvas, and the lightest, the canvas under the densest glyph lit as far as `--glyph-lit-max` allows, averaged over its cell as the glass's blur averages it. Each row is a colour's lowest ratio and where it occurs. To rewrite the table, run the spec with `CONTRAST_TABLE=<file>` set.
+
+Lightest backdrop: `#202224`, the canvas under "▒" (21% of its cell) lit to 0.55. Darkest: `#060708`. Glass is the lower of the two; each ratio is the worst over both backdrops and, for `--pane`, both gradient stops.
+
+| Colour | Use | Needs | Lowest | On |
+| --- | --- | --- | --- | --- |
+| `--text-1` | Primary text | 4.5 | 11.34 | `--control-selected` |
+| `--text-description` | Description text | 4.5 | 12.12 | `--card-hover` |
+| `--text-2` | Secondary text | 4.5 | 6.86 | `--card-hover` |
+| `--text-3` | Hints, counts, placeholders | 4.5 | 5.01 | `--card-hover` |
+| `--accent` | Links, active filter text | 4.5 | 8.36 | `--card-hover` |
+| `--danger` | Overdue, urgent, errors | 4.5 | 5.57 | `--card-hover` |
+| `--warning` | Due today and soon | 4.5 | 8.76 | `--card-hover` |
+| `--success` | Done, confirmations | 4.5 | 7.89 | `--card-hover` |
+| `--accent-ink` | Primary button | 4.5 | 10.11 | `--accent` |
+| `--label-violet-ink` | Label tag | 4.5 | 4.99 | `--label-violet` |
+| `--label-gray-ink` | Label tag | 4.5 | 9.93 | `--label-gray` |
+| `--label-orange-ink` | Label tag | 4.5 | 6.32 | `--label-orange` |
+| `--label-green-ink` | Label tag | 4.5 | 14.94 | `--label-green` |
+| `--label-amber-ink` | Label tag | 4.5 | 11.36 | `--label-amber` |
+| `--label-blue-ink` | Label tag | 4.5 | 10.83 | `--label-blue` |
+| `--accent` | Focus ring | 3 | 6.99 | `--control-selected` |
+| `--priority-bar` | Lit priority bars | 3 | 11.34 | `--control-selected` |
+| `--danger` | Urgent bars, overdue icon | 3 | 4.66 | `--control-selected` |
+| `--warning` | Due-soon icon | 3 | 7.33 | `--control-selected` |
+
+The keyboard path, the screen reader's view of create, move and comment, and contrast are checked in the end-to-end suite (`docs/architecture.md` section 8). axe and a pass with a real screen reader are still to come.
 
 ## 10. Writing
 
