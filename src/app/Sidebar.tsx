@@ -56,7 +56,7 @@ export function Sidebar({
       }}
       className={[
         "z-30 flex flex-none flex-col gap-4 overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-2.5",
-        "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-(--sidebar-width-phone) max-md:transition-transform max-md:duration-(--duration-drawer) max-md:ease-out",
+        "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-(--sidebar-width-phone) max-md:transition-transform max-md:duration-(--duration-sidebar) max-md:ease-out",
         "md:sticky md:top-0 md:h-dvh md:transition-[width] md:duration-(--duration-sidebar) md:ease-out",
         collapsed ? "md:w-(--sidebar-width-collapsed)" : "md:w-(--sidebar-width)",
         hidden ? "max-md:-translate-x-[105%]" : "",

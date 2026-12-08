@@ -117,6 +117,17 @@ test.describe("with reduced motion", () => {
     await expect(page.locator("[data-edge-lit]")).toHaveCount(0);
   });
 
+  test("the phone sidebar opens and closes without sliding", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 768, "the phone layout");
+    await page.goto("/");
+    await expect(column(page, "To Do")).toBeVisible();
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    expect(seconds(await styleOf(sidebar, "transition-duration"))).toBe(0);
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(sidebar).toBeInViewport();
+    expect(seconds(await styleOf(sidebar, "transition-duration"))).toBe(0);
+  });
+
   test("Insights widgets fade in without rising, and bars appear at full size", async ({
     page,
   }) => {
