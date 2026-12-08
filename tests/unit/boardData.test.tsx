@@ -1004,9 +1004,11 @@ describe("a failed edit's Retry", () => {
     act(() => {
       result.current.update({ id: ID.a, patch: { priority: "urgent" } });
     });
-    await screen.findByRole("alert");
+    const toast = await screen.findByText("Could not save the change. Retry in a moment.");
     expect(result.current.error?.message).toBe("Could not save the change. Retry in a moment.");
     expect(result.current.other).toBeNull();
+    // The drawer says it, so the toast is shown without being announced a second time.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     act(() => {
       result.current.error?.onRetry?.();
@@ -1018,7 +1020,7 @@ describe("a failed edit's Retry", () => {
     });
     expect(result.current.error).toBeNull();
     await waitFor(() => {
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(toast).not.toBeInTheDocument();
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(handlers.update).toHaveBeenCalledTimes(2);

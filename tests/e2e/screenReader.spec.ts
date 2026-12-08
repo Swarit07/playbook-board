@@ -153,9 +153,6 @@ test("commenting: named controls, focus kept in the drawer, and the comment said
 });
 
 test("a failed save in the drawer is alerted once", async ({ page, tasks }) => {
-  // Known: the error toast and the drawer's own alert both say it, so it is heard twice.
-  // Remove this line once one of them is the only alert.
-  test.fail();
   await cardTitle(page, "Draft release notes").click();
   const drawer = page.getByRole("dialog", { name: "Draft release notes" });
   tasks.failNextWrite();

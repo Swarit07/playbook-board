@@ -21,6 +21,8 @@ export interface Toast {
   tone: ToastTone;
   message: string;
   action?: ToastAction;
+  /** Shown but not announced, because a live region on screen already says it. */
+  quiet?: boolean;
 }
 
 /** An Undo toast: it lasts longer, and Ctrl or Cmd+Z runs it. */
