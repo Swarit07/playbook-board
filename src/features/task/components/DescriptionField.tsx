@@ -49,7 +49,7 @@ export function DescriptionField({ description, onCommit }: DescriptionFieldProp
             setBaseline(next);
             onCommit(next);
           }}
-          className="resize-none rounded-(--radius-field) border border-transparent min-h-(--description-min-height) bg-(--well-description) px-3 py-2.5 font-[inherit] text-body leading-(--leading-description) text-(--text-description) [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none"
+          className="resize-none rounded-(--radius-field) border border-transparent min-h-(--description-min-height) bg-(--well-description) px-3 py-2.5 font-[inherit] text-body leading-(--leading-description) text-(--text-description) [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid"
         />
       </label>
       <FieldError id={errorId} message={unsavable ? UNSAVABLE_TEXT : null} />

@@ -153,7 +153,7 @@ export function MultiPicker<T extends PickerEntry>({
             <Combobox.Input
               aria-label={`Search ${label.toLocaleLowerCase()}`}
               placeholder={searchPlaceholder}
-              className="h-(--control-height) w-full min-w-0 pointer-coarse:h-(--target-touch) rounded-control border border-transparent bg-well px-2.5 font-[inherit] text-control text-fg-1 placeholder:text-fg-3 focus:border-(--accent-tint-ring) focus:outline-none"
+              className="h-(--control-height) w-full min-w-0 pointer-coarse:h-(--target-touch) rounded-control border border-transparent bg-well px-2.5 font-[inherit] text-control text-fg-1 placeholder:text-fg-3 outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid"
             />
             {entries.length === 0 && !trimmed && (
               <p className="m-0 px-2.5 py-2 text-meta text-fg-2">{emptyText}</p>

@@ -180,7 +180,7 @@ export function CommentComposer({
             setUnsavable(false);
           }}
           onKeyDown={onKeyDown}
-          className="max-h-40 resize-none rounded-(--radius-field) border border-transparent bg-well px-3 py-2 font-[inherit] text-body leading-(--leading-description) text-fg-1 [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none aria-invalid:border-danger"
+          className="max-h-40 resize-none rounded-(--radius-field) border border-transparent bg-well px-3 py-2 font-[inherit] text-body leading-(--leading-description) text-fg-1 [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid aria-invalid:border-danger"
         />
       </label>
       <FieldError

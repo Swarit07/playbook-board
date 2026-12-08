@@ -32,22 +32,15 @@ async function focusShown(page: Page) {
   return page.evaluate(() => {
     const element = document.activeElement;
     if (!(element instanceof HTMLElement) || element === document.body) return { kind: "none" };
-    const probe = document.createElement("div");
-    probe.style.color = "var(--accent-tint-ring)";
-    document.body.append(probe);
-    const fieldEdge = getComputedStyle(probe).color;
-    probe.remove();
     const ring = (style: CSSStyleDeclaration) =>
       style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
 
     let kind = "";
     if (ring(getComputedStyle(element))) kind = "ring";
     else if (ring(getComputedStyle(element, "::after"))) kind = "ring";
-    else if (getComputedStyle(element).borderTopColor === fieldEdge) kind = "field edge";
-    // A field inside a wrapper is ringed on the wrapper; older fields use a thinner edge there.
+    // A field inside a wrapper is ringed on the wrapper.
     for (let up = element.parentElement, depth = 0; !kind && up && depth < 3; depth += 1) {
       if (ring(getComputedStyle(up))) kind = "ring";
-      else if (getComputedStyle(up).boxShadow.includes(fieldEdge)) kind = "field edge";
       up = up.parentElement;
     }
     if (!kind) {
@@ -78,7 +71,7 @@ async function focusShown(page: Page) {
 }
 
 /** Focus is somewhere that can be seen, after the focused control went away. */
-async function expectFocusSomewhere(page: Page, kinds = /^(ring|field edge|highlight)$/) {
+async function expectFocusSomewhere(page: Page, kinds = /^(ring|highlight)$/) {
   // Polled: a drop or a closing layer may still be moving when the key is released.
   await expect
     .poll(() => focusShown(page), { message: "focus is drawn and in view" })
@@ -192,7 +185,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
       const trigger = drawer.getByRole("combobox", { name: `${picker}: none` });
       await expectFocus(page, trigger);
       await page.keyboard.press("ArrowDown");
-      await expectFocus(page, page.getByRole("combobox", { name: search }));
+      await expectRingedField(page, page.getByRole("combobox", { name: search }));
       // Nothing matches yet, so the one choice creates it. The picker stays open for more.
       await page.keyboard.type(name);
       await page.keyboard.press("ArrowDown");
@@ -203,7 +196,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     }
 
     await tabTo(page, field("Description"), { max: 3 });
-    await expectFocus(page, field("Description"));
+    await expectRingedField(page, field("Description"));
     await page.keyboard.type("Every step by keyboard.");
     await page.keyboard.press("Tab");
     await expectRingedField(page, field("New subtask"));
@@ -244,7 +237,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
   await test.step("a comment is sent and the drawer closes onto its card", async () => {
     const composer = field("Comment");
     await tabTo(page, composer, { max: 20 });
-    await expectFocus(page, composer);
+    await expectRingedField(page, composer);
     await page.keyboard.type("Checked every control by keyboard.");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(
