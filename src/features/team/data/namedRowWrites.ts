@@ -24,7 +24,12 @@ import {
   type JoinRow,
   type WriteCopy,
 } from "./writeSupport";
-import { CHANGED_ELSEWHERE, retryAfterCheck } from "../../board/data/retryCheck";
+import {
+  CHANGED_ELSEWHERE,
+  editChains,
+  retryAfterCheck,
+  type ChainedEdit,
+} from "../../board/data/retryCheck";
 import { reportSaveFailure } from "../../board/data/saveFailures";
 
 /** A member or a label: the same columns. */
@@ -90,6 +95,8 @@ interface EditRequest {
   patch: NamedRowPatch;
   attempts: Partial<Record<Field, number>>;
   previous: NamedRowPatch;
+  /** Each field's place in this tab's chain of unsettled edits of it, for a Retry's check. */
+  chains: Partial<Record<Field, ChainedEdit>>;
 }
 
 interface RemoveRequest {
@@ -112,6 +119,8 @@ export interface NamedRowWrites {
 }
 
 const editKey = (kind: string, id: string, field: Field) => `${kind}:${id}:${field}`;
+/** This tab's unsettled edits of each field, by edit key (see retryCheck.ts). */
+const chains = editChains();
 /** Where a failure from a task's drawer is said, and what a later write of it replaces. */
 const spotOf = (taskId: string | undefined, field: string) =>
   taskId === undefined ? undefined : { taskId, fields: [field] };
@@ -155,6 +164,7 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
     onMutate: async (request) => {
       for (const field of fieldsOf(request.patch)) {
         request.attempts[field] = nextAttempt(editKey(kind, request.rowId, field));
+        request.chains[field] = chains(editKey(kind, request.rowId, field));
       }
       if (request.taskId !== undefined) {
         const fields = fieldsOf(request.patch).map((f) => editKey(kind, request.rowId, f));
@@ -165,6 +175,7 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
         rows?.map((row) => {
           if (row.id !== request.rowId) return row;
           request.previous = pick(row, fieldsOf(request.patch));
+          for (const field of fieldsOf(request.patch)) request.chains[field]?.from(row[field]);
           return { ...row, ...request.patch };
         }),
       );
@@ -198,7 +209,7 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
         void retryAfterCheck<Field, Partial<Record<Field, string>>>({
           read: () => config.api.read(rowId),
           fields: still,
-          from: previous,
+          from: Object.fromEntries(still.map((f) => [f, request.chains[f]?.values() ?? []])),
           to: patch,
           send: (fields) => {
             const now = fields.filter(isStill);
@@ -233,7 +244,8 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       };
       reportFailure(client, which, error, isFinal(error) ? null : retry, spot);
     },
-    onSettled: () => {
+    onSettled: (_data, _error, request) => {
+      for (const chain of Object.values(request.chains)) chain.settle();
       releaseLists(client, [listKey, joinKey]);
     },
   });
@@ -341,7 +353,14 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
 }
 
 function editRequest(rowId: string, patch: NamedRowPatch, taskId?: string): EditRequest {
-  return { rowId, patch, attempts: {}, previous: {}, ...(taskId === undefined ? {} : { taskId }) };
+  return {
+    rowId,
+    patch,
+    attempts: {},
+    previous: {},
+    chains: {},
+    ...(taskId === undefined ? {} : { taskId }),
+  };
 }
 
 function removeRequest(rowId: string, taskId?: string): RemoveRequest {

@@ -7,7 +7,7 @@ import { TaskMissingError } from "./errors";
 import { isPendingDelete, noteUnsavedWhileHidden } from "./pendingDeletes";
 import { reportSaveFailure, saveFailures } from "./saveFailures";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
-import { CHANGED_ELSEWHERE, retryAfterCheck } from "./retryCheck";
+import { CHANGED_ELSEWHERE, editChains, retryAfterCheck, type ChainedEdit } from "./retryCheck";
 import { updateTaskInputSchema, type TaskPatch, type UpdateTaskInput } from "./schemas";
 import type { Task } from "./types";
 
@@ -23,12 +23,17 @@ interface UpdateRequest {
   /** Each field's edit count when this edit started, so a failure knows if it is out of date. */
   attempts: Partial<Record<Field, number>>;
   previous: Partial<Pick<Task, Field>>;
+  /** Each field's place in this tab's chain of unsettled edits of it, for a Retry's check. */
+  chains: Partial<Record<Field, ChainedEdit>>;
   /** Set when the failure path has already refetched the task list. */
   refetched: boolean;
 }
 
 /** How many times each field of each task has been edited: `<id>:<field>`. */
 const editCounts = new Map<string, number>();
+
+/** This tab's unsettled edits of each field, by `<id>:<field>` (see retryCheck.ts). */
+const chains = editChains();
 
 const fieldsOf = (patch: TaskPatch) => Object.keys(patch) as Field[];
 const countKey = (id: string, field: Field) => `${id}:${field}`;
@@ -58,12 +63,14 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
         const count = (editCounts.get(countKey(id, field)) ?? 0) + 1;
         editCounts.set(countKey(id, field), count);
         request.attempts[field] = count;
+        request.chains[field] = chains(countKey(id, field));
       }
       saveFailures(client).edited(id, fieldsOf(patch));
       return writeOptimistically(client, (tasks) =>
         tasks.map((task) => {
           if (task.id !== id) return task;
           request.previous = pick(task, fieldsOf(patch));
+          for (const field of fieldsOf(patch)) request.chains[field]?.from(task[field]);
           return { ...task, ...patch };
         }),
       );
@@ -97,7 +104,7 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
         void retryAfterCheck<Field>({
           read: () => readTaskFields(id),
           fields: still,
-          from: previous,
+          from: Object.fromEntries(still.map((f) => [f, request.chains[f]?.values() ?? []])),
           to: patch,
           send: (fields) => {
             const now = fields.filter(isStill);
@@ -132,7 +139,8 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
       // Offered in the toast and in the drawer; either one retries once and clears both.
       rollBack(client, { previous: restored }, error, "save", retry, spot);
     },
-    onSettled: (_data, _error, { id, refetched }) => {
+    onSettled: (_data, _error, { id, refetched, chains: chained }) => {
+      for (const chain of Object.values(chained)) chain.settle();
       invalidateAfter(client, id, refetched);
     },
   });
@@ -156,5 +164,5 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
 }
 
 function attempt(id: string, patch: TaskPatch): UpdateRequest {
-  return { id, patch, attempts: {}, previous: {}, refetched: false };
+  return { id, patch, attempts: {}, previous: {}, chains: {}, refetched: false };
 }

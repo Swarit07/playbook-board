@@ -130,7 +130,7 @@ export class TasksBackend {
   /** REST requests that arrived without a guest's token. Must stay empty. */
   unauthenticated: string[] = [];
 
-  #failNextWrite: number | null = null;
+  #failWrites: { status: number; times: number } | null = null;
   #failLoads: { status: number; times: number } | null = null;
   #failPeopleLoads: { status: number; times: number } | null = null;
   #holdNextWrite: Gate | null = null;
@@ -201,9 +201,9 @@ export class TasksBackend {
     this.#failPeopleLoads = { status, times };
   }
 
-  /** The next insert or update is refused with this status, and changes nothing. */
-  failNextWrite(status = 500): void {
-    this.#failNextWrite = status;
+  /** The next `times` inserts or updates are refused with this status, and change nothing. */
+  failNextWrite(status = 500, times = 1): void {
+    this.#failWrites = { status, times };
   }
 
   /** The next `times` list reads are refused with this status. */
@@ -261,10 +261,13 @@ export class TasksBackend {
     const hold = this.#holdNextWrite;
     this.#holdNextWrite = null;
     if (hold) await hold.released;
-    if (this.#failNextWrite !== null) {
-      const status = this.#failNextWrite;
-      this.#failNextWrite = null;
-      await route.fulfill({ status, json: { code: "", message: "raw server text" } });
+    const failing = this.#failWrites;
+    if (failing && failing.times > 0) {
+      failing.times -= 1;
+      await route.fulfill({
+        status: failing.status,
+        json: { code: "", message: "raw server text" },
+      });
       return;
     }
     if (table === "team_members" || table === "labels") {

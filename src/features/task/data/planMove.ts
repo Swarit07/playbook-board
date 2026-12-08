@@ -100,22 +100,23 @@ export interface Spot {
 }
 
 /**
- * Where row `id` sits in `saved`, the list as the server holds it, named against two spots this tab
- * knows: "from", before a move, and "to", where the move put it; otherwise "elsewhere". A row is at
- * a spot when it has that spot's number, or the same two neighbours there, counting only rows in
- * all three lists: a re-space keeps the order but not the numbers, and a row added or deleted
- * elsewhere, or a neighbour moved, does not move this row.
+ * Where row `id` sits in `saved`, the list as the server holds it, named against spots this tab
+ * knows: "to", where a move put it; "from", any spot it was moved from by this tab's chain of
+ * unsettled moves of it (see retryCheck.ts); otherwise "elsewhere". Neighbours count only rows in
+ * every list, so a row added or deleted elsewhere does not move this row. A row is at "to" only
+ * when it has that spot's neighbours: its number alone can land while the rest of a re-space
+ * failed. It is at a "from" spot with that spot's number (a neighbour moved, not this row) or its
+ * neighbours (a re-space elsewhere keeps the order but not the numbers).
  */
 export function savedPlace(
   saved: readonly Placed[],
   id: string,
-  from: Spot,
+  from: readonly Spot[],
   to: Spot,
 ): "from" | "to" | "elsewhere" {
   const savedOrder = orderOf(saved);
-  const known = new Set(
-    from.order.filter((row) => to.order.includes(row) && savedOrder.includes(row)),
-  );
+  const orders = [...from.map((spot) => spot.order), to.order];
+  const known = new Set(savedOrder.filter((row) => orders.every((order) => order.includes(row))));
   const neighbours = (order: readonly string[]) => {
     const kept = order.filter((row) => row === id || known.has(row));
     const index = kept.indexOf(id);
@@ -123,8 +124,8 @@ export function savedPlace(
   };
   const position = saved.find((row) => row.id === id)?.position;
   const now = neighbours(savedOrder);
-  const at = (spot: Spot) => position === spot.position || now === neighbours(spot.order);
-  if (at(from)) return "from";
-  if (at(to)) return "to";
+  const placed = (spot: Spot) => now === neighbours(spot.order);
+  if (placed(to)) return "to";
+  if (from.some((spot) => position === spot.position || placed(spot))) return "from";
   return "elsewhere";
 }

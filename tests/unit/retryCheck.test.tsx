@@ -595,3 +595,157 @@ describe.each([
     expect(errorToast(view.result.current.toasts)?.action?.label).toBe("Retry");
   });
 });
+
+describe("a Retry after a chain of this tab's own edits that all failed", () => {
+  /**
+   * Holds the first write to `table`, makes the second edit while it is out (so it starts from
+   * the first's unsaved value), fails both, then presses the Retry and returns what it sent.
+   */
+  async function chainThenRetry(view: View, table: string, first: () => void, second: () => void) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.state.intercept = (call) =>
+      writeTo(table)(call) ? held.then(() => failure(503)) : undefined;
+    act(first);
+    await settled();
+    act(second);
+    release();
+    await waitFor(() => {
+      expect(errorToast(view.result.current.toasts)?.action?.label).toBe("Retry");
+    });
+    await settled();
+    server.state.intercept = () => undefined;
+    server.calls.length = 0;
+    const toast = errorToast(view.result.current.toasts);
+    act(() => {
+      toast?.action?.onAction();
+      if (toast) dismissToast(toast.id);
+    });
+    await settled();
+    return [...server.calls];
+  }
+
+  const noNotice = (view: View) => {
+    expect(view.result.current.toasts.map((toast) => toast.message)).not.toContain(
+      CHANGED_ELSEWHERE,
+    );
+  };
+
+  it("sends a task's priority, chosen twice", async () => {
+    const view = await render();
+
+    const calls = await chainThenRetry(
+      view,
+      "tasks",
+      () => view.result.current.update({ id: TASK, patch: { priority: "high" } }),
+      () => view.result.current.update({ id: TASK, patch: { priority: "low" } }),
+    );
+
+    expect(updates(calls, "tasks").map((call) => call.values)).toEqual([{ priority: "low" }]);
+    expect(taskRow().priority).toBe("low");
+    noNotice(view);
+  });
+
+  it("sends a task's title, committed twice", async () => {
+    const view = await render();
+
+    const calls = await chainThenRetry(
+      view,
+      "tasks",
+      () => view.result.current.update({ id: TASK, patch: { title: "Draft" } }),
+      () => view.result.current.update({ id: TASK, patch: { title: "Final" } }),
+    );
+
+    expect(updates(calls, "tasks").map((call) => call.values)).toEqual([{ title: "Final" }]);
+    expect(taskRow().title).toBe("Final");
+    noNotice(view);
+  });
+
+  it("sends a label's color, picked twice from the drawer", async () => {
+    const view = await render();
+
+    const calls = await chainThenRetry(
+      view,
+      "labels",
+      () => view.result.current.labelWrites.recolor(LABEL, "green", TASK),
+      () => view.result.current.labelWrites.recolor(LABEL, "blue", TASK),
+    );
+
+    expect(updates(calls, "labels").map((call) => call.values)).toEqual([{ color: "blue" }]);
+    expect(server.db.labels[0]?.color).toBe("blue");
+    noNotice(view);
+  });
+
+  it("sends a subtask's title, renamed twice", async () => {
+    const view = await render();
+
+    const calls = await chainThenRetry(
+      view,
+      "subtasks",
+      () => view.result.current.subtaskWrites.rename(TASK, A, "Draft"),
+      () => view.result.current.subtaskWrites.rename(TASK, A, "Final"),
+    );
+
+    expect(updates(calls, "subtasks").map((call) => call.values)).toEqual([{ title: "Final" }]);
+    expect(subtaskRow(A)?.title).toBe("Final");
+    noNotice(view);
+  });
+
+  it("moves a subtask moved twice to where the second move put it", async () => {
+    const view = await render();
+
+    // C, last, goes between A and B, then to the top.
+    const calls = await chainThenRetry(
+      view,
+      "subtasks",
+      () => {
+        view.result.current.subtaskWrites.move(TASK, C, 1500);
+      },
+      () => {
+        view.result.current.subtaskWrites.move(TASK, C, 500);
+      },
+    );
+
+    expect(updates(calls, "subtasks")).toHaveLength(1);
+    const placed = [...server.db.subtasks].sort((a, b) => a.position - b.position);
+    expect(placed.map((row) => row.id)).toEqual([C, A, B]);
+    noNotice(view);
+  });
+
+  it("still says so when a value from outside the chain was saved elsewhere", async () => {
+    const view = await render();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.state.intercept = (call) =>
+      writeTo("tasks")(call) ? held.then(() => failure(503)) : undefined;
+    act(() => {
+      view.result.current.update({ id: TASK, patch: { priority: "high" } });
+    });
+    await settled();
+    act(() => {
+      view.result.current.update({ id: TASK, patch: { priority: "low" } });
+    });
+    release();
+    await waitFor(() => {
+      expect(errorToast(view.result.current.toasts)?.action?.label).toBe("Retry");
+    });
+    await settled();
+    server.state.intercept = () => undefined;
+    taskRow().priority = "urgent";
+    server.calls.length = 0;
+    const toast = errorToast(view.result.current.toasts);
+    act(() => {
+      toast?.action?.onAction();
+      if (toast) dismissToast(toast.id);
+    });
+    await settled();
+
+    expect(updates(server.calls, "tasks")).toEqual([]);
+    expect(taskRow().priority).toBe("urgent");
+    expectChangedNotice(view);
+  });
+});

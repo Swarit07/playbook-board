@@ -72,3 +72,35 @@ test("a Retry with nothing changed elsewhere saves the title", async ({ page, ta
   await expect(alert).toBeHidden();
   await expect(titleField(page)).toHaveValue(OURS);
 });
+
+test("a Retry after two quick edits that both failed saves the last one", async ({
+  page,
+  tasks,
+}) => {
+  await page.goto("/");
+  await cardTitle(page, TITLE).click();
+  const priority = drawer(page).getByRole("radiogroup", { name: "Priority" });
+  await expect(priority.getByRole("radio", { name: "Medium" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // The first save is held, so the second edit starts from its unsaved value; then both fail.
+  const hold = tasks.holdNextWrite();
+  tasks.failNextWrite(503, 2);
+  await priority.getByRole("radio", { name: "High" }).click();
+  await priority.getByRole("radio", { name: "Low" }).click();
+  hold.release();
+  const alert = drawer(page).getByRole("alert");
+  await expect(alert).toHaveText(/Could not save the change\. Retry in a moment\./);
+  expect(tasks.rows[0]?.priority).toBe("normal");
+
+  await alert.getByRole("button", { name: "Retry" }).click();
+
+  await expect.poll(() => tasks.rows[0]?.priority).toBe("low");
+  await expect(alert).toBeHidden();
+  await expect(priority.getByRole("radio", { name: "Low" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.locator("body")).not.toContainText("changed elsewhere");
+});
