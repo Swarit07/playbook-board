@@ -1,6 +1,7 @@
 import { withDeadline } from "../../../lib/withDeadline";
 import { boardClient } from "../../board/data/client";
 import { assertOk } from "../../board/data/errors";
+import { byId, countFirst, PAGE_SIZE, readAll } from "../../board/data/readAll";
 import {
   FOREIGN_KEY_VIOLATION,
   LinkGoneError,
@@ -8,7 +9,6 @@ import {
   UNIQUE_VIOLATION,
 } from "../../team/data/writeSupport";
 import type { ActivityRow, Comment, Subtask } from "../types";
-import { PAGE_SIZE, readAll } from "./readAll";
 import type { PositionUpdate } from "./planMove";
 import type { NewComment, NewSubtask, SubtaskPatch } from "./schemas";
 
@@ -22,45 +22,55 @@ const ACTIVITY_COLUMNS = "id, task_id, user_id, kind, detail, created_at";
  * write deadline and the query's abort signal.
  */
 
-const countFirst = (first: boolean) => (first ? { count: "exact" as const } : {});
-
 /** Every subtask the guest can read, for the whole board. */
 export function fetchSubtasks(signal?: AbortSignal): Promise<Subtask[]> {
-  return readAll<Subtask>((after, first, pageSignal) => {
-    const query = boardClient().from("subtasks").select(SUBTASK_COLUMNS, countFirst(first));
-    return (after === null ? query : query.gt("id", after))
-      .order("id")
-      .limit(PAGE_SIZE)
-      .abortSignal(pageSignal);
-  }, signal);
+  return readAll<Subtask, string>(
+    (after, first, pageSignal) => {
+      const query = boardClient().from("subtasks").select(SUBTASK_COLUMNS, countFirst(first));
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
 }
 
 /** One task's comments. */
 export function fetchComments(taskId: string, signal?: AbortSignal): Promise<Comment[]> {
-  return readAll<Comment>((after, first, pageSignal) => {
-    const query = boardClient()
-      .from("comments")
-      .select(COMMENT_COLUMNS, countFirst(first))
-      .eq("task_id", taskId);
-    return (after === null ? query : query.gt("id", after))
-      .order("id")
-      .limit(PAGE_SIZE)
-      .abortSignal(pageSignal);
-  }, signal);
+  return readAll<Comment, string>(
+    (after, first, pageSignal) => {
+      const query = boardClient()
+        .from("comments")
+        .select(COMMENT_COLUMNS, countFirst(first))
+        .eq("task_id", taskId);
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
 }
 
 /** One task's history, written only by the database's triggers. */
 export function fetchActivity(taskId: string, signal?: AbortSignal): Promise<ActivityRow[]> {
-  return readAll<ActivityRow>((after, first, pageSignal) => {
-    const query = boardClient()
-      .from("task_activity")
-      .select(ACTIVITY_COLUMNS, countFirst(first))
-      .eq("task_id", taskId);
-    return (after === null ? query : query.gt("id", after))
-      .order("id")
-      .limit(PAGE_SIZE)
-      .abortSignal(pageSignal);
-  }, signal);
+  return readAll<ActivityRow, ActivityRow["id"]>(
+    (after, first, pageSignal) => {
+      const query = boardClient()
+        .from("task_activity")
+        .select(ACTIVITY_COLUMNS, countFirst(first))
+        .eq("task_id", taskId);
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
 }
 
 /*

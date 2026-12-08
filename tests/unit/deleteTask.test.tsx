@@ -7,6 +7,7 @@ import { Toaster } from "../../src/components/toast/Toaster";
 import type { Task, TaskStatus } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
+import { onePage } from "./helpers/onePage";
 
 type Result = { data: unknown; error: { code: string; message: string } | null; status: number };
 
@@ -31,7 +32,7 @@ const withSignal = (send: () => Promise<Result>) => ({
 
 const fakeClient = {
   from: () => ({
-    select: () => ({ order: () => handlers.select() }),
+    select: () => onePage(() => handlers.select()),
     update: (values: Record<string, unknown>) => ({
       eq: (_column: string, id: unknown) => ({
         select: () => withSignal(() => handlers.update(values, id)),

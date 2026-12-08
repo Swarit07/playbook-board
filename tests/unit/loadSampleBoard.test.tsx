@@ -7,6 +7,7 @@ import { Toaster } from "../../src/components/toast/Toaster";
 import type { Task } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
+import { onePage } from "./helpers/onePage";
 
 type Result = { data: unknown; error: { code: string; message: string } | null; status: number };
 
@@ -45,7 +46,7 @@ function sendWith(send: () => Promise<Result>) {
 const fakeClient = {
   from: () => ({
     select: () => ({
-      order: () => handlers.select(),
+      ...onePage(() => handlers.select()),
       in: (_column: string, ids: unknown) => sendWith(() => handlers.readBack(ids)),
       not: (_column: string, _operator: string, except: string) => ({
         limit: () => sendWith(() => handlers.others(except)),

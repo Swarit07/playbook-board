@@ -7,6 +7,7 @@ import { Toaster } from "../../src/components/toast/Toaster";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
+import { onePage } from "./helpers/onePage";
 
 type Result = { data: unknown; error: { code: string; message: string } | null; status: number };
 
@@ -58,7 +59,7 @@ const fakeClient = {
     if (table !== "tasks") throw new Error(`unexpected table ${table}`);
     return {
       select: (columns: string) => ({
-        order: () => handlers.select(),
+        ...onePage(() => handlers.select()),
         eq: (_column: string, id: unknown) => sendWith(() => handlers.lookup(columns, id)),
       }),
       insert: (row: Record<string, unknown>) => ({
@@ -1267,8 +1268,9 @@ describe("a write that never answers", () => {
       expect(handlers.update).toHaveBeenCalledTimes(2);
     });
     expect(handlers.update.mock.calls[1]?.[0]).toEqual({ status: "done", position: 2000 });
+    // The cache holds the server's rows in column order.
     await waitFor(() => {
-      expect(cached()).toEqual(stored);
+      expect(cached()).toEqual([...stored].sort((x, y) => x.position - y.position));
     });
     expect(stored.find((t) => t.id === ID.a)).toMatchObject({ status: "done", position: 2000 });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

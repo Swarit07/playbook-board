@@ -1,7 +1,15 @@
 import { withDeadline } from "../../../lib/withDeadline";
 import { boardClient } from "../../board/data/client";
 import { assertOk } from "../../board/data/errors";
-import { whichGone } from "../../team/data/api";
+import {
+  afterJoinKey,
+  byId,
+  countFirst,
+  PAGE_SIZE,
+  readAll,
+  type JoinKey,
+} from "../../board/data/readAll";
+import { byCreation, whichGone } from "../../team/data/api";
 import type { NamedRowPatch, NewNamedRow } from "../../team/data/schemas";
 import {
   FOREIGN_KEY_VIOLATION,
@@ -16,20 +24,41 @@ import type { Label } from "../types";
 const LABEL_COLUMNS = "id, user_id, name, color, created_at";
 
 /*
- * As for members: whole tables, no user filter, and `user_id` never sent. Labels also have a
- * unique name per guest, ignoring case (labels_user_name_idx).
+ * As for members: whole tables read in pages, no user filter, and `user_id` never sent. Labels
+ * also have a unique name per guest, ignoring case (labels_user_name_idx).
  */
 
-export async function fetchLabels(): Promise<Label[]> {
-  const response = await boardClient().from("labels").select(LABEL_COLUMNS).order("created_at");
-  assertOk(response);
-  return response.data ?? [];
+export async function fetchLabels(signal?: AbortSignal): Promise<Label[]> {
+  const rows = await readAll<Label, string>(
+    (after, first, pageSignal) => {
+      const query = boardClient().from("labels").select(LABEL_COLUMNS, countFirst(first));
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
+  return rows.sort(byCreation);
 }
 
-export async function fetchTaskLabels(): Promise<JoinRow[]> {
-  const response = await boardClient().from("task_labels").select("task_id, label_id");
-  assertOk(response);
-  return (response.data ?? []).map((row) => ({ taskId: row.task_id, refId: row.label_id }));
+export async function fetchTaskLabels(signal?: AbortSignal): Promise<JoinRow[]> {
+  const rows = await readAll<{ task_id: string; label_id: string }, JoinKey>(
+    (after, first, pageSignal) => {
+      const query = boardClient()
+        .from("task_labels")
+        .select("task_id, label_id", countFirst(first));
+      return (after === null ? query : query.or(afterJoinKey(after, "label_id")))
+        .order("task_id")
+        .order("label_id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    (row) => [row.task_id, row.label_id],
+    signal,
+  );
+  return rows.map((row) => ({ taskId: row.task_id, refId: row.label_id }));
 }
 
 /**

@@ -2,7 +2,7 @@ import { useQuery, type QueryKey } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { classifyDataError, type DataErrorKind } from "../../board/data/errors";
 import type { BoardLoadError } from "../../board/data/types";
-import { TooManyRowsError } from "./readAll";
+import { TooManyRowsError } from "../../board/data/readAll";
 
 /** What a read says when it fails. Never a title or a body. */
 export interface ReadCopy {

@@ -1,5 +1,6 @@
 import { withDeadline } from "../../../lib/withDeadline";
 import { boardClient } from "./client";
+import { byId, byKey, countFirst, PAGE_SIZE, readAll } from "./readAll";
 import { TaskMissingError, assertOk } from "./errors";
 import type { PositionUpdate } from "./cache";
 import { idListSchema, type SampleRows, type TaskPatch } from "./schemas";
@@ -8,11 +9,24 @@ import { NO_NUMBER_YET, type Task, type TaskStatus } from "./types";
 const TASK_COLUMNS =
   "id, user_id, number, title, description, status, priority, due_date, position, created_at, updated_at";
 
-/** Every task the guest can read. Row Level Security decides which; the client never filters. */
-export async function fetchTasks(): Promise<Task[]> {
-  const response = await boardClient().from("tasks").select(TASK_COLUMNS).order("position");
-  assertOk(response);
-  return response.data ?? [];
+/**
+ * Every task the guest can read. Row Level Security decides which; the client never filters.
+ * Read in pages past the API's row cap, with the deadline and the query's signal on each, then put
+ * in column order: by position, and by id where two positions are equal.
+ */
+export async function fetchTasks(signal?: AbortSignal): Promise<Task[]> {
+  const rows = await readAll<Task, string>(
+    (after, first, pageSignal) => {
+      const query = boardClient().from("tasks").select(TASK_COLUMNS, countFirst(first));
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
+  return rows.sort((a, b) => a.position - b.position || byKey(a.id, b.id));
 }
 
 export interface NewTask {
