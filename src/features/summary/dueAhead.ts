@@ -65,14 +65,19 @@ export const LANE_GAP_DAYS = 4;
 /**
  * A lane (row) for each item, in order: the lowest lane whose last mark is at least
  * `LANE_GAP_DAYS` earlier. Overdue items sit at today's position. The mockup's two-day columns
- * let neighbouring labels overlap, so marks stack by distance instead.
+ * let neighbouring labels overlap, so marks stack by distance instead. With no room left in
+ * `maxLanes` lanes an item gets null: it is not drawn, and the pane counts it as "more".
  */
-export function timelineLanes(items: readonly DueItem[]): number[] {
+export function timelineLanes(
+  items: readonly DueItem[],
+  maxLanes = Number.POSITIVE_INFINITY,
+): (number | null)[] {
   const lastInLane: number[] = [];
   return items.map((item) => {
     const at = Math.max(item.days, 0);
     let lane = lastInLane.findIndex((last) => at - last >= LANE_GAP_DAYS);
     if (lane < 0) lane = lastInLane.length;
+    if (lane >= maxLanes) return null;
     lastInLane[lane] = at;
     return lane;
   });

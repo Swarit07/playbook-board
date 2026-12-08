@@ -227,17 +227,42 @@ describe("the top panes' fixed height", () => {
     expect(well("Due ahead")).toHaveClass("h-(--kpi-well-height)");
   });
 
-  it("scrolls a crowded timeline inside the well, keeping every mark a button", () => {
+  it("draws only the lanes the well has room for, and counts the rest in words", () => {
+    // jsdom lays nothing out: give the lanes area 90 px, a mark 20 px set 6 px above the axis,
+    // and 24 px lanes, as the browser does. Three lanes fit.
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(90),
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20),
+      vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(64),
+    ];
+    const computed = vi
+      .spyOn(CSSStyleDeclaration.prototype, "getPropertyValue")
+      .mockReturnValue("24px");
+    const crowded = Array.from({ length: 12 }, (_, i) =>
+      makeTask({ number: i + 1, title: `Same day ${String(i + 1)}`, due_date: "2026-12-10" }),
+    );
+    render(<DueAheadPane tasks={crowded} today={today} onOpenTask={vi.fn()} />);
+    for (const spy of [...spies, computed]) spy.mockRestore();
+
+    const list = screen.getByRole("list", { name: "Due in the next two weeks" });
+    expect(within(list).getAllByRole("button")).toHaveLength(3);
+    const more = screen
+      .getByRole("region", { name: "Due ahead" })
+      .querySelector("[data-timeline-more]");
+    expect(more).toHaveTextContent(/^and 9 more: PB-4 Same day 4, .*PB-12 Same day 12$/);
+  });
+
+  it("draws every mark, and says nothing more, where nothing is laid out to measure", () => {
     const crowded = Array.from({ length: 12 }, (_, i) =>
       makeTask({ number: i + 1, title: `Same day ${String(i + 1)}`, due_date: "2026-12-10" }),
     );
     render(<DueAheadPane tasks={crowded} today={today} onOpenTask={vi.fn()} />);
     const list = screen.getByRole("list", { name: "Due in the next two weeks" });
     expect(within(list).getAllByRole("button")).toHaveLength(12);
-    expect(list.closest("[data-timeline-scroll]")).toHaveClass("overflow-y-auto");
+    expect(screen.queryByText(/more/)).toBeNull();
   });
 
-  it("pins the date axis under the lanes, outside the part that scrolls", () => {
+  it("pins the date axis under the lanes, outside them", () => {
     render(
       <DueAheadPane
         tasks={[makeTask({ due_date: "2026-12-10" })]}
@@ -249,30 +274,7 @@ describe("the top panes' fixed height", () => {
       .getByRole("region", { name: "Due ahead" })
       .querySelector("[data-timeline-axis]");
     expect(axis).toHaveTextContent("Today");
-    expect(axis?.closest("[data-timeline-scroll]")).toBeNull();
+    expect(axis?.closest("[data-timeline-lanes]")).toBeNull();
     expect(axis?.closest("[data-kpi-well]")).not.toBeNull();
-  });
-
-  it("shows the lane next to the axis when the lanes change, and only then", () => {
-    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(400);
-    const first = makeTask({ number: 1, title: "First", due_date: "2026-12-10" });
-    const { rerender } = render(
-      <DueAheadPane tasks={[first]} today={today} onOpenTask={vi.fn()} />,
-    );
-    const scroller = screen
-      .getByRole("region", { name: "Due ahead" })
-      .querySelector<HTMLElement>("[data-timeline-scroll]");
-    if (!scroller) throw new Error("no timeline scroller");
-    expect(scroller.scrollTop).toBe(400);
-
-    // A person scrolls up; a render with the same lanes leaves them there.
-    scroller.scrollTop = 40;
-    rerender(<DueAheadPane tasks={[{ ...first }]} today={today} onOpenTask={vi.fn()} />);
-    expect(scroller.scrollTop).toBe(40);
-
-    const second = makeTask({ number: 2, title: "Second", due_date: "2026-12-10" });
-    rerender(<DueAheadPane tasks={[first, second]} today={today} onOpenTask={vi.fn()} />);
-    expect(scroller.scrollTop).toBe(400);
-    height.mockRestore();
   });
 });

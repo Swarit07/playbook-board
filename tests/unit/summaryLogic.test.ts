@@ -95,6 +95,16 @@ describe("timelineLanes", () => {
     expect(timelineLanes(items)).toEqual([0, 1, 2, 0, 1, 0]);
     expect(timelineLanes([])).toEqual([]);
   });
+
+  it("gives null to an item with no room in the lanes allowed, and keeps filling the others", () => {
+    const items = [0, 0, 0, 0, 5].map((days) => ({
+      task: makeTask({}),
+      days,
+      urgency: "later" as const,
+    }));
+    expect(timelineLanes(items, 2)).toEqual([0, 1, null, null, 0]);
+    expect(timelineLanes(items, 1)).toEqual([0, null, null, null, 0]);
+  });
 });
 
 describe("workByLabel", () => {
