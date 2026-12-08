@@ -1,8 +1,8 @@
 /*
  * The rim sweep (design system section 6): a 1 px light streak crosses the top edge once on
- * open, on the command menu and the status menu, as in the mockup. The streak is the background
- * of a layer over the whole surface, so it never draws past the surface's edge or corners and
- * the surface itself needs no clipping. Removed under reduced motion.
+ * open, on the command menu, the status menu and the Sign in card, as in the mockup. The streak
+ * is the background of a layer over the whole surface, so it never draws past the surface's edge
+ * or corners and the surface itself needs no clipping. Removed under reduced motion.
  */
 
 /* In the components layer, so a surface's own position utility (fixed, absolute) still wins. */

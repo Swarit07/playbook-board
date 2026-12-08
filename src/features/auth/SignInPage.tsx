@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { LogoIcon } from "../../components/icons";
+import "../../components/rim.css";
 import { supabase } from "../../lib/supabase";
 import { ConfigMissingCard } from "./ConfigMissingCard";
 import { ensureSession, type SessionAuth } from "./ensureSession";
@@ -72,7 +73,7 @@ function SignIn({ auth }: { auth: SessionAuth }) {
       <main id="main" tabIndex={-1} className="mt-[16vh] flex w-full max-w-100 outline-none">
         <section
           aria-labelledby={titleId}
-          className="flex w-full flex-col gap-4 rounded-(--radius-float) bg-(--float-fallback) p-(--pane-padding-lg) shadow-(--shadow-pane) supports-backdrop-filter:bg-(--float) supports-backdrop-filter:backdrop-filter-(--float-backdrop)"
+          className="rim-sweep flex w-full flex-col gap-4 rounded-(--radius-float) bg-(--float-fallback) p-(--pane-padding-lg) shadow-(--shadow-pane) supports-backdrop-filter:bg-(--float) supports-backdrop-filter:backdrop-filter-(--float-backdrop)"
         >
           <div className="flex flex-col gap-1.5">
             <h1 id={titleId} className="m-0 text-page-title leading-tight font-(--weight-semibold)">
