@@ -27,6 +27,21 @@ interface Store {
 
 const stores = new WeakMap<QueryClient, Store>();
 
+/** Clients whose board this page has left: nothing is reported for them any more. */
+const silenced = new WeakSet<QueryClient>();
+
+/**
+ * The page has left this client's board: every failure reported from now on says nothing, and
+ * the kept ones go. A Retry's check runs outside any write, so the quieting of the writes does
+ * not reach its report; this does.
+ */
+export function silenceFailures(client: QueryClient): void {
+  silenced.add(client);
+  const store = storeOf(client);
+  store.failures.clear();
+  publish(store);
+}
+
 function storeOf(client: QueryClient): Store {
   let store = stores.get(client);
   if (!store) {
@@ -149,6 +164,7 @@ export function reportSaveFailure(
   failure: { message: string; retry: (() => void) | null; spot?: FailureSpot },
 ): { toastId: number; retry: (() => void) | null } {
   const { message, retry, spot } = failure;
+  if (silenced.has(client)) return { toastId: -1, retry: null };
   const recorded = saveFailures(client).add(
     spot?.taskId ?? null,
     spot?.fields ?? [],

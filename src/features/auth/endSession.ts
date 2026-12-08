@@ -3,6 +3,7 @@ import { onlineManager, type MutationCache, type QueryClient } from "@tanstack/r
 import { dismissAllToasts, dismissToast, showToast } from "../../components/toast/toastStore";
 import { taskMutationKey } from "../board/data/mutationSupport";
 import { pendingDeletes } from "../board/data/pendingDeletes";
+import { silenceFailures } from "../board/data/saveFailures";
 import { failedDrafts } from "../task/data/failedDrafts";
 import { exclusive } from "./ensureSession";
 import { replacePage } from "./page";
@@ -178,13 +179,15 @@ function seal(client: QueryClient): void {
 
 /**
  * Forgets what the page holds of the guest: the query and mutation caches, failed comment drafts,
- * toasts and their Retry or Undo actions, and seals the caches so nothing comes back. Stores
+ * toasts and their Retry or Undo actions, and seals the caches so nothing comes back. Failures
+ * reported after this, such as a Retry's check answering late, say nothing. Stores
  * without a clear function (failed saves, the counters of the write hooks) go with the page,
  * which is replaced or reloaded next.
  */
 export function forgetInMemory(client: QueryClient): void {
   client.clear();
   seal(client);
+  silenceFailures(client);
   failedDrafts(client).remove(() => true);
   dismissAllToasts();
 }

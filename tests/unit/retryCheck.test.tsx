@@ -19,6 +19,7 @@ const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { useUpdateTask } = await import("../../src/features/board/data/useUpdateTask");
 const { useSaveError } = await import("../../src/features/board/data/saveFailures");
 const { CHANGED_ELSEWHERE } = await import("../../src/features/board/data/retryCheck");
+const { forgetInMemory } = await import("../../src/features/auth/endSession");
 const { useSubtasks } = await import("../../src/features/task/data/useSubtasks");
 const { useSubtaskWrites } = await import("../../src/features/task/data/useSubtaskWrites");
 const { useMembers, useMemberWrites } = await import("../../src/features/team/data/useMembers");
@@ -278,6 +279,35 @@ describe("a task field's Retry reads the task first", () => {
     expect(shownTask()?.title).toBe("Newer");
     expect(errorToast(view.result.current.toasts)).toBeUndefined();
   });
+
+  it.each([
+    ["the read fails", () => failure(401)],
+    ["the read finds a change elsewhere", undefined],
+  ] as const)(
+    "says nothing once the page has left the board, when %s after it left",
+    async (_case, answer) => {
+      const view = await render();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+
+      await failThenRetry(view, "tasks", rename(view), () => {
+        taskRow().title = "Their title";
+        server.state.intercept = (call) =>
+          call.table === "tasks" && call.op === "select" ? held.then(() => answer?.()) : undefined;
+      });
+      act(() => {
+        forgetInMemory(client);
+      });
+      release();
+      await settled();
+
+      expect(view.result.current.toasts).toEqual([]);
+      expect(view.result.current.saveError).toBeNull();
+      expect(updates(server.calls, "tasks")).toEqual([]);
+    },
+  );
 
   it("says the task no longer exists when it was deleted elsewhere", async () => {
     const view = await render();
