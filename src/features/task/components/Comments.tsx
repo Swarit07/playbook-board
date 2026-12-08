@@ -111,6 +111,7 @@ export function CommentComposer({
 
   function send() {
     const checked = checkName(draft, COMMENT_MAX);
+    if (!checked.ok && checked.error === UNSAVABLE_TEXT) setUnsavable(true);
     if (!checked.ok || disabled) return;
     const result = onSend(checked.name);
     if (result === "unsavable") {

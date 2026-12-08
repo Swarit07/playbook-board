@@ -22,15 +22,14 @@ export function useDeleteTask(): (id: string, onUndo: () => void) => void {
     mutationKey: taskMutationKey,
     mutationFn: ({ id }: { id: string }) => deleteTask(id),
     // The row stays in the cache, hidden; this cancels fetches and holds refetches until it settles.
-    onMutate: ({ id }) => {
-      // Undo can no longer bring the task back, so its unsent comments have nowhere to go: they
-      // could not be seen, retried or let go, yet the leave prompt would count them.
-      failedDrafts(client).remove((draft) => draft.taskId === id);
-      return writeOptimistically(client, (tasks) => tasks);
-    },
+    onMutate: () => writeOptimistically(client, (tasks) => tasks),
     onSuccess: (_data, { id }) => {
       client.setQueryData<Task[]>(queryKeys.tasks(), (tasks) => tasks?.filter((t) => t.id !== id));
       pendingDeletes(client).remove(id);
+      // The task is gone, so its unsent comments have nowhere to go: they could not be seen,
+      // retried or let go, yet the leave prompt would count them. A failed delete brings the card
+      // back, and they stay with it.
+      failedDrafts(client).remove((draft) => draft.taskId === id);
     },
     onError: (error, variables) => {
       pendingDeletes(client).remove(variables.id);

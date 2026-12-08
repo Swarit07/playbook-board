@@ -7,6 +7,7 @@ import { Toaster } from "../../src/components/toast/Toaster";
 import { NO_NUMBER_YET, type Task, type TaskStatus } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
+import { onePage } from "./helpers/onePage";
 
 type Result = { data: unknown; error: { code: string; message: string } | null; status: number };
 
@@ -58,7 +59,7 @@ const fakeClient = {
     if (table !== "tasks") throw new Error(`unexpected table ${table}`);
     return {
       select: (columns: string) => ({
-        order: () => handlers.select(),
+        ...onePage(() => handlers.select()),
         eq: (_column: string, id: unknown) => sendWith(() => handlers.lookup(columns, id)),
       }),
       insert: (row: Record<string, unknown>) => ({
@@ -83,7 +84,7 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 const { useTasks } = await import("../../src/features/board/data/useTasks");
 const { useCreateTask } = await import("../../src/features/board/data/useCreateTask");
 const { useMoveTask } = await import("../../src/features/board/data/useMoveTask");
-const { WRITE_TIMEOUT_MS } = await import("../../src/features/board/data/api");
+const { WRITE_TIMEOUT_MS } = await import("../../src/lib/withDeadline");
 const { useSaveError } = await import("../../src/features/board/data/saveFailures");
 const { useUpdateTask, SAVED_SHOWN_MS } =
   await import("../../src/features/board/data/useUpdateTask");
@@ -152,7 +153,13 @@ beforeEach(() => {
   signals.length = 0;
   handlers.select.mockReset().mockResolvedValue(ok([]));
   handlers.insert.mockReset();
-  handlers.lookup.mockReset().mockImplementation((_columns, id) => Promise.resolve(ok([{ id }])));
+  // A read by id answers with the row as the board last read it: what the server holds after a
+  // failed write has been rolled back.
+  handlers.lookup
+    .mockReset()
+    .mockImplementation((_columns, id) =>
+      Promise.resolve(ok([cached()?.find((task) => task.id === id) ?? { id }])),
+    );
   handlers.update
     .mockReset()
     .mockImplementation((_values, id, returning) => Promise.resolve(updated(id, returning)));
@@ -795,13 +802,11 @@ describe("useUpdateTask", () => {
     ["a column it may not set", { user_id: "someone-else" }],
     ["the number", { number: 9 }],
     ["the position", { position: 1 }],
-  ])("refuses %s before any request", (_case, patch) => {
+  ])("refuses %s before any request, without throwing", (_case, patch) => {
     seed([task(ID.a, "todo", 1000)]);
     const { result } = renderHook(() => useUpdateTask(), { wrapper });
 
-    expect(() => {
-      result.current({ id: ID.a, patch: patch as never });
-    }).toThrow();
+    expect(result.current({ id: ID.a, patch: patch as never })).toBe("refused");
     expect(handlers.update).not.toHaveBeenCalled();
   });
 
@@ -999,9 +1004,11 @@ describe("a failed edit's Retry", () => {
     act(() => {
       result.current.update({ id: ID.a, patch: { priority: "urgent" } });
     });
-    await screen.findByRole("alert");
+    const toast = await screen.findByText("Could not save the change. Retry in a moment.");
     expect(result.current.error?.message).toBe("Could not save the change. Retry in a moment.");
     expect(result.current.other).toBeNull();
+    // The drawer says it, so the toast is shown without being announced a second time.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     act(() => {
       result.current.error?.onRetry?.();
@@ -1013,7 +1020,7 @@ describe("a failed edit's Retry", () => {
     });
     expect(result.current.error).toBeNull();
     await waitFor(() => {
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(toast).not.toBeInTheDocument();
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(handlers.update).toHaveBeenCalledTimes(2);
@@ -1269,8 +1276,9 @@ describe("a write that never answers", () => {
       expect(handlers.update).toHaveBeenCalledTimes(2);
     });
     expect(handlers.update.mock.calls[1]?.[0]).toEqual({ status: "done", position: 2000 });
+    // The cache holds the server's rows in column order.
     await waitFor(() => {
-      expect(cached()).toEqual(stored);
+      expect(cached()).toEqual([...stored].sort((x, y) => x.position - y.position));
     });
     expect(stored.find((t) => t.id === ID.a)).toMatchObject({ status: "done", position: 2000 });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

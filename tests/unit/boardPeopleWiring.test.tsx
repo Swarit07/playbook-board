@@ -7,7 +7,7 @@ import type { Task } from "../../src/features/board/data/types";
 import { saveFailures } from "../../src/features/board/data/saveFailures";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
-import { createFakeServer, deferred, failure, ok, RAW } from "./helpers/fakeServer";
+import { createFakeServer, deferred, failure, RAW } from "./helpers/fakeServer";
 import { makeTask } from "./helpers/tasks";
 
 const server = createFakeServer();
@@ -376,7 +376,7 @@ describe("the team and labels as they load", () => {
     const held = deferred<null>();
     server.state.intercept = (call) =>
       call.table === "labels" && call.op === "select"
-        ? held.promise.then(() => ok(server.db.labels))
+        ? held.promise.then(() => undefined)
         : undefined;
     renderPage();
     expect(await screen.findByRole("combobox", { name: "Assignees: loading" })).toBeDisabled();

@@ -6,7 +6,7 @@ import {
   type NamedRowWrites,
 } from "../../team/data/namedRowWrites";
 import { labelNameSchema, newLabelSchema } from "../../team/data/schemas";
-import { useJoinMap, useList } from "../../team/data/useList";
+import { TOO_MANY_ASSIGNMENTS, useJoinMap, useList } from "../../team/data/useList";
 import type { Label } from "../types";
 import {
   deleteLabel,
@@ -14,21 +14,25 @@ import {
   fetchLabels,
   fetchTaskLabels,
   insertLabel,
+  readLabel,
   updateLabel,
   upsertTaskLabels,
 } from "./api";
 
 const NO_LABELS: Label[] = [];
 
+/** Said when the board has more labels than one read loads. */
+export const TOO_MANY_LABELS = "This board has more labels than can be loaded.";
+
 /** The guest's labels, oldest first. */
 export function useLabels() {
-  const { data, ...state } = useList(queryKeys.labels(), fetchLabels);
+  const { data, ...state } = useList(queryKeys.labels(), fetchLabels, TOO_MANY_LABELS);
   return { labels: data ?? NO_LABELS, ...state };
 }
 
 /** Each task's label ids. */
 export function useTaskLabels() {
-  const { data, ...state } = useList(queryKeys.taskLabels(), fetchTaskLabels);
+  const { data, ...state } = useList(queryKeys.taskLabels(), fetchTaskLabels, TOO_MANY_ASSIGNMENTS);
   return { taskLabels: useJoinMap(data), ...state };
 }
 
@@ -47,7 +51,7 @@ const LABELS: NamedRowConfig = {
     recolor: { failed: "Could not change the label's color.", gone: GONE },
     remove: { failed: "Could not delete the label.", gone: GONE },
   },
-  api: { insert: insertLabel, update: updateLabel, remove: deleteLabel },
+  api: { insert: insertLabel, update: updateLabel, remove: deleteLabel, read: readLabel },
 };
 
 /**

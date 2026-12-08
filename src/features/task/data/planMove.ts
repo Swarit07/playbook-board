@@ -7,8 +7,11 @@ export interface PositionUpdate {
   position: number;
 }
 
+/** What a subtask's place in its list depends on. */
+export type Placed = Pick<Subtask, "id" | "position" | "created_at">;
+
 /** Position order; the same position, the older first, then by id, so the order never flickers. */
-export const byPosition = (a: Subtask, b: Subtask) =>
+export const byPosition = (a: Placed, b: Placed) =>
   a.position - b.position ||
   (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0) ||
   (a.id < b.id ? -1 : 1);
@@ -53,7 +56,7 @@ export interface Place {
 }
 
 /** The place of row `id` in `rows`, one task's subtasks. */
-export function placeOf(rows: readonly Subtask[], id: string): Place {
+export function placeOf(rows: readonly Placed[], id: string): Place {
   const sorted = [...rows].sort(byPosition);
   const index = Math.max(
     0,
@@ -71,7 +74,7 @@ export function placeOf(rows: readonly Subtask[], id: string): Place {
  * keeps the order the person chose even if the numbers changed meanwhile: between the same
  * neighbours while both are still there and in that order, otherwise at the same index.
  */
-export function positionAtPlace(rows: readonly Subtask[], id: string, place: Place): number {
+export function positionAtPlace(rows: readonly Placed[], id: string, place: Place): number {
   const others = rows.filter((row) => row.id !== id).sort(byPosition);
   const before = place.before === null ? -1 : others.findIndex((row) => row.id === place.before);
   const after =
@@ -84,4 +87,45 @@ export function positionAtPlace(rows: readonly Subtask[], id: string, place: Pla
     ? [before, after]
     : [Math.min(place.index, others.length) - 1, Math.min(place.index, others.length)];
   return positionBetween(others[left]?.position ?? null, others[right]?.position ?? null);
+}
+
+/** The ids of `rows`, one task's subtasks, in list order. */
+export const orderOf = (rows: readonly Placed[]): string[] =>
+  [...rows].sort(byPosition).map((row) => row.id);
+
+/** One row's place in its task's list, at one moment: its number and the ids in list order. */
+export interface Spot {
+  position: number | null;
+  order: readonly string[];
+}
+
+/**
+ * Where row `id` sits in `saved`, the list as the server holds it, named against spots this tab
+ * knows: "to", where a move put it; "from", any spot it was moved from by this tab's chain of
+ * unsettled moves of it (see retryCheck.ts); otherwise "elsewhere". Neighbours count only rows in
+ * every list, so a row added or deleted elsewhere does not move this row. A row is at "to" only
+ * when it has that spot's neighbours: its number alone can land while the rest of a re-space
+ * failed. It is at a "from" spot with that spot's number (a neighbour moved, not this row) or its
+ * neighbours (a re-space elsewhere keeps the order but not the numbers).
+ */
+export function savedPlace(
+  saved: readonly Placed[],
+  id: string,
+  from: readonly Spot[],
+  to: Spot,
+): "from" | "to" | "elsewhere" {
+  const savedOrder = orderOf(saved);
+  const orders = [...from.map((spot) => spot.order), to.order];
+  const known = new Set(savedOrder.filter((row) => orders.every((order) => order.includes(row))));
+  const neighbours = (order: readonly string[]) => {
+    const kept = order.filter((row) => row === id || known.has(row));
+    const index = kept.indexOf(id);
+    return `${kept[index - 1] ?? ""}|${kept[index + 1] ?? ""}`;
+  };
+  const position = saved.find((row) => row.id === id)?.position;
+  const now = neighbours(savedOrder);
+  const placed = (spot: Spot) => now === neighbours(spot.order);
+  if (placed(to)) return "to";
+  if (from.some((spot) => position === spot.position || placed(spot))) return "from";
+  return "elsewhere";
 }

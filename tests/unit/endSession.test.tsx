@@ -468,3 +468,136 @@ describe("the seal on a left board", () => {
     expect(sent).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the holds of writes a failed end dropped", () => {
+  const COMMENTS = queryKeys.taskComments(TASK);
+
+  /**
+   * A write shaped like the app's, in the shared write scope unless `scoped` is false: a task
+   * write counts itself in flight, a comment holds its list; each gives that back when it settles.
+   */
+  function write(
+    kind: "task" | "comment",
+    answer: () => Promise<unknown>,
+    { settled = vi.fn(), gate = Promise.resolve(), scoped = true } = {},
+  ) {
+    return new MutationObserver(client, {
+      mutationKey: scoped ? [...taskMutationKey, kind] : [kind],
+      mutationFn: answer,
+      onMutate: async () => {
+        if (kind === "task") await writeOptimistically(client, (tasks) => tasks);
+        else await holdLists(client, [COMMENTS]);
+        await gate;
+      },
+      onSettled: () => {
+        settled();
+        if (kind === "task") invalidateAfter(client, TASK);
+        else releaseLists(client, [COMMENTS]);
+      },
+    })
+      .mutate(undefined)
+      .catch(() => undefined);
+  }
+  const done = () => Promise.resolve(null);
+  const fresh = () => {
+    client.setQueryData(queryKeys.tasks(), []);
+    client.setQueryData(COMMENTS, []);
+  };
+  const invalidated = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+  const failEnd = (during: () => void = () => undefined) =>
+    act(() =>
+      endGuestSession(
+        client,
+        makeAuth(() => {
+          during();
+          return Promise.resolve({ error: new AuthRetryableFetchError("raw server message", 0) });
+        }),
+        vi.fn(),
+      ),
+    );
+
+  it("lets a save and a comment made after the failed end refetch once they settle", async () => {
+    const held = deferred<unknown>();
+    const sending = write("task", () => held.promise);
+    await flush();
+    // Queued behind the save on the wire, so dropped before they could start.
+    void write("task", done);
+    void write("comment", done);
+    await flush();
+    await failEnd();
+    held.resolve(null);
+    await sending;
+    fresh();
+
+    await write("task", done);
+    await write("comment", done);
+
+    expect(invalidated(queryKeys.tasks())).toBe(true);
+    expect(invalidated(COMMENTS)).toBe(true);
+  });
+
+  it("keeps the counts exact: a write still in flight holds the refetch back", async () => {
+    const held = deferred<unknown>();
+    const sending = write("task", () => held.promise);
+    await flush();
+    void write("task", done);
+    await flush();
+    await failEnd();
+    const later = deferred<unknown>();
+    const after = write("task", () => later.promise);
+    await flush();
+    fresh();
+
+    held.resolve(null);
+    await sending;
+    expect(invalidated(queryKeys.tasks())).toBe(false);
+
+    later.resolve(null);
+    await after;
+    expect(invalidated(queryKeys.tasks())).toBe(true);
+  });
+
+  it("releases a dropped write once, also one that pauses only after the end failed", async () => {
+    const held = deferred<unknown>();
+    const sending = write("task", () => held.promise);
+    await flush();
+    const queued = vi.fn();
+    void write("task", done, { settled: queued });
+    const gate = deferred<undefined>();
+    const late = vi.fn();
+    const sent = vi.fn(done);
+    // Outside the shared scope and still in its first steps when the end fails, offline.
+    void write("comment", sent, { settled: late, gate: gate.promise, scoped: false });
+    await flush();
+    const offline = vi.spyOn(navigator, "onLine", "get");
+    await failEnd(() => offline.mockReturnValue(false));
+    expect(queued).toHaveBeenCalledTimes(1);
+    expect(late).not.toHaveBeenCalled();
+
+    gate.resolve(undefined);
+    await flush();
+    expect(late).toHaveBeenCalledTimes(1);
+
+    offline.mockReturnValue(true);
+    held.resolve(null);
+    await sending;
+    await reconnect();
+    expect(queued).toHaveBeenCalledTimes(1);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("releases nothing when the end goes through: the page leaves", async () => {
+    const held = deferred<unknown>();
+    void write("task", () => held.promise);
+    await flush();
+    const queued = vi.fn();
+    void write("task", done, { settled: queued });
+    await flush();
+
+    await act(() => endGuestSession(client, makeAuth(), vi.fn()));
+    await flush();
+
+    expect(queued).not.toHaveBeenCalled();
+  });
+});

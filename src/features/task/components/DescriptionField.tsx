@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { FIELD_ERROR } from "../../../components/fields";
+import { storable, UNSAVABLE_TEXT } from "../../../lib/storable";
 
 interface DescriptionFieldProps {
   description: string | null;
@@ -6,11 +8,16 @@ interface DescriptionFieldProps {
   onCommit: (text: string | null) => void;
 }
 
-/** A multi-line description that grows with its text and saves when it loses focus. */
+/**
+ * A multi-line description that grows with its text and saves when it loses focus. Text the
+ * database cannot store stays in the field, unsent, with the reason under it.
+ */
 export function DescriptionField({ description, onCommit }: DescriptionFieldProps) {
   const [outside, setOutside] = useState(description);
   const [baseline, setBaseline] = useState(description);
   const [draft, setDraft] = useState(description ?? "");
+  const [unsavable, setUnsavable] = useState(false);
+  const errorId = useId();
 
   if (description !== outside) {
     setOutside(description);
@@ -19,23 +26,37 @@ export function DescriptionField({ description, onCommit }: DescriptionFieldProp
   }
 
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-meta font-(--weight-semibold) text-fg-2">Description</span>
-      <textarea
-        value={draft}
-        rows={4}
-        placeholder="Add context or acceptance criteria"
-        onChange={(event) => {
-          setDraft(event.target.value);
-        }}
-        onBlur={() => {
-          const next = draft.trim() === "" ? null : draft;
-          if (next === baseline) return;
-          setBaseline(next);
-          onCommit(next);
-        }}
-        className="resize-none rounded-(--radius-field) border border-transparent min-h-(--description-min-height) bg-(--well-description) px-3 py-2.5 font-[inherit] text-body leading-(--leading-description) text-(--text-description) [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none"
-      />
-    </label>
+    <div className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-meta font-(--weight-semibold) text-fg-2">Description</span>
+        <textarea
+          value={draft}
+          rows={4}
+          placeholder="Add context or acceptance criteria"
+          aria-invalid={unsavable ? true : undefined}
+          aria-describedby={unsavable ? errorId : undefined}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setUnsavable(false);
+          }}
+          onBlur={() => {
+            const next = draft.trim() === "" ? null : draft;
+            if (next === baseline) return;
+            if (next !== null && !storable(next)) {
+              setUnsavable(true);
+              return;
+            }
+            setBaseline(next);
+            onCommit(next);
+          }}
+          className="resize-none rounded-(--radius-field) border border-transparent min-h-(--description-min-height) bg-(--well-description) px-3 py-2.5 font-[inherit] text-body leading-(--leading-description) text-(--text-description) [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none"
+        />
+      </label>
+      {unsavable && (
+        <p id={errorId} className={FIELD_ERROR}>
+          {UNSAVABLE_TEXT}
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,17 +1,20 @@
 import * as z from "zod";
 import { LABEL_COLORS } from "../../../lib/colors";
 import { LABEL_NAME_MAX, MEMBER_NAME_MAX } from "../../../lib/names";
+import { storable, UNSAVABLE_TEXT } from "../../../lib/storable";
 
 /*
  * Mirrors the database's checks for team_members and labels; the database stays the authority.
- * Names are trimmed and counted in code points, as char_length counts them. Nothing else is
- * accepted, so `user_id` can never be sent.
+ * Names are trimmed and counted in code points, as char_length counts them, and a name the
+ * database cannot store is refused with UNSAVABLE_TEXT. Nothing else is accepted, so `user_id`
+ * can never be sent.
  */
 
 const nameSchema = (max: number) =>
   z
     .string()
     .trim()
+    .refine(storable, { error: UNSAVABLE_TEXT })
     .refine((name) => {
       const length = Array.from(name).length;
       return length >= 1 && length <= max;

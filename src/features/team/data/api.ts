@@ -1,6 +1,15 @@
 import { withDeadline } from "../../../lib/withDeadline";
 import { boardClient } from "../../board/data/client";
 import { assertOk } from "../../board/data/errors";
+import {
+  afterJoinKey,
+  byId,
+  byKey,
+  countFirst,
+  PAGE_SIZE,
+  readAll,
+  type JoinKey,
+} from "../../board/data/readAll";
 import type { Member } from "../types";
 import {
   FOREIGN_KEY_VIOLATION,
@@ -15,22 +24,46 @@ const MEMBER_COLUMNS = "id, user_id, name, color, created_at";
 
 /*
  * Reads load whole tables: Row Level Security decides which rows; the client never filters by
- * user. Writes never send `user_id`: the column defaults to auth.uid() and the policies check it.
+ * user. Each read goes in pages past the API's row cap, with the deadline and the query's signal
+ * on each page. Writes never send `user_id`: the column defaults to auth.uid() and the policies
+ * check it.
  */
 
-export async function fetchMembers(): Promise<Member[]> {
-  const response = await boardClient()
-    .from("team_members")
-    .select(MEMBER_COLUMNS)
-    .order("created_at");
-  assertOk(response);
-  return response.data ?? [];
+/** Oldest first, and by id where two were made at the same moment. */
+export const byCreation = <T extends { id: string; created_at: string }>(a: T, b: T) =>
+  byKey(a.created_at, b.created_at) || byKey(a.id, b.id);
+
+export async function fetchMembers(signal?: AbortSignal): Promise<Member[]> {
+  const rows = await readAll<Member, string>(
+    (after, first, pageSignal) => {
+      const query = boardClient().from("team_members").select(MEMBER_COLUMNS, countFirst(first));
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
+  return rows.sort(byCreation);
 }
 
-export async function fetchTaskAssignees(): Promise<JoinRow[]> {
-  const response = await boardClient().from("task_assignees").select("task_id, member_id");
-  assertOk(response);
-  return (response.data ?? []).map((row) => ({ taskId: row.task_id, refId: row.member_id }));
+export async function fetchTaskAssignees(signal?: AbortSignal): Promise<JoinRow[]> {
+  const rows = await readAll<{ task_id: string; member_id: string }, JoinKey>(
+    (after, first, pageSignal) => {
+      const query = boardClient()
+        .from("task_assignees")
+        .select("task_id, member_id", countFirst(first));
+      return (after === null ? query : query.or(afterJoinKey(after, "member_id")))
+        .order("task_id")
+        .order("member_id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    (row) => [row.task_id, row.member_id],
+    signal,
+  );
+  return rows.map((row) => ({ taskId: row.task_id, refId: row.member_id }));
 }
 
 /**
@@ -51,6 +84,15 @@ export async function insertMember(row: NewNamedRow): Promise<void> {
   );
   assertOk(existing);
   if ((existing.data ?? []).length === 0) throw new RowMissingError();
+}
+
+/** A member's name and color as saved now, for a Retry's check; null when the member is gone. */
+export async function readMember(id: string): Promise<{ name: string; color: string } | null> {
+  const response = await withDeadline((signal) =>
+    boardClient().from("team_members").select("name, color").eq("id", id).abortSignal(signal),
+  );
+  assertOk(response);
+  return response.data?.[0] ?? null;
 }
 
 /** Renames a member. No row back means the member is gone for this guest. */

@@ -1,10 +1,22 @@
 import * as z from "zod";
+import { storable, UNSAVABLE_TEXT } from "../../../lib/storable";
 import { TASK_STATUSES } from "./types";
 
 /** Mirrors the database's check constraints. The database stays the authority. */
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 
-export const taskTitleSchema = z.string().trim().min(1).max(200);
+/** Text the database cannot store (U+0000, a lone surrogate) is refused with UNSAVABLE_TEXT. */
+export const taskTitleSchema = z
+  .string()
+  .trim()
+  .refine(storable, { error: UNSAVABLE_TEXT })
+  .min(1)
+  .max(200);
+
+export const taskDescriptionSchema = z
+  .string()
+  .refine(storable, { error: UNSAVABLE_TEXT })
+  .nullable();
 
 export const createTaskInputSchema = z.object({ status: taskStatusSchema });
 
@@ -26,7 +38,7 @@ export const taskPatchSchema = z
     title: taskTitleSchema,
     priority: taskPrioritySchema,
     due_date: z.iso.date().nullable(),
-    description: z.string().nullable(),
+    description: taskDescriptionSchema,
   })
   .partial()
   .strict();
@@ -46,7 +58,7 @@ export const sampleRowsSchema = z
         status: taskStatusSchema,
         priority: taskPrioritySchema,
         due_date: z.iso.date().nullable(),
-        description: z.string().nullable(),
+        description: taskDescriptionSchema,
         position: z.number(),
       })
       .strict(),

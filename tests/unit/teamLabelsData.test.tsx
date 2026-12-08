@@ -473,7 +473,7 @@ describe("member writes", () => {
         return assignment.promise;
       }
       if (isWrite("team_members", "delete")(call)) {
-        return removal.promise.then((answer) => answer ?? undefined) as Promise<Result>;
+        return removal.promise.then((answer) => answer ?? undefined);
       }
       return undefined;
     };

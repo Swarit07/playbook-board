@@ -1,4 +1,6 @@
+import { withDeadline } from "../../../lib/withDeadline";
 import { boardClient } from "./client";
+import { byId, byKey, countFirst, PAGE_SIZE, readAll } from "./readAll";
 import { TaskMissingError, assertOk } from "./errors";
 import type { PositionUpdate } from "./cache";
 import { idListSchema, type SampleRows, type TaskPatch } from "./schemas";
@@ -7,11 +9,24 @@ import { NO_NUMBER_YET, type Task, type TaskStatus } from "./types";
 const TASK_COLUMNS =
   "id, user_id, number, title, description, status, priority, due_date, position, created_at, updated_at";
 
-/** Every task the guest can read. Row Level Security decides which; the client never filters. */
-export async function fetchTasks(): Promise<Task[]> {
-  const response = await boardClient().from("tasks").select(TASK_COLUMNS).order("position");
-  assertOk(response);
-  return response.data ?? [];
+/**
+ * Every task the guest can read. Row Level Security decides which; the client never filters.
+ * Read in pages past the API's row cap, with the deadline and the query's signal on each, then put
+ * in column order: by position, and by id where two positions are equal.
+ */
+export async function fetchTasks(signal?: AbortSignal): Promise<Task[]> {
+  const rows = await readAll<Task, string>(
+    (after, first, pageSignal) => {
+      const query = boardClient().from("tasks").select(TASK_COLUMNS, countFirst(first));
+      return (after === null ? query : query.gt("id", after))
+        .order("id")
+        .limit(PAGE_SIZE)
+        .abortSignal(pageSignal);
+    },
+    byId,
+    signal,
+  );
+  return rows.sort((a, b) => a.position - b.position || byKey(a.id, b.id));
 }
 
 export interface NewTask {
@@ -19,30 +34,6 @@ export interface NewTask {
   title: string;
   status: TaskStatus;
   position: number;
-}
-
-/**
- * How long a task write may wait for an answer. Writes are sent one after another, so a request
- * that never answers would hold every later write back while the board looks saved; past this it
- * is abandoned and reported like a lost connection, with Retry.
- */
-export const WRITE_TIMEOUT_MS = 15_000;
-
-/**
- * Sends one request with a signal that aborts it after {@link WRITE_TIMEOUT_MS}. postgrest-js
- * answers an aborted request with status 0 and no code, which reads as "offline". The timer is
- * cleared however the request ends.
- */
-async function withDeadline<T>(send: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, WRITE_TIMEOUT_MS);
-  try {
-    return await send(controller.signal);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** Postgres's unique-violation code. */
@@ -112,6 +103,24 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
   );
   assertOk(response);
   if ((response.data ?? []).length === 0) throw new TaskMissingError();
+}
+
+/**
+ * The fields the drawer edits, as saved now, for a Retry's check; null when the task is gone for
+ * this guest. Only the id and the column names go into the request.
+ */
+export async function readTaskFields(
+  id: string,
+): Promise<Pick<Task, "title" | "priority" | "due_date" | "description"> | null> {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .select("title, priority, due_date, description")
+      .eq("id", id)
+      .abortSignal(signal),
+  );
+  assertOk(response);
+  return response.data?.[0] ?? null;
 }
 
 /**

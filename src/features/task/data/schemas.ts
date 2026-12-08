@@ -1,5 +1,8 @@
 import * as z from "zod";
+import { storable, UNSAVABLE_TEXT } from "../../../lib/storable";
 import { COMMENT_MAX, SUBTASK_TITLE_MAX } from "../types";
+
+export { refusalOf, UNSAVABLE_TEXT, type TextWriteResult } from "../../../lib/storable";
 
 /*
  * Mirrors the database's checks for subtasks and comments; the database stays the authority.
@@ -7,27 +10,6 @@ import { COMMENT_MAX, SUBTASK_TITLE_MAX } from "../types";
  * cannot store at all is refused with UNSAVABLE_TEXT. Nothing else is accepted,
  * so `user_id` can never be sent.
  */
-
-/** Shown when text holds a character the database cannot store, so Retry would never succeed. */
-export const UNSAVABLE_TEXT =
-  "This text has a character that can't be saved. Remove it, then try again.";
-
-/** A surrogate with no partner: with the `u` flag, a paired one reads as one other character. */
-const LONE_SURROGATE = /\p{Cs}/u;
-
-/** Postgres text refuses U+0000, and its JSON input refuses a lone surrogate. */
-const storable = (text: string) => !text.includes("\u0000") && !LONE_SURROGATE.test(text);
-
-/**
- * What a write made from typed text did: sent; refused because the text has a character that
- * cannot be saved (the field says UNSAVABLE_TEXT and keeps the text); or refused for any other
- * reason (empty or too long, or the list not loaded yet).
- */
-export type TextWriteResult = "sent" | "unsavable" | "refused";
-
-/** Why typed text was refused, as a write's result. */
-export const refusalOf = (text: string): TextWriteResult =>
-  storable(text) ? "refused" : "unsavable";
 
 const trimmedText = (max: number) =>
   z
@@ -42,7 +24,6 @@ const trimmedText = (max: number) =>
 export const subtaskTitleSchema = trimmedText(SUBTASK_TITLE_MAX);
 export const commentBodySchema = trimmedText(COMMENT_MAX);
 
-export const idSchema = z.uuid();
 /** Zod 4 numbers refuse NaN and the infinities, so a position is always finite. */
 export const positionSchema = z.number();
 

@@ -2,11 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { queryKeys } from "../../../lib/queryKeys";
 import { fetchTasks } from "./api";
-import { classifyDataError, describeDataError } from "./errors";
 import { usePendingDeletes } from "./pendingDeletes";
+import { describeLoadError } from "./readAll";
 import type { BoardLoadError, Task } from "./types";
 
 const NO_TASKS: Task[] = [];
+
+/** Said when the board has more tasks than one read loads. */
+export const TOO_MANY_TASKS = "This board has more tasks than can be loaded.";
 
 /**
  * The guest's whole board, loaded once and kept in the query cache. Tasks waiting to be deleted
@@ -20,14 +23,13 @@ export function useTasks(): {
 } {
   const { data, isPending, error, refetch } = useQuery({
     queryKey: queryKeys.tasks(),
-    queryFn: fetchTasks,
+    queryFn: ({ signal }) => fetchTasks(signal),
   });
 
-  const loadError = useMemo<BoardLoadError | null>(() => {
-    if (!error) return null;
-    const kind = classifyDataError(error, navigator.onLine);
-    return { kind, message: describeDataError("load", kind) };
-  }, [error]);
+  const loadError = useMemo<BoardLoadError | null>(
+    () => (error ? describeLoadError(error, TOO_MANY_TASKS) : null),
+    [error],
+  );
 
   const reload = useCallback(() => {
     void refetch();

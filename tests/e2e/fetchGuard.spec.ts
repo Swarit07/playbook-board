@@ -227,3 +227,40 @@ test("a session the server rejects mid-session says it expired, and sends nothin
   await expect(drawer(page)).toBeVisible();
   await expect(page.getByText(/^Guest session (ended|changed)$/)).toHaveCount(0);
 });
+
+test("a Retry whose read is refused once another guest took over leaves only the card", async ({
+  page,
+  context,
+  tasks,
+}) => {
+  await page.goto("/");
+  await expect(cardTitle(page, OLD_TITLE)).toBeVisible();
+  const other = await context.newPage();
+  await deafen(other);
+  await other.goto("/");
+  await cardTitle(other, OLD_TITLE).click();
+  tasks.failNextWrite();
+  await drawer(other).getByRole("textbox", { name: "Title" }).fill("Release notes, second pass");
+  await other.keyboard.press("Enter");
+  const failure = drawer(other).getByRole("alert");
+  await expect(failure).toHaveText(/Could not save the change\./);
+
+  await startNewSession(page);
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+  await expect(page.getByRole("button", { name: "Load sample board" })).toBeVisible();
+  const sentByOther = restGuests(other);
+
+  // The Retry reads the task first; the guard refuses that read as another guest's, so it leaves.
+  await failure.getByRole("button", { name: "Retry" }).click();
+
+  await expect(other.getByRole("alert")).toContainText(
+    "This tab is no longer on the current guest session.",
+  );
+  // Long enough for the refused read's answer to reach the page.
+  await other.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  // Checked once, not retried: a toast would go by itself after a few seconds.
+  expect(await other.locator("body").innerText()).not.toContain("Could not");
+  expect(await other.getByRole("button", { name: "Retry" }).count()).toBe(0);
+  expect(sentByOther).toEqual([]);
+  expect(tasks.rows.find((row) => row.title === OLD_TITLE)).toBeDefined();
+});

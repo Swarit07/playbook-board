@@ -117,7 +117,10 @@ export class TasksBackend {
   comments: CommentRow[] = [];
   /** The `task_activity` table, written only as the database's triggers write it. */
   activity: ActivityRow[] = [];
-  /** The most rows one read returns, like PostgREST's max rows; reads page past it. */
+  /**
+   * The most rows one read returns, like PostgREST's max rows; the board's lists and the drawer's
+   * sections page past it. Set it low to make a small board take several pages.
+   */
   maxRows = 1000;
   /**
    * Every write, in the order it was applied: `PATCH <id> <json body>`, `POST <id>`,
@@ -127,7 +130,7 @@ export class TasksBackend {
   /** REST requests that arrived without a guest's token. Must stay empty. */
   unauthenticated: string[] = [];
 
-  #failNextWrite: number | null = null;
+  #failWrites: { status: number; times: number; after: number } | null = null;
   #failLoads: { status: number; times: number } | null = null;
   #failPeopleLoads: { status: number; times: number } | null = null;
   #holdNextWrite: Gate | null = null;
@@ -198,9 +201,12 @@ export class TasksBackend {
     this.#failPeopleLoads = { status, times };
   }
 
-  /** The next insert or update is refused with this status, and changes nothing. */
-  failNextWrite(status = 500): void {
-    this.#failNextWrite = status;
+  /**
+   * The next `times` inserts or updates are refused with this status, and change nothing, once
+   * the `after` writes before them have gone through.
+   */
+  failNextWrite(status = 500, times = 1, after = 0): void {
+    this.#failWrites = { status, times, after };
   }
 
   /** The next `times` list reads are refused with this status. */
@@ -258,10 +264,14 @@ export class TasksBackend {
     const hold = this.#holdNextWrite;
     this.#holdNextWrite = null;
     if (hold) await hold.released;
-    if (this.#failNextWrite !== null) {
-      const status = this.#failNextWrite;
-      this.#failNextWrite = null;
-      await route.fulfill({ status, json: { code: "", message: "raw server text" } });
+    const failing = this.#failWrites;
+    if (failing && failing.after > 0) failing.after -= 1;
+    else if (failing && failing.times > 0) {
+      failing.times -= 1;
+      await route.fulfill({
+        status: failing.status,
+        json: { code: "", message: "raw server text" },
+      });
       return;
     }
     if (table === "team_members" || table === "labels") {
@@ -293,17 +303,18 @@ export class TasksBackend {
     }
     if (table === "team_members" || table === "labels") {
       const id = equals(url, "id");
-      const rows = this[NAMED[table]]
-        .filter((row) => ownsRow(row, userId) && (id === null || row.id === id))
-        .sort((a, b) => a.created_at.localeCompare(b.created_at));
-      await route.fulfill({ status: 200, json: rows });
+      const rows = this[NAMED[table]].filter(
+        (row) => ownsRow(row, userId) && (id === null || row.id === id),
+      );
+      if (id !== null) await route.fulfill({ status: 200, json: rows });
+      else await page(route, url, rows, (row) => [row.id], this.maxRows);
       return;
     }
     const join = JOINS[table as keyof typeof JOINS];
     const rows = this[join.rows]
       .filter((row) => ownsRow(row, userId))
       .map((row) => ({ task_id: row.task_id, [join.ref]: row.ref_id }));
-    await route.fulfill({ status: 200, json: rows });
+    await page(route, url, rows, (row) => [row.task_id, row[join.ref]], this.maxRows);
   }
 
   /** Inserts, renames and recolors, and deletes members or labels, like PostgREST. */
@@ -472,10 +483,13 @@ export class TasksBackend {
       });
       return;
     }
-    const visible = this.rows
-      .filter((row) => owns(row, userId) && (id === null || row.id === id))
-      .sort((a, b) => a.position - b.position);
-    await route.fulfill({ status: 200, json: visible });
+    if (id !== null) {
+      const found = this.rows.filter((row) => owns(row, userId) && row.id === id);
+      await route.fulfill({ status: 200, json: found });
+      return;
+    }
+    const visible = this.rows.filter((row) => owns(row, userId));
+    await page(route, url, visible, (row) => [row.id], this.maxRows);
   }
 
   async #create(route: Route, url: URL, userId: string) {
@@ -789,6 +803,96 @@ function pickColumns(row: object, url: URL): Record<string, unknown> {
   if (!select || select === "*") return record;
   const columns = select.split(",").map((column) => column.trim());
   return Object.fromEntries(columns.map((column) => [column, record[column]]));
+}
+
+/** Compares two keys column by column, by code unit, as Postgres orders uuids. */
+function compareKeys(a: readonly string[], b: readonly string[]): number {
+  for (const [i, value] of a.entries()) {
+    const other = b[i] ?? "";
+    if (value !== other) return value < other ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * The key a page starts after, as readAll sends it: `id=gt.X`, or a join's
+ * `or=(task_id.gt.T,and(task_id.eq.T,<ref>.gt.R))`. Null on the first page.
+ */
+function afterKey(url: URL): string[] | null {
+  const id = url.searchParams.get("id")?.match(/^gt\.(.*)$/)?.[1];
+  if (id !== undefined) return [id];
+  const or = url.searchParams.get("or");
+  if (or === null) return null;
+  const keyset = /^\(task_id\.gt\.([^,()]+),and\(task_id\.eq\.([^,()]+),\w+\.gt\.([^,()]+)\)\)$/;
+  const found = keyset.exec(or);
+  if (!found?.[1] || found[1] !== found[2] || !found[3]) {
+    throw new Error("The fake backend reads only the keyset `or` filter");
+  }
+  return [found[1], found[3]];
+}
+
+/** Compares two column values: numbers by value, anything else by code unit, as Postgres does. */
+function compareValues(a: unknown, b: unknown): number {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const text = (value: unknown) =>
+    typeof value === "string" || typeof value === "boolean" || typeof value === "number"
+      ? String(value)
+      : "";
+  const [x, y] = [text(a), text(b)];
+  return x === y ? 0 : x < y ? -1 : 1;
+}
+
+/** The request's `order`, column by column, each ascending unless it says `.desc`. */
+function orderOf(url: URL): { column: string; descending: boolean }[] {
+  const order = url.searchParams.get("order");
+  if (!order) return [];
+  return order.split(",").map((part) => {
+    const [column = "", direction] = part.split(".");
+    return { column, descending: direction === "desc" };
+  });
+}
+
+/**
+ * Answers one page of a list read as PostgREST would: the guest's `rows` after the key in the
+ * URL, in the order the request asks for, at most `limit` and `maxRows` of them, with the total
+ * when the request asks for an exact count. Rows the order leaves tied come in the order they
+ * were stored, as Postgres may return ties in any order: a read that does not order by its whole
+ * key can then miss rows or see one twice, here as there.
+ */
+async function page<R extends object>(
+  route: Route,
+  url: URL,
+  rows: R[],
+  keyOf: (row: R) => string[],
+  maxRows: number,
+): Promise<void> {
+  const order = orderOf(url);
+  const value = (row: R, column: string) => (row as Record<string, unknown>)[column];
+  const byOrder = (a: R, b: R) => {
+    for (const { column, descending } of order) {
+      const compared = compareValues(value(a, column), value(b, column));
+      if (compared !== 0) return descending ? -compared : compared;
+    }
+    return 0;
+  };
+  const sorted = [...rows].sort(
+    order.length > 0 ? byOrder : (a, b) => compareKeys(keyOf(a), keyOf(b)),
+  );
+  const after = afterKey(url);
+  const rest = after === null ? sorted : sorted.filter((row) => compareKeys(keyOf(row), after) > 0);
+  const limit = Math.min(Number(url.searchParams.get("limit") ?? Infinity), maxRows);
+  const shown = rest.slice(0, limit);
+  const headers: Partial<Record<string, string>> = route.request().headers();
+  const counted = /count=exact/.test(headers.prefer ?? "");
+  const range = shown.length === 0 ? "*" : `0-${String(shown.length - 1)}`;
+  await route.fulfill({
+    status: 200,
+    headers: {
+      "content-range": `${range}/${counted ? String(sorted.length) : "*"}`,
+      "access-control-expose-headers": "Content-Range",
+    },
+    json: shown.map((row) => pickColumns(row, url)),
+  });
 }
 
 function equals(url: URL, column: string): string | null {

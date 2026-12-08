@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LabelPicker } from "../../src/features/labels/components/LabelPicker";
 import { AssigneePicker } from "../../src/features/task/components/AssigneePicker";
 import type { Member } from "../../src/features/team/types";
+import { UNSAVABLE_TEXT } from "../../src/lib/storable";
 import { makeLabel, makeMember } from "./helpers/people";
 
 async function settled() {
@@ -103,6 +104,18 @@ describe("AssigneePicker", () => {
     fireEvent.change(search, { target: { value: "x".repeat(61) } });
     await settled();
     const option = screen.getByRole("option", { name: "Names are up to 60 characters" });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    key(search, "ArrowDown");
+    key(search, "Enter");
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it("will not create a name the database cannot store, and says why", async () => {
+    const { onCreate } = renderAssignees([]);
+    const { search } = await openByKeyboard(/^Assignees/);
+    fireEvent.change(search, { target: { value: "Ada \uD800" } });
+    await settled();
+    const option = screen.getByRole("option", { name: UNSAVABLE_TEXT });
     expect(option).toHaveAttribute("aria-disabled", "true");
     key(search, "ArrowDown");
     key(search, "Enter");

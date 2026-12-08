@@ -38,6 +38,17 @@ describe("Toaster", () => {
     expect(screen.getByRole("region", { name: "Notifications" })).toBeInTheDocument();
   });
 
+  it("shows a quiet toast without announcing it", () => {
+    render(<Toaster />);
+    act(() => {
+      showToast({ tone: "error", message: "Could not save the change.", quiet: true });
+    });
+
+    expect(screen.getByText("Could not save the change.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("disappears after 4.5 seconds, not before", () => {
     expect(TOAST_DURATION_MS).toBe(4500);
     render(<Toaster />);

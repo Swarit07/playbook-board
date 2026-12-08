@@ -14,7 +14,6 @@ import { colorSchema, type NamedRowPatch, type NewNamedRow } from "./schemas";
 import type * as z from "zod";
 import {
   RowMissingError,
-  failureToast,
   holdLists,
   isFinal,
   isLatest,
@@ -25,6 +24,13 @@ import {
   type JoinRow,
   type WriteCopy,
 } from "./writeSupport";
+import {
+  CHANGED_ELSEWHERE,
+  editChains,
+  retryAfterCheck,
+  type ChainedEdit,
+} from "../../board/data/retryCheck";
+import { reportSaveFailure } from "../../board/data/saveFailures";
 
 /** A member or a label: the same columns. */
 export type NamedRow = Member;
@@ -45,6 +51,8 @@ export interface NamedRowConfig {
     insert: (row: NewNamedRow) => Promise<void>;
     update: (id: string, patch: NamedRowPatch) => Promise<void>;
     remove: (id: string) => Promise<void>;
+    /** The row's name and color as saved now, or null when it is gone, for a Retry's check. */
+    read: (id: string) => Promise<{ name: string; color: string } | null>;
   };
 }
 
@@ -87,6 +95,8 @@ interface EditRequest {
   patch: NamedRowPatch;
   attempts: Partial<Record<Field, number>>;
   previous: NamedRowPatch;
+  /** Each field's place in this tab's chain of unsettled edits of it, for a Retry's check. */
+  chains: Partial<Record<Field, ChainedEdit>>;
 }
 
 interface RemoveRequest {
@@ -109,6 +119,8 @@ export interface NamedRowWrites {
 }
 
 const editKey = (kind: string, id: string, field: Field) => `${kind}:${id}:${field}`;
+/** This tab's unsettled edits of each field, by edit key (see retryCheck.ts). */
+const chains = editChains();
 /** Where a failure from a task's drawer is said, and what a later write of it replaces. */
 const spotOf = (taskId: string | undefined, field: string) =>
   taskId === undefined ? undefined : { taskId, fields: [field] };
@@ -136,9 +148,10 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
     },
     onError: (error, request) => {
       dropRow(client, listKey, request.row.id);
-      failureToast(copy.add, error, () => {
+      const retry = () => {
         if (!listOf(client, listKey).some((r) => r.id === request.row.id)) mutateAdd(request);
-      });
+      };
+      reportFailure(client, copy.add, error, isFinal(error) ? null : retry);
     },
     onSettled: () => {
       releaseLists(client, [listKey]);
@@ -151,6 +164,7 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
     onMutate: async (request) => {
       for (const field of fieldsOf(request.patch)) {
         request.attempts[field] = nextAttempt(editKey(kind, request.rowId, field));
+        request.chains[field] = chains(editKey(kind, request.rowId, field));
       }
       if (request.taskId !== undefined) {
         const fields = fieldsOf(request.patch).map((f) => editKey(kind, request.rowId, f));
@@ -161,6 +175,7 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
         rows?.map((row) => {
           if (row.id !== request.rowId) return row;
           request.previous = pick(row, fieldsOf(request.patch));
+          for (const field of fieldsOf(request.patch)) request.chains[field]?.from(row[field]);
           return { ...row, ...request.patch };
         }),
       );
@@ -184,15 +199,53 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       client.setQueryData<NamedRow[]>(listKey, (rows) =>
         rows?.map((row) => (row.id === rowId ? { ...row, ...pick(previous, current) } : row)),
       );
+      const isStill = (field: Field) =>
+        isLatest(editKey(kind, rowId, field), attempts[field] ?? -1);
+      // Reads the row first, and sends again only the fields it still holds as they were when
+      // this edit was made (see retryCheck.ts).
       const retry = () => {
-        const still = current.filter((field) =>
-          isLatest(editKey(kind, rowId, field), attempts[field] ?? -1),
-        );
-        if (still.length > 0) mutateEdit(editRequest(rowId, pick(patch, still), taskId));
+        const still = current.filter(isStill);
+        if (still.length === 0) return;
+        void retryAfterCheck<Field, Partial<Record<Field, string>>>({
+          read: () => config.api.read(rowId),
+          fields: still,
+          from: Object.fromEntries(still.map((f) => [f, request.chains[f]?.values() ?? []])),
+          to: patch,
+          send: (fields) => {
+            const now = fields.filter(isStill);
+            if (now.length > 0) mutateEdit(editRequest(rowId, pick(patch, now), taskId));
+          },
+          show: (server, fields) => {
+            const now = fields.filter(isStill);
+            if (now.length === 0) return;
+            client.setQueryData<NamedRow[]>(listKey, (rows) =>
+              rows?.map((row) => (row.id === rowId ? { ...row, ...pick(server, now) } : row)),
+            );
+          },
+          changed: (fields) => {
+            if (!fields.some(isStill)) return;
+            reportSaveFailure(client, {
+              message: CHANGED_ELSEWHERE,
+              retry: null,
+              ...(spot ? { spot } : {}),
+            });
+          },
+          gone: () => {
+            dropRow(client, listKey, rowId);
+            client.setQueryData<JoinRow[]>(joinKey, (rows) =>
+              rows?.filter((r) => r.refId !== rowId),
+            );
+            reportFailure(client, which, new RowMissingError(), null, spot);
+          },
+          failed: (readError) => {
+            reportFailure(client, which, readError, retry, spot);
+          },
+        });
       };
       reportFailure(client, which, error, isFinal(error) ? null : retry, spot);
     },
-    onSettled: () => {
+    onSettled: (_data, error, request) => {
+      for (const chain of Object.values(request.chains)) chain.settle(error === null);
       releaseLists(client, [listKey, joinKey]);
     },
   });
@@ -300,7 +353,14 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
 }
 
 function editRequest(rowId: string, patch: NamedRowPatch, taskId?: string): EditRequest {
-  return { rowId, patch, attempts: {}, previous: {}, ...(taskId === undefined ? {} : { taskId }) };
+  return {
+    rowId,
+    patch,
+    attempts: {},
+    previous: {},
+    chains: {},
+    ...(taskId === undefined ? {} : { taskId }),
+  };
 }
 
 function removeRequest(rowId: string, taskId?: string): RemoveRequest {

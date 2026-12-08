@@ -1,17 +1,29 @@
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { classifyDataError, describeDataError } from "../../board/data/errors";
+import { describeLoadError } from "../../board/data/readAll";
 import type { BoardLoadError } from "../../board/data/types";
 import type { JoinRow } from "./writeSupport";
 
-/** A whole table, loaded once where the caller mounts it, with its load error in fixed copy. */
-export function useList<T>(queryKey: QueryKey, queryFn: () => Promise<T[]>) {
-  const { data, isPending, error, refetch } = useQuery({ queryKey, queryFn });
-  const loadError = useMemo<BoardLoadError | null>(() => {
-    if (!error) return null;
-    const kind = classifyDataError(error, navigator.onLine);
-    return { kind, message: describeDataError("load", kind) };
-  }, [error]);
+/** Said when the board's tasks have more members or labels than one read loads. */
+export const TOO_MANY_ASSIGNMENTS = "This board has more assignments than can be loaded.";
+
+/**
+ * A whole table, loaded once where the caller mounts it, with its load error in fixed copy:
+ * `tooMany` when it has more rows than one read loads. The read gets the query's abort signal.
+ */
+export function useList<T>(
+  queryKey: QueryKey,
+  queryFn: (signal: AbortSignal) => Promise<T[]>,
+  tooMany: string,
+) {
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => queryFn(signal),
+  });
+  const loadError = useMemo<BoardLoadError | null>(
+    () => (error ? describeLoadError(error, tooMany) : null),
+    [error, tooMany],
+  );
   return { data, isPending, error: loadError, reload: refetch };
 }
 

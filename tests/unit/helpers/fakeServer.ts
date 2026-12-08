@@ -3,8 +3,9 @@
  * as 0001_initial_schema.sql for the tables these tests touch: primary keys, the unique label
  * name ignoring case, the length checks on subtask titles and comment bodies, the foreign keys
  * and the cascades, and the trigger that writes a subtask's activity. One guest only, so Row
- * Level Security is not modelled. Reads honour `order`, `gt`, `limit` and `count`, and return at
- * most `state.maxRows` rows, as the API's max-rows setting does. No network.
+ * Level Security is not modelled. Reads honour `order` (one column or several), `gt`, the
+ * composite keyset `or` the join reads send, `limit` and `count`, and return at most
+ * `state.maxRows` rows, as the API's max-rows setting does. No network.
  *
  * Every request is recorded in `calls`. `intercept` may answer a request itself (a failure, or a
  * held promise) before the database sees it; returning undefined lets the database answer.
@@ -24,10 +25,15 @@ export interface Call {
   returning?: string;
   values?: unknown;
   options?: { onConflict?: string; ignoreDuplicates?: boolean };
-  filters: { column: string; op: "eq" | "in" | "gt"; value: unknown }[];
+  filters: { column: string; op: "eq" | "in" | "notIn" | "gt" | "or"; value: unknown }[];
+  /** The first sort column. */
   order?: { column: string; ascending: boolean };
+  /** Every sort column, in order. */
+  orders: { column: string; ascending: boolean }[];
   limit?: number;
   count?: string;
+  /** Asked for one row, as an object, with `single()`. */
+  single?: boolean;
   signal?: AbortSignal;
 }
 
@@ -119,7 +125,8 @@ export function createFakeServer() {
   const tables = db as unknown as Record<string, Loose[]>;
   const calls: Call[] = [];
   const state: {
-    intercept: (call: Call) => Result | Promise<Result> | undefined;
+    /** Answers a request itself, or lets the database answer it (undefined, now or later). */
+    intercept: (call: Call) => Result | Promise<Result | undefined> | undefined;
     maxRows: number;
   } = {
     intercept: () => undefined,
@@ -134,10 +141,27 @@ export function createFakeServer() {
     return x < y ? -1 : x > y ? 1 : 0;
   };
 
+  /** The only `or` the app sends: after a join row's key, `a.gt.X,and(a.eq.X,b.gt.Y)`. */
+  const KEYSET = /^(\w+)\.gt\.([^,()]+),and\((\w+)\.eq\.([^,()]+),(\w+)\.gt\.([^,()]+)\)$/;
+
+  const afterKey = (row: Loose, filter: unknown) => {
+    const found = KEYSET.exec(String(filter));
+    if (!found) throw new Error("The fake server reads only the keyset `or` filter");
+    const [, first, value, same, equal, second, next] = found;
+    if (first !== same || value !== equal || !first || !second) {
+      throw new Error("The keyset `or` filter must name its first column twice, with one value");
+    }
+    return (
+      compare(row[first], value) > 0 || (row[first] === value && compare(row[second], next) > 0)
+    );
+  };
+
   const matches = (row: Loose, call: Call) =>
     call.filters.every(({ column, op, value }) => {
       if (op === "eq") return row[column] === value;
       if (op === "gt") return compare(row[column], value) > 0;
+      if (op === "or") return afterKey(row, value);
+      if (op === "notIn") return !(value as unknown[]).includes(row[column]);
       return (value as unknown[]).includes(row[column]);
     });
 
@@ -190,12 +214,13 @@ export function createFakeServer() {
     switch (call.op) {
       case "select": {
         const found = table.filter((row) => matches(row, call));
-        const { order } = call;
-        if (order) {
-          found.sort(
-            (a, b) => compare(a[order.column], b[order.column]) * (order.ascending ? 1 : -1),
-          );
-        }
+        found.sort((a, b) => {
+          for (const { column, ascending } of call.orders) {
+            const order = compare(a[column], b[column]) * (ascending ? 1 : -1);
+            if (order !== 0) return order;
+          }
+          return 0;
+        });
         const rows = found.slice(0, Math.min(call.limit ?? Infinity, state.maxRows));
         return { ...ok(project(rows, call.columns)), count: call.count ? found.length : null };
       }
@@ -279,14 +304,18 @@ export function createFakeServer() {
         resolve({ data: null, error: { code: "", message: RAW }, status: 0 });
       });
     });
-    const answer = Promise.resolve(state.intercept(call)).then(
-      (intercepted) => intercepted ?? execute(call),
-    );
+    const answer = Promise.resolve(state.intercept(call))
+      .then((intercepted) => intercepted ?? execute(call))
+      .then((result) =>
+        call.single && Array.isArray(result.data)
+          ? { ...result, data: (result.data as unknown[])[0] ?? null }
+          : result,
+      );
     return Promise.race([answer, aborted]);
   }
 
   function builder(table: string) {
-    const call: Call = { table, op: "select", filters: [] };
+    const call: Call = { table, op: "select", filters: [], orders: [] };
     const chain = {
       select(columns: string, options?: { count?: string }) {
         if (call.op === "select") call.columns = columns;
@@ -322,12 +351,27 @@ export function createFakeServer() {
         call.filters.push({ column, op: "in", value });
         return chain;
       },
+      not(column: string, operator: string, list: string) {
+        if (operator !== "in") throw new Error("The fake server reads only `not in`");
+        call.filters.push({ column, op: "notIn", value: list.replace(/^\(|\)$/g, "").split(",") });
+        return chain;
+      },
+      single() {
+        call.single = true;
+        return chain;
+      },
       gt(column: string, value: unknown) {
         call.filters.push({ column, op: "gt", value });
         return chain;
       },
+      or(filter: string) {
+        call.filters.push({ column: "", op: "or", value: filter });
+        return chain;
+      },
       order(column: string, options?: { ascending?: boolean }) {
-        call.order = { column, ascending: options?.ascending ?? true };
+        const order = { column, ascending: options?.ascending ?? true };
+        call.order ??= order;
+        call.orders.push(order);
         return chain;
       },
       limit(count: number) {

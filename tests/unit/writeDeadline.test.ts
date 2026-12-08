@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WRITE_TIMEOUT_MS } from "../../src/lib/withDeadline";
 import { storedSession } from "./helpers/guestToken";
 
 /**
@@ -60,7 +61,7 @@ describe("a task write that never answers, through the real client", () => {
     ],
   ])("ends %s after the deadline as status 0 with no code, read as offline", async (_, write) => {
     const loaded = await load();
-    const { WRITE_TIMEOUT_MS, DataRequestError, classifyDataError } = loaded;
+    const { DataRequestError, classifyDataError } = loaded;
     const outcome = write(loaded).then(
       () => null,
       (error: unknown) => error,

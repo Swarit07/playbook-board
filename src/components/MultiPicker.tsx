@@ -1,6 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { useMemo, useState, type ReactNode } from "react";
 import { checkName } from "../lib/names";
+import { UNSAVABLE_TEXT } from "../lib/storable";
 import { CheckIcon, PlusIcon } from "./icons";
 
 export interface PickerEntry {
@@ -82,7 +83,14 @@ export function MultiPicker<T extends PickerEntry>({
     [entries, query],
   );
   const canCreate = onCreate !== undefined && trimmed !== "" && found.length === 0;
-  const tooLong = canCreate && !checkName(trimmed, maxName).ok;
+  const nameCheck = canCreate ? checkName(trimmed, maxName) : null;
+  /** Why the typed name cannot be created, said in its row instead of "Create", or null. */
+  const refusal =
+    nameCheck && !nameCheck.ok
+      ? nameCheck.error === UNSAVABLE_TEXT
+        ? UNSAVABLE_TEXT
+        : `Names are up to ${String(maxName)} characters`
+      : null;
 
   const rows: Row<T>[] = found.map((entry) => ({ kind: "entry", id: entry.id, entry }));
   if (canCreate) rows.push({ kind: "create", id: `create:${trimmed}`, name: trimmed });
@@ -114,7 +122,7 @@ export function MultiPicker<T extends PickerEntry>({
       onValueChange={(next) => {
         const create = next.find((row) => row.kind === "create");
         if (create) {
-          if (!tooLong) onCreate?.(create.name);
+          if (refusal === null) onCreate?.(create.name);
           setQuery("");
           return;
         }
@@ -170,14 +178,12 @@ export function MultiPicker<T extends PickerEntry>({
                   <Combobox.Item
                     key={row.id}
                     value={row}
-                    disabled={tooLong}
+                    disabled={refusal !== null}
                     className="flex min-h-(--control-height) cursor-pointer pointer-coarse:min-h-(--target-touch) items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none select-none data-disabled:cursor-default data-disabled:text-fg-3 data-highlighted:bg-(--control-hover)"
                   >
                     <PlusIcon className="flex-none text-fg-2" />
-                    <span className="min-w-0 truncate">
-                      {tooLong
-                        ? `Names are up to ${String(maxName)} characters`
-                        : `Create "${row.name}"`}
+                    <span className={refusal ? "min-w-0" : "min-w-0 truncate"}>
+                      {refusal ?? `Create "${row.name}"`}
                     </span>
                   </Combobox.Item>
                 )

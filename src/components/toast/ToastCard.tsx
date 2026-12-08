@@ -82,7 +82,7 @@ export function ToastCard({ toast }: { toast: Toast }) {
 
   return (
     <div
-      role={toast.tone === "error" ? "alert" : "status"}
+      role={toast.quiet ? undefined : toast.tone === "error" ? "alert" : "status"}
       onPointerEnter={() => {
         setHovered(true);
       }}

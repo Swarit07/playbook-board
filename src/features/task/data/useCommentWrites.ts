@@ -2,7 +2,15 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { queryKeys } from "../../../lib/queryKeys";
 import { isPendingDelete } from "../../board/data/pendingDeletes";
-import { LinkGoneError, failureToast, holdLists, releaseLists } from "../../team/data/writeSupport";
+import { reportSaveFailure } from "../../board/data/saveFailures";
+import {
+  LinkGoneError,
+  describeWriteError,
+  holdLists,
+  isFinal,
+  releaseLists,
+  reportFailure,
+} from "../../team/data/writeSupport";
 import type { Comment } from "../types";
 import { insertComment } from "./api";
 import { failedDrafts } from "./failedDrafts";
@@ -71,7 +79,7 @@ export function useCommentWrites(): CommentWrites {
       // leave-page count does not include it.
       if (error instanceof LinkGoneError) {
         void client.invalidateQueries({ queryKey: queryKeys.tasks() });
-        failureToast(COMMENT_COPY, error, () => undefined);
+        reportFailure(client, COMMENT_COPY, error, null);
         return;
       }
       const retry = () => {
@@ -81,9 +89,15 @@ export function useCommentWrites(): CommentWrites {
         // send. Otherwise the same id goes again, and a duplicate reads back as saved.
         if (!listOf(client, taskId)?.some((r) => r.id === row.id)) mutate({ id: taskId, row });
       };
+      // The toast and the composer offer the same Retry. It sends once: the draft it removes
+      // first is what it checks for. No drawer alert: the composer already shows the draft. The
+      // toast offers none where Retry cannot help, as every other write's does.
       const toastId = isPendingDelete(client, taskId)
         ? null
-        : failureToast(COMMENT_COPY, error, retry);
+        : reportSaveFailure(client, {
+            message: describeWriteError(COMMENT_COPY, error),
+            retry: isFinal(error) ? null : retry,
+          }).toastId;
       drafts.add({ commentId: row.id, taskId, body: row.body, toastId, retry });
     },
     onSettled: (_data, _error, { id: taskId }) => {
