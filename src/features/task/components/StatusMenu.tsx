@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon } from "../../../components/icons";
 import { StatusSquare } from "../../board/components/StatusSquare";
 import { STATUSES } from "../../board/components/statuses";
 import type { TaskStatus } from "../../board/data/types";
+import "../../../components/rim.css";
 
 interface StatusMenuProps {
   status: string;
@@ -31,7 +32,7 @@ export function StatusMenu({ status, onChange }: StatusMenuProps) {
         <Menu.Positioner sideOffset={6} align="start" className="z-50">
           <Menu.Popup
             aria-label="Status"
-            className="surface-float flex w-50 flex-col rounded-card p-1 outline-none transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:translate-y-(--rise-popover) data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
+            className="surface-float rim-sweep flex w-50 flex-col rounded-card p-1 outline-none transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:translate-y-(--rise-popover) data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
           >
             <Menu.RadioGroup
               value={current.id}
