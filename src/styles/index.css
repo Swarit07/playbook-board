@@ -65,6 +65,8 @@
   html {
     background-color: var(--canvas);
     color: var(--text-1);
+    /* The mockup sets text at the font's own line height; elements that need more say so. */
+    line-height: var(--leading-body);
   }
 
   body {
