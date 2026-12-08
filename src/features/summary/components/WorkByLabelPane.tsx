@@ -127,7 +127,7 @@ export function WorkByLabelPane({
                   }}
                   className={[
                     shape,
-                    "cursor-pointer transition-opacity duration-(--duration-press)",
+                    "pressable cursor-pointer",
                     SWATCH_CLASS[toLabelColor(tile.color)],
                     active ? "shadow-(--tile-ring-active)" : "",
                     filtering && !active ? "opacity-(--dim-opacity)" : "",

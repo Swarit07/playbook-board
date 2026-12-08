@@ -59,6 +59,7 @@
   --shadow-pane: var(--shadow-pane);
 
   --ease-out: var(--ease-out);
+  --ease-in-out: var(--ease-in-out);
   --ease-entrance: var(--ease-entrance);
 }
 
@@ -68,6 +69,8 @@
     color: var(--text-1);
     /* The mockup sets text at the font's own line height; elements that need more say so. */
     line-height: var(--leading-body);
+    /* Where scrollbars take space, it is kept from the start, so the page never narrows. */
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -123,18 +126,27 @@
     }
   }
 
-  /* Hover and press feedback for chrome controls (design system section 6). */
-  .control {
-    transition-property: background-color, color, transform;
+  /*
+   * Press and hover feedback (design system section 6). Every pressable answers a press with a
+   * slight scale, on any pointer. Chrome controls also take a hover fill, only where the device
+   * hovers, so it never sticks after a tap. `.pressable` is the press alone, for things with a
+   * fill of their own (the accent Undo, a label tile, a colour swatch).
+   */
+  .control,
+  .pressable {
+    transition-property: background-color, color, opacity, transform;
     transition-duration: var(--duration-press);
-
-    &:hover {
-      background-color: var(--control-hover);
-      color: var(--text-1);
-    }
+    transition-timing-function: var(--ease-out);
 
     &:active {
       transform: scale(var(--press-scale));
+    }
+  }
+
+  @media (hover: hover) {
+    .control:hover {
+      background-color: var(--control-hover);
+      color: var(--text-1);
     }
   }
 

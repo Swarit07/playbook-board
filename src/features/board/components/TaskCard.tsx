@@ -1,4 +1,4 @@
-import { useId, type HTMLAttributes, type Ref } from "react";
+import { useId, useRef, type HTMLAttributes, type Ref } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "../../../components/icons";
 import { AvatarStack } from "../../../components/AvatarStack";
 import { IconButton } from "../../../components/IconButton";
@@ -12,6 +12,7 @@ import { DueDate } from "./DueDate";
 import { PriorityMeter } from "./PriorityMeter";
 import type { StatusInfo, Task } from "./statuses";
 import { TaskKey } from "./TaskKey";
+import { landedFromElsewhere } from "../../../components/clicks";
 
 export type MoveDirection = "previous" | "next";
 
@@ -69,6 +70,8 @@ export function TaskCard({
   subtaskCount: subtaskCountGiven,
 }: TaskCardProps) {
   const fromBoard = useCardExtras(task.id);
+  /** The click count of the last click the title had, to tell a repeat from a stray. */
+  const lastClick = useRef(0);
   const subtaskCount = subtaskCountGiven === undefined ? fromBoard.subtaskCount : subtaskCountGiven;
   const labels = labelsGiven ?? fromBoard.labels;
   const assignees = assigneesGiven ?? fromBoard.assignees;
@@ -78,7 +81,8 @@ export function TaskCard({
   const tags = splitOverflow(labels, CARD_LABELS);
   // The arrows (24 px, 44 px on touch) overhang the 18 px top row so the card keeps its height.
   // On touch only the hit area grows; the visible shape stays 24 px.
-  const arrowClass = "relative z-10 -my-0.75 bg-transparent text-fg-2 pointer-coarse:-my-3.25";
+  const arrowClass =
+    "pressable relative z-10 -my-0.75 bg-transparent text-fg-2 pointer-coarse:-my-3.25";
   const arrowShape =
     "grid size-(--target-min) place-items-center rounded-control bg-(--control-fill)";
 
@@ -161,7 +165,9 @@ export function TaskCard({
           ref={drag?.handleRef}
           aria-describedby={drag?.describedBy}
           data-open
-          onClick={onOpen}
+          onClick={(event) => {
+            if (!landedFromElsewhere(event, lastClick)) onOpen();
+          }}
           className={[
             // The whole card is the target (its ::after); the button's own box is padded to the 24 px
             // minimum too, with equal negative margins so the card's layout doesn't move.

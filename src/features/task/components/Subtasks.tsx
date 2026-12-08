@@ -103,7 +103,7 @@ export function Subtasks({
             >
               {/* A full-width fill slid in from the left: transform only, clipped by the track. */}
               <div
-                className="h-full bg-success transition-[translate] duration-(--duration-drop) ease-out"
+                className="h-full bg-success transition-[translate] duration-(--duration-drop) ease-in-out"
                 style={{ translate: `${String((done / total) * 100 - 100)}% 0` }}
               />
             </div>
@@ -127,6 +127,7 @@ export function Subtasks({
                     key={id}
                     subtask={subtask}
                     isDragging={drag.activeId === id}
+                    motion={drag.motion}
                     onHandleKeyDown={drag.onHandleKeyDown(id)}
                     onToggle={(checked) => {
                       onToggle(id, checked);

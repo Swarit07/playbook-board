@@ -1,7 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronRightIcon, SearchIcon } from "../../../components/icons";
-import "../../../components/rim.css";
 import "../../../components/surfaces.css";
 import { StatusSquare } from "../../board/components/StatusSquare";
 import { STATUSES } from "../../board/components/statuses";
@@ -198,15 +197,17 @@ function MenuPanel({
 
   return (
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-popover) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      {/* Opened many times a day, mostly by ⌘K: it appears and closes at once, with no motion. */}
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-scrim" />
       <Dialog.Popup
         ref={popupRef}
         aria-label="Command menu"
+        data-command-menu=""
         initialFocus={inputRef}
         // The panel returns focus itself as it goes; see its unmount effect.
         finalFocus={false}
         // On a phone the keyboard shortens the page; the results give way so the menu still fits.
-        className="surface-float rim-sweep fixed top-(--command-top) left-1/2 z-50 flex max-md:max-h-[calc(100dvh_-_var(--command-top)_-_var(--command-inset))] w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1 transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
+        className="surface-float fixed top-(--command-top) left-1/2 z-50 flex max-md:max-h-[calc(100dvh_-_var(--command-top)_-_var(--command-inset))] w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1"
       >
         <div className="field-focus-inset flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider-float) px-4">
           <SearchIcon className="flex-none text-fg-2" />

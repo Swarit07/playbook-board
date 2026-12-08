@@ -56,7 +56,7 @@ export function DueDateField({ dueDate, done, onChange }: DueDateFieldProps) {
             initialFocus={() =>
               popupRef.current?.querySelector<HTMLElement>("[data-calendar-focus]") ?? true
             }
-            className="surface-float flex flex-col gap-2 rounded-card p-3 outline-none transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:translate-y-(--rise-popover) data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
+            className="surface-float flex flex-col gap-2 rounded-card p-3 outline-none origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-popover) ease-out data-ending-style:scale-(--scale-popover) data-ending-style:opacity-0 data-starting-style:scale-(--scale-popover) data-starting-style:opacity-0"
           >
             <Calendar value={dueDate} today={today} onSelect={choose} />
             {dueDate && (

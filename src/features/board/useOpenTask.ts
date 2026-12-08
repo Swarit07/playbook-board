@@ -71,18 +71,33 @@ export function useOpenTask(): TaskInUrl {
     return next;
   }, []);
 
+  /** The history entry already being closed: the drawer can ask twice before history moves. */
+  const closing = useRef<string | null>(null);
+  /** A task asked for while a close was still moving history back: opened once it has. */
+  const pendingOpen = useRef<string | null>(null);
+
   const open = useCallback(
     (taskId: string) => {
+      // A Back is in flight and would land after this, closing what was just opened.
+      if (closing.current === location.key) {
+        pendingOpen.current = taskId;
+        return;
+      }
       const target = openTaskTarget(params, state, taskId);
       setSearchParams(target.search, { replace: target.replace, state: target.state });
     },
-    [params, setSearchParams, state],
+    [location.key, params, setSearchParams, state],
   );
 
-  /** The history entry already being closed: the drawer can ask twice before history moves. */
-  const closing = useRef<string | null>(null);
+  const latestOpen = useRef(open);
+  useEffect(() => {
+    latestOpen.current = open;
+  });
   useEffect(() => {
     closing.current = null;
+    const next = pendingOpen.current;
+    pendingOpen.current = null;
+    if (next !== null) latestOpen.current(next);
   }, [location.key]);
   const removeParam = useCallback(() => {
     setSearchParams(without, { replace: true });

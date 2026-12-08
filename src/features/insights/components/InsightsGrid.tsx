@@ -95,6 +95,9 @@ export function InsightsGrid({
 }: InsightsGridProps) {
   const [store] = useState(() => (storage === undefined ? browserStorage() : storage));
   const [tokens] = useState<DragTokens>(readDragTokens);
+  /** No glide while a keyboard drag steps a widget: each press lands at once. */
+  const [keyboardDrag, setKeyboardDrag] = useState(false);
+  const motion = keyboardDrag ? { ...tokens.motion, duration: 0 } : tokens.motion;
   const [order, setOrder] = useState<WidgetId[]>(() => readOrder(store, storageKey));
   const [orderKey, setOrderKey] = useState(storageKey);
   const [status, setStatus] = useState("");
@@ -217,15 +220,29 @@ export function InsightsGrid({
           announcements,
           screenReaderInstructions: { draggable: WIDGET_DRAG_INSTRUCTIONS },
         }}
-        onDragStart={() => {
+        onDragStart={({ activatorEvent }) => {
           setStatus("");
+          setKeyboardDrag(activatorEvent instanceof KeyboardEvent);
         }}
-        onDragEnd={onDragEnd}
+        onDragEnd={(event) => {
+          onDragEnd(event);
+          // Once the drop has rendered without motion, pointer drags glide again.
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              setKeyboardDrag(false);
+            });
+          });
+        }}
+        onDragCancel={() => {
+          requestAnimationFrame(() => {
+            setKeyboardDrag(false);
+          });
+        }}
       >
         <SortableContext items={order} strategy={rectSortingStrategy}>
           <div className="grid grid-flow-row-dense grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {order.map((id, index) => (
-              <WidgetFrame key={id} id={id} index={index} motion={tokens.motion} {...WIDGETS[id]}>
+              <WidgetFrame key={id} id={id} index={index} motion={motion} {...WIDGETS[id]}>
                 {body(id)}
               </WidgetFrame>
             ))}

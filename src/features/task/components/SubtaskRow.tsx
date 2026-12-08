@@ -4,9 +4,12 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { IconButton } from "../../../components/IconButton";
 import { InlineRename } from "../../../components/InlineRename";
 import { GripIcon, PencilIcon, TrashIcon } from "../../../components/icons";
+import type { DropMotion } from "../../board/components/dragTokens";
 import { SUBTASK_TITLE_MAX, type Subtask } from "../types";
 
 interface SubtaskRowProps {
+  /** How the row glides while a pointer drag reorders the list. */
+  motion: DropMotion;
   subtask: Subtask;
   isDragging: boolean;
   /** Keyboard reorder on the grip. */
@@ -23,6 +26,7 @@ const quietUntilHover =
 
 /** One subtask: grip to reorder, a checkbox named by its title, Rename in place and Remove. */
 export function SubtaskRow({
+  motion,
   subtask,
   isDragging,
   onHandleKeyDown,
@@ -35,7 +39,11 @@ export function SubtaskRow({
   const renameRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
-    useSortable({ id: subtask.id, disabled: editing });
+    useSortable({
+      id: subtask.id,
+      disabled: editing,
+      transition: motion.duration > 0 ? { duration: motion.duration, easing: motion.easing } : null,
+    });
 
   useEffect(() => {
     if (editing || !returnFocus.current) return;

@@ -85,12 +85,12 @@ export function GuestSessionControl({ showLabel }: GuestSessionControlProps) {
         </span>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-popover) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-popover) ease-(--ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <AlertDialog.Popup
           ref={popupRef}
           initialFocus={cancelRef}
           finalFocus={triggerRef}
-          className="surface-float fixed top-1/2 left-1/2 z-50 flex w-[calc(100%_-_2_*_var(--command-inset))] max-w-100 -translate-1/2 flex-col gap-4 rounded-float p-(--pane-padding-lg) text-fg-1 transition-opacity duration-(--duration-popover) data-ending-style:opacity-0 data-starting-style:opacity-0"
+          className="surface-float fixed top-1/2 left-1/2 z-50 flex w-[calc(100%_-_2_*_var(--command-inset))] max-w-100 -translate-1/2 flex-col gap-4 rounded-float p-(--pane-padding-lg) text-fg-1 transition-opacity duration-(--duration-popover) ease-(--ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0"
         >
           <AlertDialog.Title className="m-0 text-(length:--text-pane-title) leading-snug font-(--weight-semibold)">
             Start a new guest session?

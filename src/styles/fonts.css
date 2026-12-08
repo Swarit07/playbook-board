@@ -18,3 +18,28 @@
   font-style: normal;
   font-display: swap;
 }
+
+/*
+ * Fallbacks sized to Geist, from fonts already on the device (nothing is downloaded): if text
+ * paints before Geist arrives, it takes the same width and line height, so nothing reflows when
+ * Geist swaps in. Values measured against Geist's own metrics (ascent 1005, descent 295, no line
+ * gap, per 1000 units) and its rendered width: Geist sets text 2.21% wider than Arial, and Geist
+ * Mono's advance equals Courier New's.
+ */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 102.21%;
+  ascent-override: 98.33%;
+  descent-override: 28.86%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT");
+  size-adjust: 100%;
+  ascent-override: 100.5%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}

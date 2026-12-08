@@ -159,5 +159,7 @@ export function useSubtaskDrag({ ids, titleOf, onDrop }: SubtaskDragOptions) {
     keyboardId,
     announcement,
     onHandleKeyDown,
+    /** How rows glide while a pointer drags one; keyboard moves reorder at once. */
+    motion: tokens.motion,
   };
 }

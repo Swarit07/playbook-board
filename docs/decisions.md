@@ -168,7 +168,12 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | Due next lists as many rows as fit | Five rows, then "and N more" | The widget keeps one height whatever the board holds |
 | Insights widgets are dragged freely with mixed widths | A fixed grid; widgets reorder by keyboard or pointer, with Reset layout | Every layout stays aligned on every screen size, and reordering works without a pointer |
 | "Plan my next 3 tasks" | "What should I do next?" | It lists the next tasks; it does not plan anything (D16) |
-| Toasts fade and rise in and out (design system section 6) | Toasts fade and rise in, and leave at once | A closing toast would still show an Undo or Retry that no longer does anything |
+| Toasts fade and rise in and out (design system section 6) | Toasts fade and rise in, and fade out in 150 ms without the rise; while leaving a toast is silent and inert | Leaving no longer snaps, and a leaving toast can't be pressed, so its Undo or Retry never runs after it has gone |
+| The command menu fades in with a rim sweep | It appears and closes at once, with no sweep | A surface opened many times a day, mostly by ⌘K, does not animate |
+| Popovers fade in with a 6 px rise | They fade in and grow from 0.96 out of their trigger | A fixed rise moves a popover below its trigger away from it; growing from the trigger is right on every side |
+| The sidebar collapses over 200 ms | It collapses at once on desktop | Animating its width reflows the whole board on every frame |
+| Insights widgets enter over 500 ms and bars grow over 900 ms | 300 ms with a 30 ms stagger, and 600 ms | A page people return to should not make its numbers wait |
+| Card moves animate | Pointer and touch drags animate; keyboard moves land at once | Keyboard moves are repeated step by step, and a glide per press makes them feel slow |
 | Title row summary: tasks, done, "need attention" | Total, done, overdue, percent complete | The build plan's summary. Overdue is a fact the board can show; "need attention" is a judgement |
 | Quick filters "Urgent & high" and "Due by Dec 11" | "Urgent and high" and "Due this week" | Plain sentence case, and the name says what the filter does ("Filters" above) |
 | The active quick filter shows a tint and ring | The same, plus a check icon | The active choice is not shown by colour alone |

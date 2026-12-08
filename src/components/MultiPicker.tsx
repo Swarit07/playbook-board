@@ -148,7 +148,7 @@ export function MultiPicker<T extends PickerEntry>({
         <Combobox.Positioner sideOffset={6} align="start" className="z-50">
           <Combobox.Popup
             aria-label={label}
-            className="surface-float flex w-64 max-w-(--available-width) flex-col gap-1 rounded-card p-1 outline-none transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:translate-y-(--rise-popover) data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
+            className="surface-float flex w-64 max-w-(--available-width) flex-col gap-1 rounded-card p-1 outline-none origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-popover) ease-out data-ending-style:scale-(--scale-popover) data-ending-style:opacity-0 data-starting-style:scale-(--scale-popover) data-starting-style:opacity-0"
           >
             <Combobox.Input
               aria-label={`Search ${label.toLocaleLowerCase()}`}

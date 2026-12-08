@@ -167,6 +167,16 @@ export function useBoardDrag({ columns, announce, onDropped, scrollerRef }: Boar
 
   function reset() {
     edge.end();
+    // A keyboard drag moved with no motion; once its drop has rendered, the glide comes back for
+    // pointer drags and for cards that change place later.
+    if (keyboardRef.current) {
+      const restored = readDragTokens().motion;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setMotion(restored);
+        });
+      });
+    }
     keyboardRef.current = false;
     lastOverRef.current = null;
     setActiveId(null);
@@ -251,7 +261,8 @@ export function useBoardDrag({ columns, announce, onDropped, scrollerRef }: Boar
       const base = idsOf(columnsRef.current);
       keyboardRef.current = activatorEvent instanceof KeyboardEvent;
       const motionNow = readDragTokens().motion;
-      setMotion(motionNow);
+      // A keyboard drag is repeated step by step, so each step and the drop land at once.
+      setMotion(keyboardRef.current ? { ...motionNow, duration: 0 } : motionNow);
       // Keyboard drags scroll through dnd kit's keyboard sensor; only pointers use the edge.
       edge.begin(keyboardRef.current ? null : activatorEvent, motionNow.duration > 0);
       setActiveId(id);

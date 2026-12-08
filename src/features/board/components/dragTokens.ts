@@ -36,7 +36,7 @@ export function readDragTokens(): DragTokens {
   return {
     motion: {
       duration: readDuration(style, "--duration-drop"),
-      easing: style.getPropertyValue("--ease-out").trim() || "ease-out",
+      easing: style.getPropertyValue("--ease-in-out").trim() || "ease-in-out",
     },
     distance: readLength(style, "--drag-distance"),
     pressDelay: readDuration(style, "--drag-press-delay"),
