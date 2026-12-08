@@ -164,3 +164,29 @@ test("a failed save in the drawer is alerted once", async ({ page, tasks }) => {
   await expectReadable(page, drawer, "the drawer with a failed save", drawer);
   expect(await timesSaid(page, /Could not save the change/)).toBe(1);
 });
+
+test("a comment that fails to send is said once, by the composer", async ({ page, tasks }) => {
+  await cardTitle(page, "Draft release notes").click();
+  const drawer = page.getByRole("dialog", { name: "Draft release notes" });
+  tasks.failNextWrite();
+  await drawer.getByRole("textbox", { name: "Comment" }).fill("Ready for review");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(drawer.getByRole("alert")).toContainText("This comment was not sent.");
+  // The toast still shows the failure, with its Retry, but does not say it a second time.
+  await expect(page.getByText("Could not send the comment.")).toBeVisible();
+  await expectReadable(page, drawer, "the drawer with a failed comment", drawer);
+  expect(await timesSaid(page, /not sent|Could not send the comment/)).toBe(1);
+});
+
+test("a refused field says why once", async ({ page }) => {
+  await cardTitle(page, "Draft release notes").click();
+  const drawer = page.getByRole("dialog", { name: "Draft release notes" });
+  const subtask = drawer.getByRole("textbox", { name: "New subtask" });
+  await subtask.fill("x".repeat(201));
+  await page.keyboard.press("Enter");
+  await expect(subtask).toHaveAccessibleDescription("Use 200 characters or fewer.");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => timesSaid(page, /^Use 200 characters or fewer\.$/)).toBe(1);
+  await page.keyboard.press("Enter");
+  expect(await timesSaid(page, /^Use 200 characters or fewer\.$/)).toBe(1);
+});
