@@ -293,6 +293,7 @@
   --duration-bars: 900ms;
 
   --duration-toast: 4.5s;
+  --duration-toast-undo: 10s; /* an Undo toast; mirrored by UNDO_TOAST_DURATION_MS */
 
   /* 7. Glyph field */
   --glyph-cell: 15px;

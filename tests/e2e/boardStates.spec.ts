@@ -94,8 +94,8 @@ test("deleting every sample task removes the Demo data tag", async ({ page, task
 
   await expect(demoTag(page)).toHaveCount(0);
   await expect(emptyBoard(page)).toBeVisible();
-  // Past the last Undo toast's 4.5 seconds.
-  await page.clock.fastForward(5_000);
+  // Past the last Undo toast's 10 seconds.
+  await page.clock.fastForward(10_500);
   await expect
     .poll(() => tasks.writes.filter((write) => write.startsWith("DELETE ")).length)
     .toBe(SAMPLE_TITLES.length);
@@ -125,7 +125,7 @@ test("the sample loads while the last task's Undo is up, and Undo puts it back b
 
   await expect(card(page, "Ship the beta")).toBeVisible();
   await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length + 1);
-  await page.clock.fastForward(5_000);
+  await page.clock.fastForward(10_500);
   await settled(page);
   await page.reload();
   await expect(board(page).getByRole("article")).toHaveCount(SAMPLE_TITLES.length + 1);

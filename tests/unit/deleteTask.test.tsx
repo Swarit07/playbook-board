@@ -2,7 +2,7 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dismissAllToasts, TOAST_DURATION_MS } from "../../src/components/toast/toastStore";
+import { dismissAllToasts, UNDO_TOAST_DURATION_MS } from "../../src/components/toast/toastStore";
 import { Toaster } from "../../src/components/toast/Toaster";
 import type { Task, TaskStatus } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
@@ -119,7 +119,7 @@ const visibleIds = (tasks: Task[]) => tasks.map((t) => t.id);
 
 async function toastExpires() {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(TOAST_DURATION_MS + 50);
+    await vi.advanceTimersByTimeAsync(UNDO_TOAST_DURATION_MS + 50);
   });
 }
 

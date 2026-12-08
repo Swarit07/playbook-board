@@ -3,6 +3,9 @@ import { useSyncExternalStore } from "react";
 /** How long a toast stays up. Mirrors `--duration-toast` in tokens.css. */
 export const TOAST_DURATION_MS = 4500;
 
+/** How long an Undo toast stays up: long enough to reach it, or press its shortcut. */
+export const UNDO_TOAST_DURATION_MS = 10_000;
+
 const MAX_TOASTS = 3;
 
 export type ToastTone = "success" | "error";
@@ -19,6 +22,14 @@ export interface Toast {
   message: string;
   action?: ToastAction;
 }
+
+/** An Undo toast: it lasts longer, and Ctrl or Cmd+Z runs it. */
+export const isUndo = (toast: Toast): toast is Toast & { action: ToastAction } =>
+  toast.action?.label === "Undo";
+
+/** How long this toast stays up. */
+export const toastDuration = (toast: Toast) =>
+  isUndo(toast) ? UNDO_TOAST_DURATION_MS : TOAST_DURATION_MS;
 
 let toasts: readonly Toast[] = [];
 let nextId = 1;

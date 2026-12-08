@@ -376,11 +376,13 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await expect(board(page).getByRole("article", { name: TITLE })).toHaveCount(0);
     await expectFocusSomewhere(page);
 
-    // The toast waits while focus is inside it; getting there is the keyboard's whole journey.
-    const undo = page.getByRole("button", { name: "Undo" });
-    const presses = await tabTo(page, undo, { max: 150 });
-    test.info().annotations.push({ type: "Tab presses to Undo", description: String(presses) });
-    await page.keyboard.press("Enter");
+    // Ctrl or Cmd+Z runs the toast's Undo from wherever the keyboard is, outside a text field.
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Meta+Z Control+Z",
+    );
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(board(page).getByRole("article", { name: TITLE })).toBeVisible();
     await expectFocus(page, cardTitle(page, TITLE));
   });
 

@@ -190,8 +190,8 @@ test("Delete removes the card at once and sends the delete when the toast goes",
   await expect(page.getByRole("status").filter({ hasText: "Task deleted." })).toBeVisible();
   expect(tasks.writes).toEqual([]);
 
-  // Past the toast's 4.5 seconds.
-  await page.clock.fastForward(5_000);
+  // Past the Undo toast's 10 seconds.
+  await page.clock.fastForward(10_500);
   await expect.poll(() => tasks.writes).toEqual([expect.stringMatching(/^DELETE /)]);
   await settled(page);
   await page.reload();
@@ -212,7 +212,7 @@ test("Undo puts the card back where it was, with focus on it", async ({ page, ta
 
   await expect(cardTitle(page, "Draft release notes")).toBeFocused();
   expect(await todo.allTextContents()).toEqual(before);
-  await page.clock.fastForward(5_000);
+  await page.clock.fastForward(10_500);
   await settled(page);
   expect(tasks.writes).toEqual([]);
 });
