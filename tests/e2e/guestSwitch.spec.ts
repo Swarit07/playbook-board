@@ -261,6 +261,37 @@ test("the confirmation keeps focus when a drawer closing behind it hands focus b
   await expect(page.locator('[role="dialog"]')).toHaveCount(0);
 });
 
+test("the command menu opened over the confirmation keeps focus, then hands it back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(cardTitle(page, OLD_TITLE)).toBeVisible();
+  await openControl(page);
+  const cancel = confirmation(page).getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page
+    .getByRole("dialog", { name: "Command menu" })
+    .getByRole("combobox", { name: "Search tasks or run a command" });
+  await expect(search).toBeFocused();
+  await page.keyboard.type("dra");
+  await expect(search).toHaveValue("dra");
+  await expect(search).toBeFocused();
+
+  // The menu's first Escape clears the search, the next one closes it.
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Command menu" })).toBeHidden();
+  await expect(confirmation(page)).toBeVisible();
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation(page)).toBeHidden();
+  await expect(control(page)).toBeFocused();
+});
+
 test("the other tab leaves the old board, and never writes as the new guest", async ({
   page,
   context,

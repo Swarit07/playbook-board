@@ -34,7 +34,7 @@ export function GuestSessionControl({ showLabel }: GuestSessionControlProps) {
 
   // The confirmation is modal, but other code can still move focus out of it: a task drawer that
   // finishes closing after the confirmation opened returns focus to the board behind it. Focus
-  // goes back to where it was inside. The dialog's own focus guards, which wrap Tab, are left alone.
+  // goes back to where it was inside. A dialog opened on top, such as the command menu, keeps it.
   useEffect(() => {
     if (!open) return;
     let inside: HTMLElement | null = null;
@@ -46,7 +46,7 @@ export function GuestSessionControl({ showLabel }: GuestSessionControlProps) {
         inside = target;
         return;
       }
-      if (target.hasAttribute("data-base-ui-focus-guard")) return;
+      if (target.closest('[role="dialog"], [role="alertdialog"]')) return;
       (inside ?? cancelRef.current)?.focus();
     };
     document.addEventListener("focusin", keep);

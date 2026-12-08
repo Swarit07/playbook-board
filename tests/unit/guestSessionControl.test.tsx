@@ -138,6 +138,31 @@ describe("GuestSessionControl", () => {
     expect(cancel).toHaveFocus();
   });
 
+  it("lets a dialog opened on top, such as the command menu, keep focus", async () => {
+    client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <GuestSessionContext value={{ auth: makeAuth(), userId: "guest-1" }}>
+          <GuestSessionControl showLabel />
+          <div role="dialog" aria-label="Command menu">
+            <input aria-label="Search tasks or run a command" />
+          </div>
+        </GuestSessionContext>
+      </QueryClientProvider>,
+    );
+    const search = screen.getByRole("textbox", { name: "Search tasks or run a command" });
+    await openDialog();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    });
+
+    act(() => {
+      search.focus();
+    });
+
+    expect(search).toHaveFocus();
+  });
+
   it("refuses offline inside the dialog and ends nothing", async () => {
     const auth = makeAuth();
     renderControl(auth);
