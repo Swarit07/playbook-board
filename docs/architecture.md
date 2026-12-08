@@ -109,6 +109,8 @@ Three routes: `/` (Board), `/insights`, and `/sign-in` (only reached after endin
 | Session cannot be created | Full-page card with the reason and Retry |
 | Board fails to load | Inline error inside the board pane with Reload |
 | A save fails | Roll back, toast with Retry |
+| Typed text is refused (empty, too long, a character that can't be saved) | Nothing is sent and the text stays. The reason shows under the field, tied to it by `aria-describedby` and `aria-invalid`, and `FieldError` says it once through an always-mounted polite region |
+| A failure the open drawer already says in its own words (its inline alert, the comment composer) | The toast still shows, with Retry, but without a live role, so it is heard once |
 | Offline | A persistent banner. Writes are paused by TanStack Query and resume on reconnect |
 | A render error | An error boundary per route with a reload action |
 
@@ -133,9 +135,9 @@ Errors are never swallowed and never shown as raw database messages.
 | Logic | Vitest | Position math, due-date urgency, filter predicates, quick answers |
 | App | Playwright, on desktop, phone (Pixel 7) and tablet (768 × 1024 with touch) | First visit creates a session and shows the board, create, drag, refresh and the change persisted, keyboard move, a failed save rolls back, touch targets, no sideways scrolling, reduced motion, the mockup's measured values |
 | Keyboard | Playwright, `keyboard.spec.ts` | The whole app from a first visit to a new guest by keys alone, with focus checked after every step: where it is, that it is drawn, and that nothing covers it |
-| Screen reader | Playwright, `screenReader.spec.ts` | In create, move and comment, every control has a role and a name, dialogs are named, nothing hidden is focusable, and each result is announced once |
+| Screen reader | Playwright, `screenReader.spec.ts` | In create, move and comment, every control has a role and a name, dialogs are named, nothing hidden is focusable, and each result is announced once, a failed save or comment and a refused field included |
 | Contrast | Playwright, `contrast.spec.ts` | Every text and essential-icon colour clears 4.5:1 or 3:1 over the darkest and lightest backdrop (design system section 9) |
-| Accessibility | axe via Playwright, `axe.spec.ts`, on all three sizes | No serious or critical WCAG 2.2 A or AA violation on the board (with tasks, empty, loading, load error, no results, offline, reduced motion), the drawer (every section, a save error, the status menu, date popover, assignee picker and label editor), the command menu, the sidebar with Team (expanded, collapsed, phone drawer), the session confirmation, Insights, Sign in and its failure, both second-tab cards and the Undo toast. It reads each state once animations finish. Lesser findings are attached to the report. The one exception, a contrast misread of stacked glass, is commented in the spec |
+| Accessibility | axe via Playwright, `axe.spec.ts`, on all three sizes | No serious or critical WCAG 2.2 A or AA violation on the board (with tasks, empty, loading, load error, no results, offline, reduced motion), the drawer (every section, a save error, a failed comment with a field error, the status menu, date popover, assignee picker and label editor), the command menu, the sidebar with Team (expanded, collapsed, phone drawer, a refused name), the session confirmation, Insights, Sign in and its failure, both second-tab cards and the Undo toast. It reads each state once animations finish. Lesser findings are attached to the report. The one exception, a contrast misread of stacked glass, is commented in the spec |
 
 CI runs typecheck, lint, the unit tests, the build and the whole end-to-end suite on Chromium, and keeps the report when a run fails. The end-to-end suite needs no Supabase project and no network. Playwright builds the app with fake settings (a reserved `.test` domain and a fake publishable key), and `tests/e2e/fixtures.ts` answers the Supabase endpoints the tests use. Any request it does not answer fails the test.
 

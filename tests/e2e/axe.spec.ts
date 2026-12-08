@@ -228,6 +228,19 @@ test.describe("the drawer", () => {
     await audit(page, "the label editor");
   });
 
+  test("with a failed comment and field errors", async ({ page, tasks }) => {
+    const drawer = await openTask(page);
+    tasks.failNextWrite();
+    await drawer.getByRole("textbox", { name: "Comment" }).fill("Ready for review");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(drawer.getByRole("alert")).toContainText("This comment was not sent.");
+    const subtask = drawer.getByRole("textbox", { name: "New subtask" });
+    await subtask.fill("x".repeat(201));
+    await subtask.press("Enter");
+    await expect(subtask).toHaveAccessibleDescription("Use 200 characters or fewer.");
+    await audit(page, "the drawer with a failed comment and a field error");
+  });
+
   test("a toast with Undo", async ({ page }) => {
     const drawer = await openTask(page);
     await drawer.getByRole("button", { name: "Delete task" }).click();
@@ -270,6 +283,15 @@ test.describe("the sidebar with Team", () => {
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await audit(page, "the collapsed sidebar");
+  });
+
+  test("with a refused name", async ({ page }) => {
+    await openSidebar(page);
+    const name = sidebar(page).getByRole("textbox", { name: "Name" });
+    await name.fill("x".repeat(61));
+    await sidebar(page).getByRole("button", { name: "Add member" }).click();
+    await expect(name).toHaveAccessibleDescription("Use 60 characters or fewer.");
+    await audit(page, "the Team section with a refused name");
   });
 
   test("the session confirmation", async ({ page }) => {
