@@ -156,11 +156,13 @@ export function DueNextWidget({ tasks, today, onOpenTask }: DueNextProps) {
         {rows.map(({ task, urgency }) => {
           const due = formatDueDate(task.due_date ?? today, today);
           const column = STATUS_NAME.get(task.status) ?? "";
+          // The row's own words first, in the order shown, so speech input can say them.
           const name = [
-            `PB-${String(task.number)} ${task.title}`,
-            `due ${due}`,
-            URGENCY_WORDS[urgency],
+            due,
+            task.title,
             column,
+            URGENCY_WORDS[urgency],
+            `PB-${String(task.number)}`,
           ]
             .filter(Boolean)
             .join(", ");
@@ -180,8 +182,8 @@ export function DueNextWidget({ tasks, today, onOpenTask }: DueNextProps) {
                     <ClockIcon className="flex-none text-warning" />
                   )}
                   {due}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{task.title}</span>
+                </span>{" "}
+                <span className="min-w-0 flex-1 truncate">{task.title}</span>{" "}
                 <span className="flex-none rounded-full bg-(--control-fill) px-2 py-0.5 text-meta text-fg-2">
                   {column}
                 </span>

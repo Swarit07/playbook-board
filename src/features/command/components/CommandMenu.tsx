@@ -232,7 +232,7 @@ function MenuPanel({
             className="min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-(length:--text-command) pointer-coarse:self-stretch text-fg-1 outline-none placeholder:text-fg-3"
           />
           <Dialog.Close
-            aria-label="Close command menu"
+            aria-label="Esc, close command menu"
             className="control cursor-pointer rounded-(--label-radius) border-0 bg-(--control-fill) px-1.5 py-0.5 font-mono text-key text-fg-2"
           >
             esc

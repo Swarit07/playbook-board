@@ -19,7 +19,7 @@ test("shows every widget for the seeded tasks", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Insights" })).toBeVisible();
   await expect(headings(page)).toHaveText(WIDGETS);
   await expect(page.getByText("Guest session active")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Plan customer interviews, due/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Plan customer interviews, To Do/ })).toBeVisible();
 });
 
 test("a reordered layout survives a reload, and Reset layout restores the default", async ({
@@ -53,7 +53,7 @@ test("a reordered layout survives a reload, and Reset layout restores the defaul
 test("opening a task from a widget lands on the board with its drawer open", async ({ page }) => {
   await page.goto("/insights");
   await widget(page, "Due next")
-    .getByRole("button", { name: /Plan customer interviews, due/ })
+    .getByRole("button", { name: /Plan customer interviews, To Do/ })
     .click();
 
   await expect(page).toHaveURL(/\/\?task=[0-9a-f-]{36}$/);
