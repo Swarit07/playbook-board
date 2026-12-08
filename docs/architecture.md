@@ -79,7 +79,7 @@ Sign in has one action: it creates the new guest, clears the mark and opens the 
 
 New rows get their `id` from `crypto.randomUUID()` in the browser, so an optimistic row and the saved row share an id and there is nothing to reconcile.
 
-**Validation.** Zod schemas validate form input before a request and mirror the database's `check` constraints (title 1 to 200 characters, the status and priority sets). The database remains the authority.
+**Validation.** Zod schemas validate form input before a request and mirror the database's `check` constraints (title 1 to 200 characters, the status and priority sets). The database remains the authority. Text the database cannot store at all (U+0000, or a lone surrogate) is refused the same way in every field that takes text: task titles and descriptions, member and label names, subtask titles and comments. The field keeps the text, nothing is sent, and the field says "This text has a character that can't be saved. Remove it, then try again." (`src/lib/storable.ts`; `checkName` applies it to names, and the write schemas refuse it again).
 
 **Types.** `src/types/database.ts` is generated from the schema with the Supabase CLI and passed to `createClient<Database>()`. Never hand-edit it.
 

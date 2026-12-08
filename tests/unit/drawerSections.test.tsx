@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CommentComposer, CommentList } from "../../src/features/task/components/Comments";
+import { DescriptionField } from "../../src/features/task/components/DescriptionField";
 import type { SectionLoad } from "../../src/features/task/components/sectionLoad";
 import { Subtasks } from "../../src/features/task/components/Subtasks";
 import { UNSAVABLE_TEXT } from "../../src/features/task/data/schemas";
@@ -194,5 +195,33 @@ describe("the comment composer", () => {
     expect(discard).toBeEnabled();
     fireEvent.click(discard);
     expect(failedComment.onDiscard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the description field", () => {
+  const field = () => screen.getByRole("textbox", { name: "Description" });
+
+  it("keeps a description the database cannot store, unsent, and says why under it", () => {
+    const onCommit = vi.fn();
+    render(<DescriptionField description="Scope" onCommit={onCommit} />);
+    fireEvent.change(field(), { target: { value: "Bad\uD800text" } });
+    fireEvent.blur(field());
+
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("Bad\uD800text");
+    expect(field()).toHaveAttribute("aria-invalid", "true");
+    expect(field()).toHaveAccessibleDescription(UNSAVABLE_TEXT);
+
+    fireEvent.change(field(), { target: { value: "Good text" } });
+    expect(screen.queryByText(UNSAVABLE_TEXT)).toBeNull();
+    expect(field()).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(field());
+    expect(onCommit).toHaveBeenCalledWith("Good text");
+  });
+
+  it("shows no message, and keeps its place, when there is nothing to say", () => {
+    render(<DescriptionField description="Scope" onCommit={vi.fn()} />);
+    expect(field()).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(UNSAVABLE_TEXT)).toBeNull();
   });
 });

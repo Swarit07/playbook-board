@@ -35,6 +35,30 @@ test("a title the database cannot store is kept, unsent, with the reason at the 
   await expect(titleField(page)).not.toHaveAccessibleDescription(UNSAVABLE);
 });
 
+test("a description the database cannot store is kept, unsent, with the reason under it", async ({
+  page,
+  tasks,
+}) => {
+  tasks.seed([{ title: TITLE, status: "todo", position: 1000 }]);
+  await page.goto("/");
+  await cardTitle(page, TITLE).click();
+  const description = page.getByRole("dialog").getByRole("textbox", { name: "Description" });
+  const writes = tasks.writes.length;
+
+  await description.fill("Scope\u0000and risks");
+  await titleField(page).focus();
+
+  await expect(description).toHaveAccessibleDescription(UNSAVABLE);
+  await expect(description).toHaveAttribute("aria-invalid", "true");
+  await expect(description).toHaveValue("Scope\u0000and risks");
+  expect(tasks.writes.slice(writes)).toEqual([]);
+
+  await description.fill("Scope and risks");
+  await titleField(page).focus();
+  await expect.poll(() => tasks.rows[0]?.description).toBe("Scope and risks");
+  await expect(description).not.toHaveAttribute("aria-invalid");
+});
+
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Sidebar" });
 
 test("a member name the database cannot store is kept, unsent, with the reason at the field", async ({
