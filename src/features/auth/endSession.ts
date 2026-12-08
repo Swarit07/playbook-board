@@ -71,14 +71,58 @@ const NO_STEPS = {
  * Takes a write's own steps away for good, so it ends touching nothing on screen: no rollback
  * into a cleared cache, no failure kept, no toast with Retry. It still settles, releasing what it
  * held. The hook that started the write hands its options over again after each render while the
- * write is pending; those come in without the steps as well.
+ * write is pending; those come in without the steps as well. With `settled`, its `onSettled` goes
+ * too, once it has run.
  */
-function quiet(write: Write): void {
+function quiet(write: Write, settled = false): void {
+  const steps = settled ? { ...NO_STEPS, onSettled: undefined } : NO_STEPS;
   const set = write.setOptions.bind(write);
   write.setOptions = (options) => {
-    set({ ...options, ...NO_STEPS });
+    set({ ...options, ...steps });
   };
   write.setOptions(write.options);
+}
+
+/** The writes an end dropped, per client, until it is known whether the end went through. */
+const dropped = new WeakMap<QueryClient, Set<Write>>();
+
+/** What a dropped write's `onSettled` is given as its error. It is never shown. */
+const DROPPED = new Error("The write was dropped when the session ended.");
+
+/**
+ * After a failed end, releases what the dropped writes that will never run still hold. A removed
+ * write that is paused, queued or offline, is never resumed, so its own `onSettled` would never
+ * run, and the holds it took (its in-flight count, its lists) would stay up: every later write
+ * would skip its refetch. Each such write runs its `onSettled` once, now if it is paused, or when
+ * it pauses later, and never again. A write still on the wire settles by itself, so every count
+ * stays exact: what each write took, it gives back once.
+ */
+function releaseStranded(client: QueryClient): void {
+  const writes = dropped.get(client);
+  dropped.delete(client);
+  if (!writes || writes.size === 0) return;
+  const settle = (write: Write) => {
+    if (!writes.delete(write)) return;
+    const { onSettled, meta, mutationKey } = write.options;
+    quiet(write, true);
+    void Promise.resolve(
+      onSettled?.(undefined, DROPPED, write.state.variables, write.state.context, {
+        client,
+        meta,
+        mutationKey,
+      }),
+    ).catch(() => undefined);
+  };
+  const unsubscribe = client.getMutationCache().subscribe((event) => {
+    if (event.type !== "updated" || !writes.has(event.mutation as Write)) return;
+    const write = event.mutation as Write;
+    if (event.action.type === "pause") settle(write);
+    // A write that was on the wire settled by itself.
+    if (event.action.type === "success" || event.action.type === "error") writes.delete(write);
+    if (writes.size === 0) unsubscribe();
+  });
+  for (const write of [...writes]) if (write.state.isPaused) settle(write);
+  if (writes.size === 0) unsubscribe();
 }
 
 /**
@@ -101,7 +145,9 @@ export function stopWrites(client: QueryClient): boolean {
   }
   const writing = client.isMutating({ mutationKey: taskMutationKey }) > 0;
   const writes = client.getMutationCache();
-  for (const write of writes.getAll()) quiet(write);
+  const all = writes.getAll();
+  for (const write of all) quiet(write);
+  dropped.set(client, new Set([...(dropped.get(client) ?? []), ...all]));
   void client.cancelQueries();
   writes.clear();
   return waiting.length > 0 || writing;
@@ -155,7 +201,8 @@ const nextTask = () =>
  * guest is cleared, and the page is replaced by Sign in. Refused while offline, before anything
  * happens. Refused too when signing out fails: the writes already dropped stay dropped, and the
  * failure says so when there were any, but nothing else is cleared, and the board comes back with
- * what the server holds.
+ * what the server holds. The dropped writes that will never run release what they held first, so
+ * later writes refetch as usual.
  */
 export async function endGuestSession(
   client: QueryClient,
@@ -175,6 +222,7 @@ export async function endGuestSession(
       markSessionEnded();
     });
   } catch {
+    releaseStranded(client);
     releaseWrites();
     void client.invalidateQueries();
     view.returnToApp();
