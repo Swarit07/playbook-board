@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { CloseIcon, TrashIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
+import { focusIsInAnotherDialog } from "../../../components/layerFocus";
 import type { LabelColor } from "../../../lib/colors";
 import { TaskKey } from "../../board/components/TaskKey";
 import type { Task, TaskStatus } from "../../board/data/types";
@@ -48,7 +49,10 @@ interface TaskDrawerProps {
    * when retrying can help.
    */
   saveError?: { message: string; onRetry?: () => void } | null;
-  /** Where focus goes once the drawer closes; by default, the control that opened it. */
+  /**
+   * Where focus goes once the drawer has closed, asked when the close ends; by default, the
+   * control that opened it. Not used when focus is by then in another open dialog.
+   */
   finalFocus?: () => HTMLElement | null;
   /** The whole team, for the assignee picker. */
   members?: readonly Member[];
@@ -105,11 +109,13 @@ const ignore = () => undefined;
  * status, Delete and Close) and the editable title. Later sections go in the scroll area.
  */
 export function TaskDrawer({ task, onClose, ...props }: TaskDrawerProps) {
+  const { finalFocus } = props;
   // The last open task stays rendered while the drawer animates out.
   const [shown, setShown] = useState(task);
   if (task && task !== shown) setShown(task);
   /** Set by the open panel: undoes an unsaved title edit, and says whether it did. */
   const escapeRef = useRef<(() => boolean) | null>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   return (
     <Dialog.Root
@@ -132,10 +138,22 @@ export function TaskDrawer({ task, onClose, ...props }: TaskDrawerProps) {
         onClose();
       }}
       onOpenChangeComplete={(open) => {
-        if (!open) setShown(null);
+        if (open) return;
+        // Decided when the close ends, not when it starts: by then Undo may have brought a card
+        // back, or another dialog may have opened and taken focus, which it keeps.
+        if (finalFocus && !focusIsInAnotherDialog(popupRef.current)) finalFocus()?.focus();
+        setShown(null);
       }}
     >
-      {shown && <DrawerPanel key={shown.id} task={shown} escapeRef={escapeRef} {...props} />}
+      {shown && (
+        <DrawerPanel
+          key={shown.id}
+          task={shown}
+          escapeRef={escapeRef}
+          popupRef={popupRef}
+          {...props}
+        />
+      )}
     </Dialog.Root>
   );
 }
@@ -143,6 +161,7 @@ export function TaskDrawer({ task, onClose, ...props }: TaskDrawerProps) {
 function DrawerPanel({
   task,
   escapeRef,
+  popupRef,
   selectTitleOnOpen,
   onTitleCommit,
   status,
@@ -182,6 +201,7 @@ function DrawerPanel({
 }: Omit<TaskDrawerProps, "onClose"> & {
   task: Task;
   escapeRef: RefObject<(() => boolean) | null>;
+  popupRef: RefObject<HTMLDivElement | null>;
 }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const messageId = useId();
@@ -199,7 +219,9 @@ function DrawerPanel({
   return (
     <Dialog.Portal>
       <Dialog.Popup
-        finalFocus={finalFocus}
+        ref={popupRef}
+        // With a final focus given, the drawer moves focus itself once its close ends.
+        finalFocus={finalFocus ? false : undefined}
         initialFocus={() => {
           const field = titleRef.current;
           if (field && selectTitleOnOpen) {
