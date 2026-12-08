@@ -4,6 +4,9 @@ import { expect, test } from "./fixtures.ts";
 import type { TasksBackend } from "./tasksBackend.ts";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+/** Phone and tablet: the board is narrower than its columns and scrolls sideways. */
+const scrollsSideways = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
+const COLUMNS = ["To Do", "In Progress", "In Review", "Done"];
 
 const board = (page: Page) => page.getByRole("region", { name: "Board" });
 const column = (page: Page, name: string) =>
@@ -74,18 +77,16 @@ test("a pointer drag moves a card to the bottom of another column", async ({ pag
   await page.mouse.move(start.x + 10, start.y + 10, { steps: 4 });
 
   if (isPhone(page)) {
-    // The next column is off to the right. Like a person, hold the card near the edge until
-    // the board has scrolled it into view, then move back over it.
+    // The next column is off to the right. Like a person, touch the edge with the card so the
+    // board brings that column in, and come back over it as it arrives.
     const scroller = board(page).locator(".overflow-x-auto");
     const edge = await scroller.boundingBox();
     if (!edge) throw new Error("board has no box");
     await page.mouse.move(edge.x + edge.width - 40, start.y, { steps: 10 });
+    await page.mouse.move(edge.x + edge.width / 2, start.y);
     await expect
-      .poll(async () => (await column(page, "In Progress").boundingBox())?.x ?? Infinity, {
-        intervals: [16],
-      })
+      .poll(async () => (await column(page, "In Progress").boundingBox())?.x ?? Infinity)
       .toBeLessThan(edge.x + edge.width / 2);
-    await page.mouse.move(edge.x + edge.width / 2, start.y, { steps: 4 });
   }
 
   const target = await column(page, "In Progress").boundingBox();
@@ -247,7 +248,8 @@ test.describe("touch", () => {
 /** Mouse or touch, behind one interface, so both input paths run the same drag. */
 interface Hand {
   down: (point: { x: number; y: number }) => Promise<void>;
-  move: (point: { x: number; y: number }) => Promise<void>;
+  /** Moves in small steps, as a hand would; one step is a flick. */
+  move: (point: { x: number; y: number }, steps?: number) => Promise<void>;
   up: () => Promise<void>;
 }
 
@@ -260,9 +262,8 @@ async function handFor(page: Page, input: "mouse" | "touch"): Promise<Hand> {
         await page.mouse.move(point.x, point.y);
         await page.mouse.down();
       },
-      move: async (point) => {
-        // Small steps, as a hand would make them.
-        await page.mouse.move(point.x, point.y, { steps: 6 });
+      move: async (point, steps = 6) => {
+        await page.mouse.move(point.x, point.y, { steps });
         at = point;
       },
       up: async () => {
@@ -279,11 +280,11 @@ async function handFor(page: Page, input: "mouse" | "touch"): Promise<Hand> {
       await touch(cdp, "touchStart", point);
       await page.waitForTimeout(400); // past the press delay
     },
-    move: async (point) => {
-      for (let step = 1; step <= 6; step += 1) {
+    move: async (point, steps = 6) => {
+      for (let step = 1; step <= steps; step += 1) {
         await touch(cdp, "touchMove", {
-          x: at.x + ((point.x - at.x) * step) / 6,
-          y: at.y + ((point.y - at.y) * step) / 6,
+          x: at.x + ((point.x - at.x) * step) / steps,
+          y: at.y + ((point.y - at.y) * step) / steps,
         });
       }
       at = point;
@@ -294,9 +295,33 @@ async function handFor(page: Page, input: "mouse" | "touch"): Promise<Hand> {
   };
 }
 
+/** Whether `target`'s column covers the middle of the board. */
+async function centered(page: Page, target: string, middle: number) {
+  const box = await column(page, target).boundingBox();
+  return box ? box.x < middle && box.x + box.width > middle : false;
+}
+
+/** The column that covers the middle of the board, if one does. */
+async function centeredColumn(page: Page, middle: number) {
+  for (const name of COLUMNS) if (await centered(page, name, middle)) return name;
+  return null;
+}
+
+/** The side scroll's dwell, from the tokens. */
+const dwellOf = (page: Page) =>
+  page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--drag-edge-dwell"),
+    ),
+  );
+
 /**
- * Carries a card toward one edge of the board and holds it there until `target` scrolls into
- * view, then moves over that column's lower half and drops, as a person would on a phone.
+ * Carries a card to one edge of the board, then over `target`'s lower half once that column is
+ * in view, and drops, as a person would on a phone. With `hold` the card stays at the edge until
+ * `target` scrolls in, a column per dwell, and the columns that passed the middle and the time
+ * held are returned. Without it the card touches the edge and comes straight back, which brings
+ * in exactly one column however long each step takes; holding for the next column would race the
+ * dwell, and a slow machine would scroll one column too far.
  */
 async function dragAcrossEdge(
   page: Page,
@@ -304,6 +329,7 @@ async function dragAcrossEdge(
   title: string,
   edge: "left" | "right",
   target: string,
+  { hold = false }: { hold?: boolean } = {},
 ) {
   const hand = await handFor(page, input);
   const start = await center(card(page, title));
@@ -315,27 +341,41 @@ async function dragAcrossEdge(
   await hand.move({ x: start.x + (edge === "right" ? 10 : -10), y: start.y });
   const edgeX = edge === "right" ? scroller.x + scroller.width - 12 : scroller.x + 12;
   await hand.move({ x: edgeX, y: start.y });
-  // Wait until the target column covers the middle of the board, then leave the edge.
-  await expect
-    .poll(
-      async () => {
-        const box = await column(page, target).boundingBox();
-        return box ? box.x < middle && box.x + box.width > middle : false;
-      },
-      { intervals: [16], timeout: 5000 },
-    )
-    .toBe(true);
-  await hand.move({ x: middle, y: start.y });
+  const passed: string[] = [];
+  let held = 0;
+  if (hold) {
+    // Wait until the target column covers the middle of the board, then leave the edge.
+    const from = Date.now();
+    await expect
+      .poll(
+        async () => {
+          const now = await centeredColumn(page, middle);
+          if (now && passed.at(-1) !== now) passed.push(now);
+          return now === target;
+        },
+        { intervals: [16], timeout: 5000 },
+      )
+      .toBe(true);
+    held = Date.now() - from;
+    await hand.move({ x: middle, y: start.y });
+  } else {
+    await hand.move({ x: middle, y: start.y }, 1);
+    await expect.poll(() => centered(page, target, middle), { timeout: 5000 }).toBe(true);
+    // Stops there: past one more dwell, the board has not moved on.
+    await page.waitForTimeout((await dwellOf(page)) + 200);
+    expect(await centered(page, target, middle)).toBe(true);
+  }
 
   const box = await column(page, target).boundingBox();
   if (!box) throw new Error("column has no box");
   await hand.move({ x: middle, y: box.y + box.height - 30 });
   await hand.up();
+  return { passed, held };
 }
 
-test.describe("dragging across the sideways scroll on a phone", () => {
+test.describe("dragging across the sideways scroll on a phone or tablet", () => {
   test.beforeEach(({ page }) => {
-    test.skip(!isPhone(page), "the board scrolls sideways only on a phone");
+    test.skip(!scrollsSideways(page), "the board scrolls sideways only on a phone or tablet");
   });
 
   for (const input of ["mouse", "touch"] as const) {
@@ -348,8 +388,25 @@ test.describe("dragging across the sideways scroll on a phone", () => {
       ]);
     });
 
-    test(`${input}: holding at the edge still reaches Done`, async ({ page }) => {
-      await dragAcrossEdge(page, input, "Draft release notes", "right", "Done");
+    test(`${input}: holding at the edge still reaches Done, a column per dwell`, async ({
+      page,
+    }) => {
+      const dwell = await dwellOf(page);
+      const { passed, held } = await dragAcrossEdge(
+        page,
+        input,
+        "Draft release notes",
+        "right",
+        "Done",
+        { hold: true },
+      );
+      // Each column in turn, none skipped, and two more dwells after the first step.
+      expect(passed.filter((name) => name !== "To Do")).toEqual([
+        "In Progress",
+        "In Review",
+        "Done",
+      ]);
+      expect(held).toBeGreaterThanOrEqual(dwell * 2);
       await expect(titles(page, "Done").last()).toHaveText("Draft release notes");
       await expect(titles(page, "In Progress")).toHaveCount(2);
     });

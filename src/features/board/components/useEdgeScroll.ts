@@ -22,6 +22,7 @@ export function useEdgeScroll(
   { zone, dwell }: { zone: number; dwell: number },
 ) {
   const startXRef = useRef<number | null>(null);
+  const startScrollRef = useRef(0);
   const smoothRef = useRef(true);
   const edgeRef = useRef<{ side: Side; timer: number } | null>(null);
 
@@ -52,13 +53,17 @@ export function useEdgeScroll(
     begin(activatorEvent: Event | null, smooth: boolean) {
       stop();
       startXRef.current = clientXOf(activatorEvent);
+      startScrollRef.current = scrollerRef.current?.scrollLeft ?? 0;
       smoothRef.current = smooth;
     },
 
+    /** `deltaX` is dnd kit's, which counts the board's scrolling since the lift as movement. */
     move(deltaX: number) {
       const scroller = scrollerRef.current;
       if (startXRef.current === null || !scroller) return;
-      const x = startXRef.current + deltaX;
+      // Where the pointer is on screen: without this, a column scrolled in by the edge would read
+      // as the card still at the edge, and the board would run on to its last column.
+      const x = startXRef.current + deltaX - (scroller.scrollLeft - startScrollRef.current);
       const rect = scroller.getBoundingClientRect();
       const side: Side | 0 = x > rect.right - zone ? 1 : x < rect.left + zone ? -1 : 0;
       if (side === (edgeRef.current?.side ?? 0)) return;
