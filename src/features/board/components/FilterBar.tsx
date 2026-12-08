@@ -137,7 +137,7 @@ export function FilterBar({
 
       <label
         data-active={hasText ? "" : undefined}
-        className="touch-target flex h-(--control-height-sm) items-center rounded-control px-2 shadow-(--filter-ring) focus-within:shadow-(--filter-ring-active) data-active:bg-accent-tint data-active:shadow-(--filter-ring-active)"
+        className="touch-target field-focus flex h-(--control-height-sm) items-center rounded-control px-2 shadow-(--filter-ring) data-active:bg-accent-tint data-active:shadow-(--filter-ring-active)"
       >
         <span className="sr-only">Filter by title</span>
         <input
