@@ -4,7 +4,7 @@
  * Look and frame rate come from the --glyph-* tokens in tokens.css.
  */
 
-const GLYPHS = ".·:;-=+*%#@/\\|<>[]{}()01xo░▒";
+export const GLYPHS = ".·:;-=+*%#@/\\|<>[]{}()01xo░▒";
 
 const MAX_PIXEL_RATIO = 2;
 const BASE_REFRESH_MS = 900;
