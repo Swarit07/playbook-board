@@ -209,11 +209,8 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
         return;
       }
 
-      /**
-       * Says the failure. `settled` is whether the list's read settled before the deadline, which
-       * does not mean it succeeded: a failed or paused read settles too, and leaves the old list.
-       */
-      const report = (settled: boolean) => {
+      /** Says the failure, with Retry only while it has something left to send. */
+      const report = () => {
         const ids = pending();
         if (!ids) return;
         // The same delta again, for the ids no later change has touched and that still exist.
@@ -229,35 +226,32 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
           }
         };
         const left = rest();
-        // Past the deadline Retry is offered anyway: it checks again what exists when pressed.
-        const canRetry = refGone
-          ? !settled || left.add.length > 0 || left.remove.length > 0
-          : !isFinal(error);
+        // Retry checks again what exists when pressed. Past the deadline the list still holds
+        // the ids, so it is offered unless every one was changed since in this tab.
+        const canRetry = refGone ? left.add.length > 0 || left.remove.length > 0 : !isFinal(error);
         const spot = spotFor([...ids.add, ...ids.remove]);
         reportFailure(client, row ? copy.attach : copy.set, error, canRetry ? resend : null, spot);
       };
 
       if (!refGone) {
-        report(false);
+        report();
         return;
       }
       // A gone member or label: say it once the list has been read again, so Retry offers only
       // the rest. Not awaited here, so the write queue moves on; bounded by the write deadline.
       let deadline: ReturnType<typeof setTimeout> | undefined;
       void Promise.race([
-        // A read that fails settles too.
+        // A read that fails settles too, and leaves the old list.
         refetched.then(
-          () => true,
-          () => true,
+          () => undefined,
+          () => undefined,
         ),
-        new Promise<boolean>((resolve) => {
-          deadline = setTimeout(() => {
-            resolve(false);
-          }, WRITE_TIMEOUT_MS);
+        new Promise<void>((resolve) => {
+          deadline = setTimeout(resolve, WRITE_TIMEOUT_MS);
         }),
-      ]).then((settled) => {
+      ]).then(() => {
         clearTimeout(deadline);
-        report(settled);
+        report();
       });
     },
     onSettled: (_data, _error, request) => {
