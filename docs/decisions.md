@@ -79,7 +79,7 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Context.** One guest's board is tens or hundreds of tasks.
 **Decision.** Fetch all tasks once. Search and filters run locally and feel instant.
 **Cost.** This would not scale to very large boards. Pagination or server-side search would be the change.
-**Filters.** The filters live in the URL beside the open task, so a reload or a shared link restores the view. The two quick filters leave Done tasks out, as the mockup does: they point at work still to do. "Due this week" runs from today to Saturday, since weeks run Sunday to Saturday, as the date picker shows them. The summary line and the panes describe the whole board, not the filtered view, as the mockup's counts do; only the columns follow the filters. A drop while filtered lands directly below the card it was dropped under in the full column, and a new task the filters would hide stays on the board until its drawer closes.
+**Filters.** The filters live in the URL beside the open task, so a reload or a shared link restores the view. The two quick filters leave Done tasks out, as the mockup does: they point at work still to do. "Due this week" runs from today to Saturday, since weeks run Sunday to Saturday, as the date picker shows them. The summary line and the panes describe the whole board, not the filtered view, as the mockup's counts do; only the columns follow the filters. Each quick filter's count is that filter alone over the whole board, so the numbers hold still while the search or another filter changes. A drop while filtered lands directly below the card it was dropped under in the full column, and a new task the filters would hide stays on the board until its drawer closes.
 
 ## Product
 
@@ -158,7 +158,8 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | Browser-native drag | dnd kit, with the same visuals (D4) | Touch and keyboard support |
 | "Ask Playbook" with a thinking animation | "Quick answers", shown immediately (D16) | Does not imply an AI model |
 | Sample tasks always present | Empty start with "Load sample board" (D15) | Each guest's board is really theirs |
-| A "Boards" list | One row naming the current board, no "new board" | One board per guest |
+| A "Boards" list | A "Boards" heading with one row, "My board", and its open count; no "new board" | One board per guest |
+| The board is named "Take-home sprint" | "My board", one name kept in one place, in the top bar, the sidebar and over the Insights title | A guest's own board, not a sample project |
 | Insights has its own top bar with pill links | Insights uses the same sidebar and top bar as the board | One navigation model on every page, and the same drawer on phones |
 | The drawer's property labels are 80px wide | 64px | Leaves room for the four priority choices on one line |
 | Due ahead marks sit on one line; Next up's Due column is 64px | Marks stack in lanes when dates are close; the Due column is 80px | Close dates stay readable, and "Today" and "Overdue" fit without clipping |
@@ -166,5 +167,12 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | Insights widgets are dragged freely with mixed widths | A fixed grid; widgets reorder by keyboard or pointer, with Reset layout | Every layout stays aligned on every screen size, and reordering works without a pointer |
 | "Plan my next 3 tasks" | "What should I do next?" | It lists the next tasks; it does not plan anything (D16) |
 | Toasts fade and rise in and out (design system section 6) | Toasts fade and rise in, and leave at once | A closing toast would still show an Undo or Retry that no longer does anything |
+| Title row summary: tasks, done, "need attention" | Total, done, overdue, percent complete | The build plan's summary. Overdue is a fact the board can show; "need attention" is a judgement |
+| Quick filters "Urgent & high" and "Due by Dec 11" | "Urgent and high" and "Due this week" | Plain sentence case, and the name says what the filter does ("Filters" above) |
+| The active quick filter shows a tint and ring | The same, plus a check icon | The active choice is not shown by colour alone |
+| The drawer's priority choices are text only, padding 9 | A priority meter before each word, padding 6 | Priority reads by shape as it does on the card, and all four still fit on one line beside the 64px labels |
+| Subtask rows start with the checkbox | A reorder grip comes first | Subtasks reorder by pointer and keyboard, and the grip is the keyboard path |
+| Sign in has a footer note on anonymous auth and row-level security | No note | It is a statement about privacy, and no privacy text goes in without the owner |
+| The sidebar has a "Search ⌘K" row | The same on wider screens; on a phone, search is the top bar's icon only | On a phone the row would sit in the navigation drawer, which closes as the menu opens and would take focus with it |
 
 The sample board's task wording in the mockup is placeholder text. The shipped sample board uses neutral product-team tasks.

@@ -63,7 +63,7 @@ function SignIn({ auth }: { auth: SessionAuth }) {
   return (
     <div className="relative z-10 flex min-h-dvh flex-col items-center px-5 pb-14 text-fg-1">
       <title>Sign in · Playbook</title>
-      <header className="flex h-14 w-full max-w-(--grid-max-width) items-center gap-2">
+      <header className="flex h-14 w-full max-w-(--signin-header-width) items-center gap-2">
         <LogoIcon width="18" height="18" className="flex-none" />
         <span className="text-body font-(--weight-semibold)">Playbook</span>
         <span className="ml-auto rounded-control-sm px-2 py-0.75 text-meta text-fg-2 shadow-(--filter-ring)">
@@ -73,10 +73,13 @@ function SignIn({ auth }: { auth: SessionAuth }) {
       <main id="main" tabIndex={-1} className="mt-[16vh] flex w-full max-w-100 outline-none">
         <section
           aria-labelledby={titleId}
-          className="rim-sweep flex w-full flex-col gap-4 rounded-(--radius-float) bg-(--float-fallback) p-(--pane-padding-lg) shadow-(--shadow-pane) supports-backdrop-filter:bg-(--float) supports-backdrop-filter:backdrop-filter-(--float-backdrop)"
+          className="rim-sweep flex w-full flex-col gap-4 rounded-(--radius-signin) bg-(--float-fallback) p-(--signin-padding) shadow-(--shadow-signin) supports-backdrop-filter:bg-(--signin-surface) supports-backdrop-filter:backdrop-filter-(--float-backdrop)"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 id={titleId} className="m-0 text-page-title leading-tight font-(--weight-semibold)">
+            <h1
+              id={titleId}
+              className="m-0 text-(length:--text-signin-title) leading-(--leading-signin-title) font-(--weight-semibold) tracking-(--tracking-signin-title)"
+            >
               Sign in to Playbook
             </h1>
             <p className="m-0 text-body leading-normal text-fg-2">
@@ -92,7 +95,7 @@ function SignIn({ auth }: { auth: SessionAuth }) {
             type="button"
             onClick={start}
             aria-disabled={working || undefined}
-            className="touch-target flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-(--radius-control) border-0 bg-(--accent) px-4 text-body font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale) aria-disabled:cursor-default aria-disabled:opacity-(--disabled-opacity)"
+            className="touch-target flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-(--radius-signin-button) border-0 bg-(--accent) px-4 text-body font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale) aria-disabled:cursor-default aria-disabled:opacity-(--disabled-opacity)"
           >
             {state.status === "failed" ? "Retry" : "Continue as guest"}
             <ArrowIcon />

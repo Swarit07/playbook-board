@@ -31,7 +31,8 @@ test("the board shows four columns in order, To Do first", async ({ page }) => {
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
   const headings = board(page).getByRole("heading", { level: 2 });
-  await expect(headings).toHaveText(COLUMNS);
+  // The pane's own title, then the columns.
+  await expect(headings).toHaveText(["Board", ...COLUMNS]);
 });
 
 test("the skeleton and the loaded board share the same column box", async ({ page, tasks }) => {

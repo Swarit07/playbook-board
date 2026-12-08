@@ -2,7 +2,7 @@
 export const PANE = "surface-pane flex rounded-pane p-(--pane-padding-lg)";
 
 /** A recessed well inside a pane. */
-export const WELL = "flex flex-col rounded-(--radius-well-lg) bg-well shadow-(--well-ring)";
+export const WELL = "flex flex-col rounded-(--radius-well-lg) bg-well shadow-(--well-shadow)";
 
 /** The KPI number: 44 px mono, weight 500 (design system section 4). */
 export const KPI =

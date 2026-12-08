@@ -195,7 +195,10 @@ test("the Team section works from the keyboard alone", async ({ page, tasks }) =
       "Ada Lee",
     );
 
-    await sidebar(page).getByRole("link", { name: "Insights" }).focus();
+    // The board's row under Boards comes just before the team.
+    await sidebar(page)
+      .getByRole("link", { name: /^My board/ })
+      .focus();
     await page.keyboard.press("Tab");
     await expect(sidebar(page).getByRole("button", { name: "Rename Ada Lee" })).toBeFocused();
     await page.keyboard.press("Tab");

@@ -208,7 +208,7 @@ function MenuPanel({
         // On a phone the keyboard shortens the page; the results give way so the menu still fits.
         className="surface-float rim-sweep fixed top-(--command-top) left-1/2 z-50 flex max-md:max-h-[calc(100dvh_-_var(--command-top)_-_var(--command-inset))] w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1 transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
       >
-        <div className="flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider) px-4">
+        <div className="flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider-float) px-4">
           <SearchIcon className="flex-none text-fg-2" />
           <input
             ref={inputRef}
@@ -242,7 +242,7 @@ function MenuPanel({
         {shown && (
           <div
             role="status"
-            className="mx-2 mt-2 flex flex-col gap-2 rounded-card bg-well px-3.5 py-3 shadow-(--well-ring)"
+            className="mx-2 mt-2 flex flex-col gap-2 rounded-card bg-well px-3.5 py-3 shadow-(--well-shadow)"
           >
             <span className="text-control text-fg-2">{shown.question}</span>
             <p className="m-0 text-(length:--text-command-answer) leading-normal text-fg-1">
@@ -297,7 +297,7 @@ function MenuPanel({
                       onClick={() => {
                         run(item);
                       }}
-                      className={`flex h-9 cursor-pointer pointer-coarse:h-(--target-touch) items-center gap-2.5 rounded-control px-2.5 text-body ${selected ? "bg-accent-tint" : ""}`}
+                      className={`flex h-9 cursor-pointer pointer-coarse:h-(--target-touch) items-center gap-2.5 rounded-control px-2.5 text-body ${selected ? "bg-(--option-active)" : ""}`}
                     >
                       <ItemIcon item={item} />
                       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -324,7 +324,7 @@ function MenuPanel({
 
         <div
           aria-hidden="true"
-          className="flex h-9 flex-none items-center gap-3.5 border-t border-(--divider) px-4 text-meta text-fg-3"
+          className="flex h-9 flex-none items-center gap-3.5 border-t border-(--divider-float) px-4 text-meta text-fg-3"
         >
           <span>↑↓ to move</span>
           <span>↵ to run</span>

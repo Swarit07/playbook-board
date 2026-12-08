@@ -35,6 +35,22 @@ function renderBar(filters: BoardFilters = NO_FILTERS) {
 }
 
 describe("FilterBar", () => {
+  it("says each quick filter's count in its name, once", () => {
+    render(
+      <FilterBar
+        filters={NO_FILTERS}
+        members={[]}
+        labels={[]}
+        quickCounts={{ all: 10, urgent_high: 3, due_this_week: 1 }}
+        onChange={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("radio", { name: "All, 10 tasks" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Urgent and high, 3 tasks" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Due this week, 1 task" })).toBeInTheDocument();
+  });
+
   it("is a named group with the title field, quick filters and pickers", () => {
     renderBar();
     const group = screen.getByRole("group", { name: "Filters" });

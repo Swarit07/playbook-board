@@ -149,6 +149,7 @@ test.describe("the cursor edge light", () => {
   });
 
   const hover = async (page: Page, target: Locator) => {
+    await target.scrollIntoViewIfNeeded();
     const box = await target.boundingBox();
     if (!box) throw new Error("not on screen");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 2 });

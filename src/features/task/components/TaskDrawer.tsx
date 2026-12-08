@@ -4,6 +4,7 @@ import { CloseIcon, TrashIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
 import { focusIsInAnotherDialog } from "../../../components/layerFocus";
 import type { LabelColor } from "../../../lib/colors";
+import { STATUSES } from "../../board/components/statuses";
 import { TaskKey } from "../../board/components/TaskKey";
 import type { Task, TaskStatus } from "../../board/data/types";
 import { LabelPicker } from "../../labels/components/LabelPicker";
@@ -206,6 +207,7 @@ function DrawerPanel({
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const messageId = useId();
   const priorityLabelId = useId();
+  const statusName = (STATUSES.find((info) => info.id === task.status) ?? STATUSES[0])?.name;
   const title = useTitleDraft(task.title, onTitleCommit);
 
   useEffect(() => {
@@ -231,7 +233,7 @@ function DrawerPanel({
           return field;
         }}
         className={[
-          "surface-float fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
+          "surface-float [--float:var(--drawer-surface)] fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
           "transition-[opacity,translate] duration-(--duration-drawer) ease-out",
           "data-ending-style:translate-x-(--slide-drawer) data-ending-style:opacity-0 data-starting-style:translate-x-(--slide-drawer) data-starting-style:opacity-0",
         ].join(" ")}
@@ -239,12 +241,11 @@ function DrawerPanel({
         <Dialog.Title className="sr-only">{task.title}</Dialog.Title>
 
         <header className="flex h-(--drawer-header-height) flex-none items-center gap-1.5 bg-(--drawer-header) pr-2 pl-4.5 shadow-(--header-edge)">
-          <span className="text-meta">
-            <TaskKey number={task.number} />
+          <TaskKey number={task.number} className="text-meta text-fg-2" />
+          {/* For the eye: the Status menu below already says it. */}
+          <span aria-hidden="true" className="text-meta text-fg-3">
+            · {statusName}
           </span>
-          <div data-slot="status" className="flex items-center">
-            <StatusMenu status={task.status} onChange={onStatusChange} />
-          </div>
           <div data-slot="actions" className="ml-auto flex items-center gap-0.5">
             <IconButton
               label="Delete task"
@@ -284,7 +285,7 @@ function DrawerPanel({
                 onBlur={() => {
                   title.commit();
                 }}
-                className="-mx-2 resize-none rounded-control border border-transparent bg-transparent px-2 py-1 font-[inherit] text-(length:--text-drawer-title) leading-(--leading-drawer-title) font-(--weight-semibold) tracking-(--tracking-drawer-title) text-fg-1 [field-sizing:content] hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:bg-(--control-fill) focus:outline-none"
+                className="-mx-2 min-h-(--drawer-title-min-height) resize-none rounded-control border border-transparent bg-transparent px-2 py-1 font-[inherit] text-(length:--text-drawer-title) leading-(--leading-drawer-title) font-(--weight-semibold) tracking-(--tracking-drawer-title) text-fg-1 [field-sizing:content] hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:bg-(--control-fill) focus:outline-none"
               />
             </label>
             <div className="flex min-h-5 items-center gap-2 text-meta text-fg-3">
@@ -322,7 +323,13 @@ function DrawerPanel({
           </div>
           {/* The task's sections, in reading order: properties, description, then subtasks, comments and activity. */}
           <div data-slot="sections" className="flex flex-col gap-4.5">
-            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well pointer-coarse:gap-y-4 bg-well px-2.5 py-2 text-control shadow-(--well-ring)">
+            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well pointer-coarse:gap-y-4 bg-well px-2.5 py-2 text-control shadow-(--well-shadow)">
+              <span aria-hidden="true" className="text-fg-2">
+                Status
+              </span>
+              <div data-slot="status" className="flex justify-self-start">
+                <StatusMenu status={task.status} onChange={onStatusChange} />
+              </div>
               <span id={priorityLabelId} className="text-fg-2">
                 Priority
               </span>

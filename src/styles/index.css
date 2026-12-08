@@ -54,6 +54,7 @@
   --radius-well: var(--radius-well);
   --radius-card: var(--radius-card);
   --radius-control: var(--radius-control);
+  --radius-control-sm: var(--radius-control-sm);
 
   --shadow-pane: var(--shadow-pane);
 
@@ -65,6 +66,8 @@
   html {
     background-color: var(--canvas);
     color: var(--text-1);
+    /* The mockup sets text at the font's own line height; elements that need more say so. */
+    line-height: var(--leading-body);
   }
 
   body {

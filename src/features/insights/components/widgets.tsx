@@ -67,7 +67,7 @@ export function CompletionWidget({ tasks, today }: { tasks: readonly Task[]; tod
       <p className="m-0 flex items-baseline gap-2.5">
         <span
           data-testid="completion-percent"
-          className="font-mono text-(length:--text-kpi-insights) leading-none font-(--weight-medium) tracking-(--tracking-kpi) text-fg-1"
+          className="font-mono text-(length:--text-kpi-insights) leading-none font-(--weight-medium) tracking-(--tracking-kpi-insights) text-fg-1"
         >
           {numbers.percent}%
         </span>
