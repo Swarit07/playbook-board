@@ -24,7 +24,6 @@ const trimmedText = (max: number) =>
 export const subtaskTitleSchema = trimmedText(SUBTASK_TITLE_MAX);
 export const commentBodySchema = trimmedText(COMMENT_MAX);
 
-export const idSchema = z.uuid();
 /** Zod 4 numbers refuse NaN and the infinities, so a position is always finite. */
 export const positionSchema = z.number();
 
