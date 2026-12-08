@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissAllToasts } from "../../src/components/toast/toastStore";
 import type { Task } from "../../src/features/board/data/types";
 import { createQueryClient } from "../../src/lib/queryClient";
-import { createFakeServer, failure, RAW } from "./helpers/fakeServer";
+import { failedDrafts } from "../../src/features/task/data/failedDrafts";
+import { createFakeServer, deferred, failure, RAW, type Call } from "./helpers/fakeServer";
 import { makeTask } from "./helpers/tasks";
 
 const server = createFakeServer();
@@ -47,7 +48,41 @@ function renderPage(path = "/") {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
+
+/** Opens another task's drawer, as a card or the command menu does. */
+async function openOther(router: ReturnType<typeof renderPage>, id: string) {
+  await act(async () => {
+    await router.navigate(`/?task=${id}`);
+  });
+}
+
+const forTask = (call: Call, id: string) =>
+  call.filters.some((filter) => filter.column === "task_id" && filter.value === id);
+
+/** Seeds one comment and one history row on a task. */
+function seedTimeline(id: string, body: string, title: string) {
+  const at = "2026-12-02T00:00:00Z";
+  server.db.comments.push({
+    id: crypto.randomUUID(),
+    task_id: id,
+    body,
+    user_id: "guest-1",
+    created_at: at,
+  });
+  server.db.task_activity.push({
+    id: server.db.task_activity.length + 1,
+    task_id: id,
+    kind: "subtask_added",
+    detail: { title },
+    user_id: "guest-1",
+    created_at: at,
+  });
+}
+
+const comments = () => within(screen.getByRole("dialog")).queryByRole("list", { name: "Comments" });
+const failedBlock = () => screen.queryByText("This comment was not sent.");
 
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-task-id="${id}"]`);
 const reads = (table: string) =>
@@ -132,5 +167,84 @@ describe("the drawer's comments and history", () => {
         [{ column: "task_id", op: "eq", value: T1 }],
       ]);
     }
+  });
+});
+
+describe("the drawer follows the open task", () => {
+  it("shows a failed comment only on its own task", async () => {
+    act(() => {
+      failedDrafts(client).add({
+        commentId: "c1",
+        taskId: T1,
+        body: "Unsent on the brief",
+        toastId: null,
+        retry: () => undefined,
+      });
+    });
+    const router = renderPage(`/?task=${T2}`);
+    await screen.findByText("No comments yet.");
+    expect(failedBlock()).toBeNull();
+    expect(screen.queryByText("Unsent on the brief")).toBeNull();
+
+    await openOther(router, T1);
+    await waitFor(() => {
+      expect(failedBlock()).toBeInTheDocument();
+    });
+    expect(screen.getByText("Unsent on the brief")).toBeInTheDocument();
+  });
+
+  it("shows the second task's comments and history, and sends to it, when the first task's reads answer late", async () => {
+    seedTimeline(T1, "About the brief", "Brief outline");
+    seedTimeline(T2, "About the room", "Room booking");
+    const late = deferred<undefined>();
+    server.state.intercept = (call) =>
+      call.op === "select" &&
+      (call.table === "comments" || call.table === "task_activity") &&
+      forTask(call, T1)
+        ? late.promise.then(() => server.commit(call))
+        : undefined;
+
+    const router = renderPage(`/?task=${T1}`);
+    await screen.findByText("Loading comments…");
+    await openOther(router, T2);
+    await screen.findByText("About the room");
+    await act(async () => {
+      late.resolve(undefined);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    const drawer = screen.getByRole("dialog");
+    expect(within(drawer).getByText("About the room")).toBeInTheDocument();
+    expect(within(drawer).getByText("Added the subtask “Room booking”")).toBeInTheDocument();
+    expect(within(drawer).queryByText("About the brief")).toBeNull();
+    expect(within(drawer).queryByText(/Brief outline/)).toBeNull();
+
+    const field = within(drawer).getByRole("textbox", { name: "Comment" });
+    fireEvent.change(field, { target: { value: "Booked" } });
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
+    await waitFor(() => {
+      expect(server.db.comments.filter((row) => row.body === "Booked")).toHaveLength(1);
+    });
+    expect(server.db.comments.find((row) => row.body === "Booked")?.task_id).toBe(T2);
+    expect(comments()).toHaveTextContent("Booked");
+  });
+
+  it("lets nothing be typed into the composer until the comments have loaded", async () => {
+    const held = deferred<undefined>();
+    server.state.intercept = (call) =>
+      call.op === "select" && call.table === "comments"
+        ? held.promise.then(() => server.commit(call))
+        : undefined;
+    renderPage(`/?task=${T1}`);
+    await screen.findByText("Loading comments…");
+    const field = screen.getByRole("textbox", { name: "Comment" });
+    expect(field).toBeDisabled();
+    await act(async () => {
+      held.resolve(undefined);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await waitFor(() => {
+      expect(field).toBeEnabled();
+    });
   });
 });
