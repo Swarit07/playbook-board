@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { DEMO_TASKS } from "./demoTasks.ts";
-import { expect, test } from "./fixtures.ts";
+import { STORAGE_KEY, expect, test } from "./fixtures.ts";
 
 /**
  * Controls let off both checks on a coarse pointer (a tap area of at least --target-touch, and no
@@ -217,4 +217,32 @@ test("every control in the task drawer and its popovers is a touch-sized target"
   await drawer.getByRole("button", { name: "Edit labels" }).click();
   await expect(page.getByRole("dialog", { name: /labels/i })).toBeVisible();
   await expectTouchSized(page, "the label editor");
+});
+
+test("every control on Sign in, the session confirmation and the second-tab card is a touch-sized target", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
+  if (isPhone(page)) await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("button", { name: /Start a new guest session/ }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expectTouchSized(page, "the session confirmation");
+  await page.keyboard.press("Escape");
+
+  // Another tab ends the session: this one shows its card, then Sign in.
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
+  await other.evaluate((key) => {
+    localStorage.removeItem(key);
+    localStorage.setItem("playbook:session-ended", "1");
+  }, STORAGE_KEY);
+  await expect(page.getByRole("alert")).toContainText("Guest session ended");
+  await expectTouchSized(page, "the second-tab card");
+
+  await page.goto("/sign-in");
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to Playbook" })).toBeVisible();
+  await expectTouchSized(page, "Sign in");
 });

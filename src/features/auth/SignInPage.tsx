@@ -92,7 +92,7 @@ function SignIn({ auth }: { auth: SessionAuth }) {
             type="button"
             onClick={start}
             aria-disabled={working || undefined}
-            className="flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-(--radius-control) border-0 bg-(--accent) px-4 text-body font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale) aria-disabled:cursor-default aria-disabled:opacity-(--disabled-opacity)"
+            className="touch-target flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-(--radius-control) border-0 bg-(--accent) px-4 text-body font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale) aria-disabled:cursor-default aria-disabled:opacity-(--disabled-opacity)"
           >
             {state.status === "failed" ? "Retry" : "Continue as guest"}
             <ArrowIcon />
