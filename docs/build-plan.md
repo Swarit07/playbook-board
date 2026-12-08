@@ -6,16 +6,14 @@ After each milestone: update the Status column in the README's feature table, an
 
 | # | Milestone | Status |
 | --- | --- | --- |
-| 0 | Foundation | Not started |
-| 1 | The board | Not started |
-| 2 | Tasks and states | Not started |
-| 3 | Team and labels | Not started |
-| 4 | Comments, activity, subtasks | Not started |
-| 5 | Search, filters, summary, command menu | Not started |
-| 6 | Insights and polish | Not started |
-| 7 | Hardening and release | Not started |
-
-Already in the repository: the schema, its isolation test, the design source, and the documentation.
+| 0 | Foundation | Done |
+| 1 | The board | Done |
+| 2 | Tasks and states | Done |
+| 3 | Team and labels | Done |
+| 4 | Comments, activity, subtasks | Done |
+| 5 | Search, filters, summary, command menu | Done |
+| 6 | Insights and polish | Done |
+| 7 | Hardening and release | In progress: screenshots, Lighthouse scores, and the README's AI section remain |
 
 ## Milestone 0. Foundation
 

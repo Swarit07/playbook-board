@@ -1,15 +1,11 @@
 # Playbook
 
-A Kanban task board for a small team. Open the link and you are working on your own private board in about a second, with no sign-up. Create tasks, drag them through four stages, and open any task for its details, subtasks, comments, and history.
+A Kanban task board for a small team. Open the link and you are working on your own private board, with no sign-up. Create tasks, drag them through four stages, and open any task for its details, subtasks, comments, and history.
 
 Built with React, TypeScript, and Supabase. Every row is protected by Postgres Row Level Security, so each guest can only ever see their own data.
 
-<!-- FINALIZE: replace both placeholders once deployed. -->
-**Live demo:** `<live URL>`
-**Status:** `<one line: what is deployed and when it was last updated>`
-
-<!-- FINALIZE: remove this notice when Milestone 7 in docs/build-plan.md is complete. -->
-> **Repository status.** This repository currently contains the design source, the database schema with its passing isolation test, and the technical documentation. The application code is added milestone by milestone following [`docs/build-plan.md`](docs/build-plan.md). The "Status" column in the feature table below is the source of truth for what exists.
+**Live demo:** [nextplaysde.vercel.app](https://nextplaysde.vercel.app)
+**Status:** Every feature in the table below is built and covered by the test suite. The live demo is deployed from `main`.
 
 <!-- FINALIZE: add 3 to 5 real screenshots from the deployed app to docs/screenshots/ and reference them here.
      Suggested: board.png, task-drawer.png, dragging.png, insights.png, phone.png -->
@@ -41,33 +37,30 @@ Built with React, TypeScript, and Supabase. Every row is protected by Postgres R
 
 ## Features
 
-<!-- FINALIZE: set each Status to Built only after it works on the deployed app. Delete rows that were cut,
-     and say so under "Known limits and next steps". Keep the "Where" column pointing at real paths. -->
-
 | Area | Feature | Status | Where |
 | --- | --- | --- | --- |
-| Session | Automatic anonymous guest session on first load, persisted across visits | Planned | `src/features/auth/` |
-| Board | Four columns with counts, in fixed order | Planned | `src/features/board/` |
-| Board | Drag and drop between and within columns, with pointer, touch, and keyboard | Planned | `src/features/board/` |
-| Board | Optimistic updates with rollback and retry on failure | Planned | `src/features/board/`, `src/lib/` |
-| Board | Move buttons on each card as a non-drag alternative | Planned | `src/features/board/` |
-| Tasks | Create with a title, then edit description, priority, and due date | Planned | `src/features/tasks/` |
-| Tasks | Delete with Undo in the toast | Planned | `src/features/tasks/` |
-| Tasks | Per-guest task numbers (PB-1, PB-2, ...) | Schema done | `supabase/migrations/` |
-| States | Loading skeleton, empty board, empty column, no results, load error, save error, offline | Planned | `src/features/board/`, `src/components/` |
-| Team | Add team members with a name and color, shown in the sidebar | Planned | `src/features/team/` |
-| Team | Assign one or more members to a task, with avatars on the card | Planned | `src/features/team/` |
-| Labels | Create custom labels, assign several to a task, filter the board by label | Planned | `src/features/labels/` |
-| Due dates | Overdue, due today, and due soon are each marked on the card with an icon and color | Planned | `src/features/tasks/` |
-| Search | Filter by title, quick filters for priority and due date, filter by assignee and label | Planned | `src/features/filters/` |
-| Summary | Total, done, overdue, and percent complete, plus a due-date timeline and label map | Planned | `src/features/summary/` |
-| Comments | Write comments on a task, shown in order with timestamps | Planned | `src/features/comments/` |
-| Activity | Timeline of status changes, edits, assignments, labels, and subtasks | Schema done | `src/features/activity/`, `supabase/migrations/` |
-| Subtasks | Checklist inside a task with progress shown on the card | Schema done | `src/features/subtasks/` |
-| Command menu | Search tasks, run actions, and get quick answers about the board | Planned | `src/features/command/` |
-| Insights | A second page of charts with widgets that can be rearranged | Planned | `src/features/insights/` |
-| Layout | Responsive from phone to desktop, sidebar becomes a drawer on small screens | Planned | `src/app/` |
-| Accessibility | Full keyboard operation, visible focus, screen reader announcements, reduced motion | Planned | throughout |
+| Session | Automatic anonymous guest session on first load, persisted across visits | Built | `src/features/auth/` |
+| Board | Four columns with counts, in fixed order | Built | `src/features/board/` |
+| Board | Drag and drop between and within columns, with pointer, touch, and keyboard | Built | `src/features/board/` |
+| Board | Optimistic updates with rollback and retry on failure | Built | `src/features/board/`, `src/lib/` |
+| Board | Move buttons on each card as a non-drag alternative | Built | `src/features/board/components/TaskCard.tsx` |
+| Tasks | Create with a title, then edit description, priority, and due date | Built | `src/features/task/` |
+| Tasks | Delete with Undo in the toast | Built | `src/features/board/data/`, `src/components/toast/` |
+| Tasks | Per-guest task numbers (PB-1, PB-2, ...) | Built | `supabase/migrations/`, `src/features/board/components/TaskKey.tsx` |
+| States | Loading skeleton, empty board, empty column, no results, load error, save error, offline | Built | `src/features/board/`, `src/components/` |
+| Team | Add team members with a name and color, shown in the sidebar | Built | `src/features/team/` |
+| Team | Assign one or more members to a task, with avatars on the card | Built | `src/features/team/`, `src/components/MultiPicker.tsx` |
+| Labels | Create custom labels, assign several to a task, filter the board by label | Built | `src/features/labels/` |
+| Due dates | Overdue, due today, and due soon are each marked on the card with an icon and color | Built | `src/features/board/components/DueDate.tsx`, `src/lib/dates.ts` |
+| Search | Filter by title, quick filters for priority and due date, filter by assignee and label | Built | `src/lib/filters.ts`, `src/features/board/components/FilterBar.tsx` |
+| Summary | Total, done, overdue, and percent complete, plus a due-date timeline and label map | Built | `src/features/summary/` |
+| Comments | Write comments on a task, shown in order with timestamps | Built | `src/features/task/` |
+| Activity | Timeline of status changes, edits, assignments, labels, and subtasks | Built, with gaps listed under [Known limits](#known-limits-and-next-steps) | `src/features/task/`, `supabase/migrations/` |
+| Subtasks | Checklist inside a task with progress shown on the card | Built | `src/features/task/` |
+| Command menu | Search tasks, run actions, and get quick answers about the board | Built | `src/features/command/`, `src/app/CommandHost.tsx` |
+| Insights | A second page of charts with widgets that can be rearranged | Built | `src/features/insights/` |
+| Layout | Responsive from phone to desktop, sidebar becomes a drawer on small screens | Built | `src/app/` |
+| Accessibility | Full keyboard operation, visible focus, screen reader announcements, reduced motion | Built; checks by a person still to do, see [Known limits](#known-limits-and-next-steps) | throughout |
 
 ## How it is built
 
@@ -85,19 +78,18 @@ Supabase
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Language | TypeScript (strict) | Types generated from the database schema catch a renamed column at build time |
+| Language | TypeScript 6 (strict) | Types generated from the database schema catch a renamed column at build time |
 | UI | React 19 | |
-| Build | Vite | The app is entirely client-side, so there is nothing for a server to render |
+| Build | Vite 8 | The app is entirely client-side, so there is nothing for a server to render |
 | Styling | Tailwind CSS 4, with design tokens as CSS variables | One source for every color, radius, and duration |
-| Routing | React Router (data mode) | Code-split pages, each with its own error boundary |
-| Primitives | Base UI | Accessible dialogs, menus, and popovers with no visual defaults to fight |
-| Drag and drop | dnd kit | Sortable lists across containers, with keyboard and touch support built in |
-| Server state | TanStack Query | Caching, loading and error states, and optimistic updates with rollback |
-| Backend | Supabase (Postgres, Auth, RLS) | Access rules live in the database, in one place |
-| Tests | Vitest, Playwright, and a SQL isolation test | |
+| Routing | React Router 8 (data mode) | Code-split pages, each with its own error boundary |
+| Primitives | Base UI 1 | Accessible dialogs, menus, and popovers with no visual defaults to fight |
+| Drag and drop | dnd kit (core 6, sortable 10) | Sortable lists across containers, with keyboard and touch support built in |
+| Server state | TanStack Query 5 | Caching, loading and error states, and optimistic updates with rollback |
+| Validation | Zod 4 | Every response from Supabase is parsed before it reaches the cache |
+| Backend | Supabase (Postgres, Auth, RLS), supabase-js 2 | Access rules live in the database, in one place |
+| Tests | Vitest 5, Playwright 1.65 with axe, and a SQL isolation test | |
 | Hosting | Vercel | Static deploy from `main`, preview per pull request |
-
-<!-- FINALIZE: confirm each row matches package.json, and add exact major versions. -->
 
 The longer explanation, including the options that were rejected, is in [`docs/architecture.md`](docs/architecture.md).
 
@@ -107,35 +99,35 @@ The longer explanation, including the options that were rejected, is in [`docs/a
 
 ## Project structure
 
-<!-- FINALIZE: regenerate this tree from the real repository. -->
-
 ```
 .
 ├── src/
-│   ├── app/              App shell, router, providers, error boundary
+│   ├── app/              Shell, router, sidebar, top bar, command menu host, error boundary
 │   ├── features/         One folder per feature: its components, data hooks, and types
-│   │   ├── auth/         Guest session bootstrap
-│   │   ├── board/        Columns, cards, drag and drop, ordering
-│   │   ├── tasks/        Create, edit, delete, task drawer
-│   │   ├── team/         Members and assignees
-│   │   ├── labels/
-│   │   ├── subtasks/
-│   │   ├── comments/
-│   │   ├── activity/
-│   │   ├── filters/      Search and filter state, kept in the URL
-│   │   ├── summary/      KPI panes, due timeline, label map
-│   │   ├── command/      Command menu
-│   │   └── insights/     Insights page
-│   ├── components/       Shared UI: button, input, popover, tag, avatar, toast, glyph field
-│   ├── lib/              Supabase client, query client, dates, positions
-│   ├── styles/           Design tokens and global CSS
+│   │   ├── auth/         Guest session: start, end, other tabs, Sign in
+│   │   ├── board/        Board page, columns, cards, drag and drop, filter bar, sample board
+│   │   ├── task/         The task drawer: fields, subtasks, comments, activity
+│   │   ├── team/         Members
+│   │   ├── labels/       Labels and the label editor
+│   │   ├── summary/      Open tasks, due ahead, work by label, next up
+│   │   ├── command/      Command menu and quick answers
+│   │   └── insights/     Insights page and widgets
+│   ├── components/       Shared UI: pickers, calendar, toast, avatars, field errors, glyph field, icons
+│   ├── lib/              Supabase client and request guard, query client, dates, positions, filters
+│   ├── styles/           Design tokens, global CSS, fonts
 │   └── types/            Types generated from the database
 ├── supabase/
 │   ├── migrations/       The schema as SQL
 │   └── tests/            The isolation test
-├── tests/                Unit and end-to-end tests
+├── tests/
+│   ├── unit/             Vitest
+│   └── e2e/              Playwright, with a mocked Supabase
+├── scripts/              Build and lint checks: design tokens, publishable key, chunk size
 ├── docs/                 Architecture, data model, design system, decisions, build plan
 ├── design/               Original design mockup source
+├── public/fonts/         Geist and Geist Mono
+├── .github/workflows/    CI, and a daily keep-alive for the Supabase project
+├── vercel.json
 ├── .env.example
 └── README.md
 ```
@@ -175,18 +167,14 @@ The full schema is one file: [`supabase/migrations/0001_initial_schema.sql`](sup
 - **Defense in depth.** Child tables reference `(task_id, user_id)` together, so the database refuses a row that links one guest's label, member, or comment to another guest's task even if a policy were wrong.
 - **A history that cannot be forged.** The activity log is written by database triggers. The client has read access only.
 - **No secrets in the project.** The frontend uses the project URL and the publishable key, both public by design. No secret or service-role key is used or stored anywhere. `.env.local` is git-ignored and `.env.example` holds placeholders.
-- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twelve things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows. It passes against Postgres 16.
-
-<!-- FINALIZE: add one line confirming the isolation test was also run against the live Supabase project, with the date. -->
+- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twelve things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows. It passes against Postgres 16, and was run against the live Supabase project on December 8, 2026: all twelve checks passed, and the run rolled back.
 
 ## Run it locally
-
-<!-- FINALIZE: verify every command below on a clean clone and correct any that differ. -->
 
 You need Node 22 or newer and a free Supabase project.
 
 1. **Create the Supabase project.** In the dashboard, open Authentication, then Sign In / Providers, and turn on "Allow anonymous sign-ins".
-2. **Apply the schema.** Open the SQL editor, paste [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql), and run it.
+2. **Apply the schema.** Open the SQL editor and run each file in [`supabase/migrations/`](supabase/migrations/) in order. Today there is one, `0001_initial_schema.sql`.
 3. **Configure the app.**
    ```bash
    cp .env.example .env.local
@@ -197,18 +185,21 @@ You need Node 22 or newer and a free Supabase project.
    npm install
    npm run dev
    ```
-   Open the printed local address. A guest session is created automatically.
+   Open the printed local address. A guest session is created automatically. To try the production build instead, run `npm run build` and then `npm run preview`.
 
 ## Testing
 
-<!-- FINALIZE: list the real scripts from package.json and the real counts. -->
-
 | What | Command | Covers |
 | --- | --- | --- |
-| Types and lint | `npm run typecheck`, `npm run lint` | |
-| Unit | `npm test` | Card ordering, due-date urgency, filters |
-| End to end | `npm run test:e2e` | Create a task, drag it, refresh, confirm it persisted, on desktop and phone sizes |
-| Isolation | See [`supabase/README.md`](supabase/README.md) | Two guests cannot see or change each other's data |
+| Types and lint | `npm run typecheck`, `npm run lint` | Strict TypeScript; ESLint, Prettier, and a check that every design token used exists |
+| Unit | `npm test` | 1,164 tests: ordering, dates, filters, quick answers, the data hooks with rollback and Retry, the guest session, the request guard, the toast, the build guards |
+| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 508 test runs across desktop, phone, and tablet: the board loop with persistence after reload, drag by pointer, touch, and keyboard, the drawer, team and labels, filters and the command menu, Insights, guest sessions across tabs, every state, touch-target sizes, reduced motion, and accessibility (a keyboard-only run, what a screen reader is told, measured contrast, and axe) |
+| Build | `npm run build` | Also fails if a secret key would be bundled, or a JavaScript chunk passes 500 kB |
+| Isolation | See [`supabase/README.md`](supabase/README.md) | Twelve checks that two guests cannot see or change each other's data |
+
+The end-to-end suite needs no Supabase project and no network: Supabase is mocked. CI runs all of the above except Isolation.
+
+<!-- FINALIZE: add the Lighthouse scores for the deployed app once they are measured. -->
 
 ## Design
 
@@ -235,12 +226,16 @@ The short version. Each is explained in [`docs/decisions.md`](docs/decisions.md)
 
 ## Known limits and next steps
 
-<!-- FINALIZE: rewrite from what was actually built, cut, or found during testing. Be specific and honest. -->
-
 - **A board lives with its browser session.** Clearing site data or switching device starts a new, empty board. Supabase supports linking an email to an anonymous user, which would be the first thing to add.
+- **Some actions leave no history.** The activity timeline records creating a task, status changes, edits to the title, description, priority, and due date, assignees, labels, and adding, checking, and removing subtasks. It does not record renaming or reordering a subtask, comments, reordering a card within its column, or renaming, recoloring, or deleting a member or label.
+- **No CAPTCHA on guest sign-in.** A first visit stays one step, and Supabase's rate limit is the only guard against scripted sign-ups.
+- **A rejected stored session starts over.** If Supabase no longer accepts the session stored in the browser, the app starts a new guest with an empty board without asking.
+- **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterwards, as the old guest, into that guest's own board.
+- **Paged reads assume Supabase's default row limit.** Lists are read 1,000 rows a page. If the project's maximum rows setting were lowered below 1,000, a read could stop early until the next refresh.
+- **Accessibility is tested, not yet checked by a person.** The keyboard path, screen reader announcements, focus, contrast, and axe all run in the end-to-end suite in an emulated browser. A check on a real phone with a hardware keyboard, and a full screen reader pass by a person, are still to do.
 - **Team members are records, not accounts.** Real collaboration would need shared boards and membership-based policies.
 - **No per-guest quotas** on rows, and old guest accounts are cleaned up by hand with the query at the end of the migration.
-- **With more time:** email linking for guests, live sync between tabs through Supabase Realtime, shared boards, and per-guest quotas.
+- **With more time:** email linking for guests, live sync between tabs through Supabase Realtime, shared boards, per-guest quotas, and history for the actions listed above.
 
 ## How AI tools were used
 
