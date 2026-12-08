@@ -137,3 +137,33 @@ test("Insights widget subtitles wrap under their titles rather than being cut", 
     expect(cut, `at ${String(width)} px`).toEqual([]);
   }
 });
+
+test("a toast stays clear of the phone sidebar's foot while the sidebar is open", async ({
+  page,
+  tasks,
+}) => {
+  test.skip(test.info().project.name !== "phone", "the phone layout");
+  tasks.seed(DEMO_TASKS);
+  await page.goto("/");
+  const title = "Write onboarding checklist";
+  await page
+    .getByRole("region", { name: "Board" })
+    .getByRole("article", { name: title })
+    .getByRole("button", { name: title, exact: true })
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete task" }).click();
+  const toast = page.getByRole("status").filter({ hasText: "Task deleted." });
+  await expect(toast).toBeVisible();
+
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  await expect(sidebar).toBeInViewport();
+  await sidebar.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+  const foot = sidebar.getByRole("button", { name: /new guest session/i });
+  const card = toast.locator("xpath=..");
+  const [toastBox, footBox] = await Promise.all([card.boundingBox(), foot.boundingBox()]);
+  if (!toastBox || !footBox) throw new Error("the toast or the sidebar's foot has no box");
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(footBox.y);
+});

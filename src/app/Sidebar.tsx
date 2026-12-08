@@ -50,6 +50,7 @@ export function Sidebar({
       id="sidebar"
       aria-label="Sidebar"
       inert={hidden}
+      data-phone-open={isPhone && open ? "" : undefined}
       onKeyDown={(event) => {
         if (isPhone && event.key === "Escape") onClose(true);
       }}

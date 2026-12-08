@@ -190,6 +190,7 @@
   --sidebar-width: 216px;
   --sidebar-width-collapsed: 56px;
   --sidebar-width-phone: 256px;
+  --toaster-bottom-over-nav: 72px; /* toasts sit above the open phone sidebar's foot, the guest session control */
   --topbar-height: 52px;
   --drawer-width: 420px;
   --drawer-inset: 10px;
