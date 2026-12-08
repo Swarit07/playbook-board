@@ -22,6 +22,9 @@ export const END_OFFLINE_COPY =
 export const END_FAILED_COPY =
   "Could not start a new guest session. Check your connection, then try again.";
 
+/** Added to the failure when ending had already dropped writes of this tab. */
+export const END_DROPPED_COPY = "Changes still saving may not have been saved.";
+
 /** The browser's online and offline events, which the client follows by default. */
 function browserEvents(setOnline: (online: boolean) => void) {
   const online = () => {
@@ -93,8 +96,9 @@ const nextTask = () =>
  * Ends this guest session on purpose. In order: writes stop, the board leaves the screen, the
  * guest signs out and the mark is written (together, under the session lock), every store of the
  * guest is cleared, and the page is replaced by Sign in. Refused while offline, before anything
- * happens. Refused too when signing out fails: the writes already dropped stay dropped, but
- * nothing else is cleared, and the board comes back with what the server holds.
+ * happens. Refused too when signing out fails: the writes already dropped stay dropped, and the
+ * failure says so when there were any, but nothing else is cleared, and the board comes back with
+ * what the server holds.
  */
 export async function endGuestSession(
   client: QueryClient,
@@ -103,7 +107,7 @@ export async function endGuestSession(
 ): Promise<EndOutcome> {
   if (!onlineManager.isOnline() || !navigator.onLine) return { ended: false, reason: "offline" };
 
-  stopWrites(client);
+  const dropped = stopWrites(client);
   const view = sessionView(client);
   view.set({ kind: "ending" });
 
@@ -117,7 +121,10 @@ export async function endGuestSession(
     releaseWrites();
     void client.invalidateQueries();
     view.returnToApp();
-    showToast({ tone: "error", message: END_FAILED_COPY });
+    showToast({
+      tone: "error",
+      message: dropped ? `${END_FAILED_COPY} ${END_DROPPED_COPY}` : END_FAILED_COPY,
+    });
     return { ended: false, reason: "failed" };
   }
 

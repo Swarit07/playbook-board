@@ -32,7 +32,7 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 const { useDeleteTask } = await import("../../src/features/board/data/useDeleteTask");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { failedDrafts } = await import("../../src/features/task/data/failedDrafts");
-const { endGuestSession, END_FAILED_COPY, releaseWrites } =
+const { endGuestSession, END_DROPPED_COPY, END_FAILED_COPY, releaseWrites } =
   await import("../../src/features/auth/endSession");
 const { ENDED_MARK, isSessionEnded } = await import("../../src/features/auth/sessionMark");
 const { sessionView } = await import("../../src/features/auth/sessionView");
@@ -253,6 +253,24 @@ describe("endGuestSession", () => {
     expect(Object.keys(localStorage).sort()).toEqual([ENDED_MARK, "unrelated"]);
     expect(isSessionEnded()).toBe(true);
     expect(leave).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("says changes still saving may not have been saved when signing out fails after dropping some", async () => {
+    const held = deferred<unknown>();
+    taskWrite(() => held.promise).send();
+    taskWrite(() => Promise.resolve(null)).send();
+    await flush();
+    const shown = toasts();
+    const auth = makeAuth(() =>
+      Promise.resolve({ error: new AuthRetryableFetchError("raw server message", 0) }),
+    );
+
+    await act(() => endGuestSession(client, auth, vi.fn()));
+
+    expect(shown.current.map((toast) => toast.message)).toEqual([
+      `${END_FAILED_COPY} ${END_DROPPED_COPY}`,
+    ]);
+    held.resolve(null);
   });
 
   it("clears nothing when signing out fails, brings the board back and says so", async () => {
