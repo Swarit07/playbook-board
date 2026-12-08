@@ -15,7 +15,7 @@ Playbook is a Kanban task board: React and TypeScript on Vite, Supabase for Post
 
 1. **Secrets.** Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` exist, read from `.env.local`. Never use, request, print, or commit a secret or service-role key. Never commit `.env.local`.
 2. **Security lives in the database.** Every table has RLS. Never add a table without RLS, policies, and a `user_id` index in the same migration, and extend `supabase/tests/isolation.sql` to cover it. Never filter by user in the client as a substitute.
-3. **Schema changes are new migration files.** `0001_initial_schema.sql` is applied. Add `0002_...sql` and onward. Regenerate `src/types/database.ts` after each.
+3. **Schema changes are new migration files.** `0001_initial_schema.sql` and `0002_tighten_grants_and_history.sql` are applied. Add `0003_...sql` and onward. Regenerate `src/types/database.ts` after each.
 4. **The mockup decides appearance. The build plan decides behavior.** Where they differ, `docs/decisions.md` section "Departures from the mockup" has the ruling. The first column is "To Do". There is no sign-in gate.
 5. **Use tokens.** No raw hex values, pixel radii, or durations in components. They come from `src/styles/tokens.css`.
 6. **Every mutation is optimistic with rollback.** Follow the one pattern in `docs/architecture.md`. A failed save restores the previous state and shows a toast with Retry.
