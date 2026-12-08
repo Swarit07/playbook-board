@@ -118,6 +118,9 @@ test("the whole app works from the keyboard, with focus always visible", async (
   await test.step("a first visit loads the sample board", async () => {
     const load = page.getByRole("button", { name: "Load sample board" });
     await expect(load).toBeVisible();
+    // A fresh page: the browser reads it, and the first Tab is the skip link.
+    await page.keyboard.press("Tab");
+    await expectFocus(page, page.getByRole("link", { name: "Skip to content" }));
     await tabTo(page, load);
     await expectFocus(page, load);
     await page.keyboard.press("Enter");
@@ -400,11 +403,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await expectFocus(page, proceed);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Load sample board" })).toBeVisible();
-    // The new board starts like a fresh page: the first Tab is the skip link, then the board.
-    const skip = page.getByRole("link", { name: "Skip to content" });
-    await page.keyboard.press("Tab");
-    await expectFocus(page, skip);
-    await page.keyboard.press("Enter");
+    // The board's main area takes focus on arrival, so the new page is read; Tab goes on into it.
     await expect(page.locator("main#main")).toBeFocused();
     const load = page.getByRole("button", { name: "Load sample board" });
     await tabTo(page, load, { max: 10 });

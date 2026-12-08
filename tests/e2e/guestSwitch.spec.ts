@@ -311,12 +311,19 @@ test("the other tab leaves the old board, and never writes as the new guest", as
 
   await page.getByRole("button", { name: "Continue as guest" }).click();
   await expect(boardHeading(page)).toBeVisible();
+  // Arriving from Sign in, the board's main area takes focus, so the new page is read.
+  await expect(page.locator("main#main")).toBeFocused();
   const newGuest = (await session(page))?.user.id;
   await expect(card).toBeVisible();
   expect(sent).toEqual([]);
 
   await other.getByRole("button", { name: "Continue" }).click();
   await expect(other.getByRole("button", { name: "Load sample board" })).toBeVisible();
+  // Continue loads the page afresh: the browser reads it, and the first Tab is the skip link.
+  if (!isPhone(other)) {
+    await other.keyboard.press("Tab");
+    await expect(other.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  }
   expect((await session(other))?.user.id).toBe(newGuest);
   await expect(other.getByText(OTHER_TITLE)).toHaveCount(0);
 });

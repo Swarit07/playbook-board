@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
+import { ARRIVAL } from "../../app/arrival";
 import { LogoIcon } from "../../components/icons";
 import "../../components/rim.css";
 import { supabase } from "../../lib/supabase";
@@ -48,7 +49,8 @@ function SignIn({ auth }: { auth: SessionAuth }) {
     setState({ status: "working" });
     ensureSession(auth).then(
       () => {
-        void navigate("/", { replace: true });
+        // The board's chrome takes focus on arrival, so the new page is announced.
+        void navigate("/", { replace: true, state: ARRIVAL });
       },
       (error: unknown) => {
         setState({ status: "failed", failure: classifyLaunchFailure(error, navigator.onLine) });
