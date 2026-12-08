@@ -103,13 +103,69 @@ test.describe("open and close in a burst", () => {
     await expect(cardTitle(page, "Draft release notes")).toBeFocused();
   });
 
+  test("every press on the status trigger counts, even inside the menu's transition", async ({
+    page,
+  }) => {
+    await cardTitle(page, "Draft release notes").click();
+    const drawer = page.getByRole("dialog", { name: "Draft release notes" });
+    const status = drawer.getByRole("button", { name: /^Status:/ });
+    await expect(status).toBeVisible();
+    // The drawer slides in; the presses go where the trigger rests.
+    await expect
+      .poll(() => drawer.evaluate((element) => element.getAnimations({ subtree: true }).length))
+      .toBe(0);
+    const box = await status.boundingBox();
+    if (!box) throw new Error("The status trigger has no box");
+    const tap = isPhone(page);
+    const press = async () => {
+      if (tap) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    let step = "";
+    const settleOn = (open: boolean) =>
+      expect(status, step).toHaveAttribute("aria-expanded", open ? "true" : "false");
+    // Gaps from faster than any person (20 ms) to past the 180 ms transition; an odd number of
+    // presses leaves it open. Presses closer than one render apart are one press to the menu.
+    for (const gap of [20, 60, 120, 180]) {
+      for (const presses of [2, 3]) {
+        step = `gap ${String(gap)}, ${String(presses)} presses`;
+        for (let i = 0; i < presses; i += 1) {
+          await press();
+          await page.waitForTimeout(gap);
+        }
+        await settleOn(presses % 2 === 1);
+        await page.waitForTimeout(250);
+        await settleOn(presses % 2 === 1);
+        if (presses % 2 === 1) {
+          await page.keyboard.press("Escape");
+          await settleOn(false);
+          await page.waitForTimeout(250);
+        }
+      }
+    }
+    // The keyboard: Enter opens it, Escape closes it, in quick turns.
+    for (const gap of [20, 60, 120]) {
+      step = `keyboard, gap ${String(gap)}`;
+      for (let i = 0; i < 4; i += 1) {
+        if (i % 2 === 0) {
+          await status.focus();
+          await page.keyboard.press("Enter");
+        } else await page.keyboard.press("Escape");
+        await page.waitForTimeout(gap);
+      }
+      await settleOn(false);
+      await page.waitForTimeout(250);
+      await settleOn(false);
+      await expect(drawer).toBeVisible();
+    }
+  });
+
   test("the status menu and a picker end in the last state", async ({ page }) => {
     await cardTitle(page, "Draft release notes").click();
     const drawer = page.getByRole("dialog", { name: "Draft release notes" });
     const status = drawer.getByRole("button", { name: /^Status:/ });
     const menu = page.getByRole("menu", { name: "Status" });
-    // Each press toggles it. A press inside the menu's own 180 ms transition may be ignored by the
-    // menu, so the presses come as fast as a person sees the result.
+    // Each press toggles it; the next test presses inside the menu's transition too.
     for (let i = 0; i < 5; i += 1) {
       await status.click();
       await expect(menu).toHaveCount(i % 2 === 0 ? 1 : 0);
