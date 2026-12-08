@@ -107,13 +107,38 @@ export function stopWrites(client: QueryClient): boolean {
   return waiting.length > 0 || writing;
 }
 
+const sealed = new WeakSet<QueryClient>();
+
+/**
+ * Keeps the cleared caches empty for the rest of the page. A write that was between its first
+ * steps when they were cleared can still put its optimistic row back, or start: whatever is added
+ * from now on is removed at once, a write after it is quieted. The page shows no board again: it
+ * is replaced, or reloaded from the card.
+ */
+function seal(client: QueryClient): void {
+  if (sealed.has(client)) return;
+  sealed.add(client);
+  const queries = client.getQueryCache();
+  queries.subscribe((event) => {
+    if (event.type === "added") queries.remove(event.query);
+  });
+  const writes = client.getMutationCache();
+  writes.subscribe((event) => {
+    if (event.type !== "added") return;
+    quiet(event.mutation as Write);
+    writes.remove(event.mutation);
+  });
+}
+
 /**
  * Forgets what the page holds of the guest: the query and mutation caches, failed comment drafts,
- * toasts and their Retry or Undo actions. Stores without a clear function (failed saves, the
- * counters of the write hooks) go with the page, which is replaced next.
+ * toasts and their Retry or Undo actions, and seals the caches so nothing comes back. Stores
+ * without a clear function (failed saves, the counters of the write hooks) go with the page,
+ * which is replaced or reloaded next.
  */
 export function forgetInMemory(client: QueryClient): void {
   client.clear();
+  seal(client);
   failedDrafts(client).remove(() => true);
   dismissAllToasts();
 }

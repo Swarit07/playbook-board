@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Navigate } from "react-router";
+import { isPageUser } from "../../lib/requestGuard";
 import { supabase } from "../../lib/supabase";
 import { ConfigMissingCard } from "./ConfigMissingCard";
 import type { EndAuth } from "./endSession";
@@ -78,6 +79,8 @@ function LiveSession({ auth, userId, children }: LiveSessionProps) {
   const view = useSessionView();
   const guest = useMemo(() => ({ auth, userId }), [auth, userId]);
 
+  // This page already showed another guest, so the guard would refuse every request of this one.
+  if (!isPageUser(userId)) return <SessionLeftCard reason="switched" lost={false} />;
   if (view.kind === "ending") return <EndingCard />;
   if (view.kind === "left") return <SessionLeftCard reason={view.reason} lost={view.lost} />;
   return <GuestSessionContext value={guest}>{children}</GuestSessionContext>;

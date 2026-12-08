@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../types/database";
+import { guardRequests } from "./requestGuard";
 
 export type SupabaseEnvName = "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY";
 
@@ -45,11 +46,18 @@ const config = readSupabaseConfig(import.meta.env);
 
 /**
  * Sessions come only from anonymous sign-in. Reading one from the URL would let a crafted link
- * replace a visitor's guest session with someone else's.
+ * replace a visitor's guest session with someone else's. Every request goes through the guard,
+ * which sends a data request only as this page's guest (`requestGuard.ts`).
  */
-const clientOptions = { auth: { detectSessionInUrl: false } };
+const clientOptions = (origin: string) => ({
+  auth: { detectSessionInUrl: false },
+  global: { fetch: guardRequests(origin) },
+});
 
 /** The client, or the configuration problems that kept it from being created. */
 export const supabase = config.ok
-  ? { ok: true as const, client: createClient<Database>(config.url, config.key, clientOptions) }
+  ? {
+      ok: true as const,
+      client: createClient<Database>(config.url, config.key, clientOptions(config.url)),
+    }
   : config;
