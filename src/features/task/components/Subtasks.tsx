@@ -101,9 +101,10 @@ export function Subtasks({
               aria-valuetext={`${String(done)} of ${String(total)} done`}
               className="h-0.75 flex-1 overflow-hidden rounded-full bg-(--control-fill)"
             >
+              {/* A full-width fill slid in from the left: transform only, clipped by the track. */}
               <div
-                className="h-full bg-success transition-[width] duration-(--duration-drop) ease-out"
-                style={{ width: `${String((done / total) * 100)}%` }}
+                className="h-full bg-success transition-[translate] duration-(--duration-drop) ease-out"
+                style={{ translate: `${String((done / total) * 100 - 100)}% 0` }}
               />
             </div>
           </>

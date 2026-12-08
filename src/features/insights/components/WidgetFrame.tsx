@@ -38,6 +38,7 @@ export function WidgetFrame({ id, title, sub, wide, index, motion, children }: W
       ref={setNodeRef}
       aria-labelledby={headingId}
       data-widget={id}
+      data-drag-source={isDragging ? "" : undefined}
       className={`insights-in surface-pane flex min-h-(--insights-widget-min-height) min-w-0 flex-col gap-4 rounded-pane px-5 pt-(--pane-padding) pb-5 ${
         wide ? "md:col-span-2" : ""
       } ${isDragging ? "relative z-10 opacity-(--drag-source-opacity)" : ""}`}
