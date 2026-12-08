@@ -85,7 +85,7 @@ sequenceDiagram
   Lock->>Auth: getSession
   alt a stored session exists
     Auth-->>Gate: the same guest as before
-  else none, and no "session ended" mark
+  else none, and no session-ended mark
     Lock->>Auth: signInAnonymously
     Auth-->>Gate: a new guest
   else none, and the mark is set

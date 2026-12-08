@@ -13,7 +13,7 @@ After each milestone: update the Status column in the README's feature table, an
 | 4 | Comments, activity, subtasks | Done |
 | 5 | Search, filters, summary, command menu | Done |
 | 6 | Insights and polish | Done |
-| 7 | Hardening and release | In progress: screenshots, Lighthouse scores, and the README's AI section remain |
+| 7 | Hardening and release | In progress: the README's AI section remains |
 
 ## Milestone 0. Foundation
 
@@ -96,7 +96,7 @@ Goal: the core loop works and feels right.
 
 - Accessibility: axe in Playwright with no serious violations, a full keyboard run-through, a screen reader run-through of create, move, and comment, contrast measured.
 - End-to-end tests listed in `docs/architecture.md` section 8.
-- Run `supabase/tests/isolation.sql` against the live project and record the result in `docs/data-model.md`.
+- Run `supabase/tests/isolation.sql` against the live project and record the result in `docs/data-model.md`. Done on December 8, 2026, after the second migration: all twenty-five checks passed.
 - Two-browser check: two different guests see only their own boards.
 - Lighthouse on the deployed URL. Fix anything under 90.
 - Search the repository and its history for keys and secrets. Confirm `.env.local` was never committed.
