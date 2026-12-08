@@ -82,7 +82,15 @@ test("Cancel and Escape leave the session as it was, with focus back on the cont
   await expect(confirmation(page)).toContainText(
     "This board and any changes still saving will be gone, and it can't be opened again.",
   );
-  await expect(confirmation(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+  const cancel = confirmation(page).getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  // Tab stays inside the dialog, wrapping both ways.
+  await page.keyboard.press("Tab");
+  await expect(confirmation(page).getByRole("button", { name: "Start new session" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(confirmation(page).getByRole("button", { name: "Start new session" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(confirmation(page)).toBeHidden();
   await expect(control(page)).toBeFocused();
@@ -203,6 +211,8 @@ test("a delete waiting on Undo is dropped, not sent", async ({ page, tasks }) =>
   await cardTitle(page, OLD_TITLE).click();
   await drawer(page).getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  // Until the drawer has closed, its focus trap holds the keyboard; then it hands focus to the board.
+  await expect(drawer(page)).toBeHidden();
 
   // On a phone the toast covers the foot of the drawer while it shows: the keyboard reaches it.
   if (isPhone(page)) await page.getByRole("button", { name: "Open navigation" }).click();
@@ -215,6 +225,40 @@ test("a delete waiting on Undo is dropped, not sent", async ({ page, tasks }) =>
 
   expect(tasks.writes).toEqual([]);
   expect(tasks.rows.map((row) => row.title)).toContain(OLD_TITLE);
+});
+
+test("the confirmation keeps focus when a drawer closing behind it hands focus back", async ({
+  page,
+}) => {
+  test.skip(
+    isPhone(page),
+    "on a phone the closing drawer lies over the sidebar, so the control can't be pressed until it has gone",
+  );
+  await page.goto("/");
+  await cardTitle(page, OLD_TITLE).click();
+  await expect(drawer(page)).toBeVisible();
+  // The drawer's close is stretched so the click surely lands while it is closing; it is then
+  // finished at once, as soon as the confirmation holds focus, which is the order a quick click
+  // gets at normal speed.
+  await page.addStyleTag({
+    content: '[role="dialog"][data-ending-style] { transition-duration: 600s !important; }',
+  });
+  await drawer(page).getByRole("button", { name: "Delete task" }).click();
+
+  await control(page).click();
+  const cancel = confirmation(page).getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await page.evaluate(() => {
+    const closing = document.querySelector('[role="dialog"]');
+    for (const animation of closing?.getAnimations() ?? []) animation.finish();
+  });
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(confirmation(page)).toBeHidden();
+  await expect(control(page)).toBeFocused();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
 });
 
 test("the other tab leaves the old board, and never writes as the new guest", async ({

@@ -22,13 +22,38 @@ interface GuestSessionControlProps {
 export function GuestSessionControl({ showLabel }: GuestSessionControlProps) {
   const guest = useContext(GuestSessionContext);
   const client = useQueryClient();
+  const [open, setOpen] = useState(false);
   const [offline, setOffline] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (sessionView(client).takeReturnFocus()) triggerRef.current?.focus();
   }, [client]);
+
+  // The confirmation is modal, but other code can still move focus out of it: a task drawer that
+  // finishes closing after the confirmation opened returns focus to the board behind it. Focus
+  // goes back to where it was inside. The dialog's own focus guards, which wrap Tab, are left alone.
+  useEffect(() => {
+    if (!open) return;
+    let inside: HTMLElement | null = null;
+    const keep = (event: FocusEvent) => {
+      const popup = popupRef.current;
+      const target = event.target;
+      if (!popup || !(target instanceof HTMLElement)) return;
+      if (popup.contains(target)) {
+        inside = target;
+        return;
+      }
+      if (target.hasAttribute("data-base-ui-focus-guard")) return;
+      (inside ?? cancelRef.current)?.focus();
+    };
+    document.addEventListener("focusin", keep);
+    return () => {
+      document.removeEventListener("focusin", keep);
+    };
+  }, [open]);
 
   const confirm = () => {
     if (!guest) return;
@@ -40,8 +65,10 @@ export function GuestSessionControl({ showLabel }: GuestSessionControlProps) {
 
   return (
     <AlertDialog.Root
-      onOpenChange={(open) => {
-        if (!open) setOffline(false);
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setOffline(false);
       }}
     >
       <AlertDialog.Trigger
@@ -60,6 +87,7 @@ export function GuestSessionControl({ showLabel }: GuestSessionControlProps) {
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-popover) data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <AlertDialog.Popup
+          ref={popupRef}
           initialFocus={cancelRef}
           finalFocus={triggerRef}
           className="surface-float fixed top-1/2 left-1/2 z-50 flex w-[calc(100%_-_2_*_var(--command-inset))] max-w-100 -translate-1/2 flex-col gap-4 rounded-float p-(--pane-padding-lg) text-fg-1 transition-opacity duration-(--duration-popover) data-ending-style:opacity-0 data-starting-style:opacity-0"

@@ -115,6 +115,29 @@ describe("GuestSessionControl", () => {
     expect(auth.signOut).not.toHaveBeenCalled();
   });
 
+  it("keeps focus while open when other code moves it out, as a closing drawer does", async () => {
+    client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <GuestSessionContext value={{ auth: makeAuth(), userId: "guest-1" }}>
+          <GuestSessionControl showLabel />
+          <button type="button">A card behind the dialog</button>
+        </GuestSessionContext>
+      </QueryClientProvider>,
+    );
+    await openDialog();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    await waitFor(() => {
+      expect(cancel).toHaveFocus();
+    });
+
+    act(() => {
+      screen.getByText("A card behind the dialog").focus();
+    });
+
+    expect(cancel).toHaveFocus();
+  });
+
   it("refuses offline inside the dialog and ends nothing", async () => {
     const auth = makeAuth();
     renderControl(auth);
