@@ -70,6 +70,15 @@ const listKey = queryKeys.subtasks();
 const fieldChains = editChains();
 const moveChains = editChains<Spot>();
 
+/** Each client's moves not yet settled: the rows they place show this tab's numbers, not saved ones. */
+const openMoves = new WeakMap<QueryClient, Set<MoveRequest>>();
+
+function movesOf(client: QueryClient): Set<MoveRequest> {
+  const moves = openMoves.get(client) ?? new Set<MoveRequest>();
+  openMoves.set(client, moves);
+  return moves;
+}
+
 /** A subtask's field, counted per write so a failure knows when a later write has taken over. */
 type Field = "exists" | "title" | "is_done" | "position";
 const fieldKey = (id: string, field: Field) => `subtask:${id}:${field}`;
@@ -160,6 +169,19 @@ function setPositions(client: QueryClient, updates: readonly PositionUpdate[]) {
       const position = next.get(row.id);
       return position === undefined ? row : { ...row, position };
     }),
+  );
+}
+
+/**
+ * Shows the numbers just read for the rows this tab's list already has, except rows an unsettled
+ * move of this tab is placing, so a move made next plans against the list as the server holds it.
+ * Only this tab's list changes; a row it has not loaded stays out of it.
+ */
+function showSaved(client: QueryClient, saved: readonly Placed[]) {
+  const placing = new Set([...movesOf(client)].flatMap((move) => move.plan.map(({ id }) => id)));
+  setPositions(
+    client,
+    saved.filter((row) => !placing.has(row.id)),
   );
 }
 
@@ -390,6 +412,7 @@ export function useSubtaskWrites(): SubtaskWrites {
       };
       request.chain.from(request.spots.from);
       request.plan = planSubtaskMove(rows, subtaskId, position);
+      movesOf(client).add(request);
       // Every row is numbered here, after the await, with the plan: continuations run in the order
       // of the calls, so a re-space and a later move of one of its rows keep the order they were
       // made in, and the later move's failure is not mistaken for an overtaken one.
@@ -457,8 +480,10 @@ export function useSubtaskWrites(): SubtaskWrites {
           send: () => {
             if (!latest(subtaskId) || !shownRow(taskId, subtaskId)) return;
             // The numbers may have changed since (another tab re-spaced the list): place the row
-            // as the person did, among the rows as just read.
+            // as the person did, among the rows as just read, and plan the write from them too,
+            // so a stale number here can't call for a re-space the saved list doesn't need.
             const again = place ? positionAtPlace(saved, subtaskId, place) : position;
+            showSaved(client, saved);
             mutateMove(moveRequest(taskId, subtaskId, again));
           },
           // The list as saved now, read again once no other write holds it.
@@ -486,9 +511,10 @@ export function useSubtaskWrites(): SubtaskWrites {
       };
       report(SUBTASK_COPY.move, error, retry, taskId, key);
     },
-    onSettled: (_data, _error, { id, chain }) => {
-      chain?.settle();
-      settleSubtaskWrite(client, id);
+    onSettled: (_data, _error, request) => {
+      movesOf(client).delete(request);
+      request.chain?.settle();
+      settleSubtaskWrite(client, request.id);
     },
   });
 

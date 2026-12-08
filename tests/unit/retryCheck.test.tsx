@@ -463,6 +463,52 @@ describe("a subtask move's Retry reads the list's order first", () => {
     expect(updates(calls, "subtasks").map((call) => call.values)).toEqual([{ position: 15 }]);
   });
 
+  it("plans the move from the numbers it read, not the ones this tab shows", async () => {
+    const view = await render();
+
+    // Between A and B is 2000 now: the number B has in this tab, where a plan from this tab's
+    // numbers would put C after B.
+    const calls = await failThenRetry(view, "subtasks", move(view), () => {
+      for (const [id, position] of [
+        [B, 3000],
+        [C, 5000],
+      ] as const) {
+        const row = subtaskRow(id);
+        if (row) row.position = position;
+      }
+    });
+
+    expect(updates(calls, "subtasks").map((call) => call.values)).toEqual([{ position: 2000 }]);
+    const order = [...server.db.subtasks].sort((a, b) => a.position - b.position);
+    expect(order.map((row) => row.id)).toEqual([A, C, B]);
+  });
+
+  it("keeps the number this tab shows for a row another move of it is still placing", async () => {
+    const view = await render();
+    let release: () => void = () => undefined;
+    const held = new Promise<undefined>((resolve) => {
+      release = () => {
+        resolve(undefined);
+      };
+    });
+
+    await failThenRetry(view, "subtasks", move(view), () => {
+      server.state.intercept = (call) =>
+        writeTo("subtasks")(call) && call.filters.some((filter) => filter.value === A)
+          ? held
+          : undefined;
+      act(() => {
+        view.result.current.subtaskWrites.move(TASK, A, 3500);
+      });
+    });
+
+    expect(shownSubtask(A)?.position).toBe(3500);
+    release();
+    await settled();
+    expect(subtaskRow(A)?.position).toBe(3500);
+    expect(subtaskRow(C)?.position).toBe(1500);
+  });
+
   it("sends nothing when the failed move landed after all", async () => {
     const view = await render();
 
