@@ -1,8 +1,9 @@
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubCanvas, stubGlyphTokens, stubReducedMotion } from "./helpers/canvas";
+import { loadPages } from "./helpers/pages";
 
 /** A configured client whose guest session already exists. */
 vi.mock("../../src/lib/supabase", () => ({
@@ -36,6 +37,10 @@ vi.mock("../../src/lib/queryClient", async (importOriginal) => {
 const { RouteErrorBoundary } = await import("../../src/app/RouteErrorBoundary");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { routes } = await import("../../src/app/routes");
+
+beforeAll(async () => {
+  await loadPages(routes);
+});
 
 beforeEach(() => {
   stubCanvas();
