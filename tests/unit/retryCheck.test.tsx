@@ -297,14 +297,20 @@ describe("a task field's Retry reads the task first", () => {
         server.state.intercept = (call) =>
           call.table === "tasks" && call.op === "select" ? held.then(() => answer?.()) : undefined;
       });
+      // As the app does: the board's hooks go in the same render as the forgetting. Kept
+      // mounted, a sealed cache drops each query they make, and they refetch in a loop.
       act(() => {
         forgetInMemory(client);
+        view.unmount();
+      });
+      const left = renderHook(() => ({ toasts: useToasts(), saveError: useSaveError(TASK) }), {
+        wrapper,
       });
       release();
       await settled();
 
-      expect(view.result.current.toasts).toEqual([]);
-      expect(view.result.current.saveError).toBeNull();
+      expect(left.result.current.toasts).toEqual([]);
+      expect(left.result.current.saveError).toBeNull();
       expect(updates(server.calls, "tasks")).toEqual([]);
     },
   );
