@@ -119,7 +119,7 @@ Errors are never swallowed and never shown as raw database messages.
 - Fonts are self-hosted and preloaded. No layout shift on load.
 - The glyph background is one canvas with `pointer-events: none`, paused when the tab is hidden, and a single static frame under reduced motion. If dragging drops below 60 frames per second, lower the background's frame rate first.
 - `backdrop-filter` is limited to panes and floating layers. Cards are solid.
-- Routes are code-split, so the Insights page does not weigh on the board. React, the router, Supabase and zod each have their own chunk (`vite.config.ts`), which keeps the entry near 220 kB and lets them stay cached across releases.
+- Routes are code-split, so the Insights page does not weigh on the board. React, the router, Supabase and zod each have their own chunk (`vite.config.ts`), which keeps the entry near 220 kB and lets them stay cached across releases. The build fails if any JavaScript chunk passes 500 kB. Known limit: the Supabase client brings its realtime and storage code (about 80 kB) though the app uses neither; dropping it means building the client from its auth and database parts instead of `createClient`.
 
 ## 8. Testing strategy
 
