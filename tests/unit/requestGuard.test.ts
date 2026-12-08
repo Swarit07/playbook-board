@@ -302,7 +302,11 @@ describe("the guard under the real client", () => {
     expect(network).toHaveBeenCalledTimes(1);
     const [url, init] = network.mock.calls[0] ?? [];
     expect(url).toEqual(expect.stringMatching(/^https:\/\/guard\.test\/rest\/v1\/tasks\?/));
-    expect(new Headers(init?.headers).get("authorization")).toBe(bearer(guestToken(GUEST)));
+    // The token stored for the guest, not one built again: a rebuilt token's iat could differ.
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as {
+      access_token: string;
+    };
+    expect(new Headers(init?.headers).get("authorization")).toBe(bearer(stored.access_token));
   });
 
   it("never sends one when another guest is stored, and the save fails as the server's no-user answer", async () => {
