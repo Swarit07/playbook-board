@@ -6,9 +6,13 @@
 --
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/isolation.sql
 --
--- It can also be pasted into the Supabase SQL editor.
+-- It can also be pasted into the Supabase SQL editor. Its last result is one
+-- row, "isolation: all 25 checks passed", for an editor that shows no notices.
 -- =============================================================================
 begin;
+
+-- Most checks are plpgsql asserts: make sure they are not switched off.
+set local plpgsql.check_asserts = on;
 
 -- Two guests.
 insert into auth.users (id, is_anonymous) values
@@ -415,6 +419,11 @@ begin
   assert (select char_length(description) from public.tasks
            where id = 'b0000000-0000-4000-8000-000000000009') = 5000,
          'the long description should be kept';
+  -- Sending the same long description again is not a change, so it passes.
+  update public.tasks set description = description where id = 'b0000000-0000-4000-8000-000000000009';
+  assert (select char_length(description) from public.tasks
+           where id = 'b0000000-0000-4000-8000-000000000009') = 5000,
+         'resending the long description unchanged should keep it';
   begin
     update public.tasks set description = repeat('a', 4500) where id = 'b0000000-0000-4000-8000-000000000009';
     raise exception 'FAIL: a description was changed to 4500 characters';
@@ -423,5 +432,8 @@ begin
   update public.tasks set description = repeat('a', 4000) where id = 'b0000000-0000-4000-8000-000000000009';
   raise notice 'ok 25  a description saved before the cap is kept, and its task still saves';
 end $$;
+
+-- Reached only if every check above passed.
+select 'isolation: all 25 checks passed' as result;
 
 rollback;

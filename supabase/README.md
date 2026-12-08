@@ -29,9 +29,9 @@ For a new project the Supabase CLI also works: `supabase link --project-ref <ref
     where p.pronamespace = 'public'::regnamespace and p.proname = 'rls_auto_enable';
    ```
 
-   No rows means there is nothing to revoke. If `owner` is not `applying_as`, the revoke in 0002 can only warn: apply it as the owner, or revoke as the owner afterwards.
-3. **Apply.** Paste `migrations/0002_tighten_grants_and_history.sql` into the SQL editor and run it once. It is one transaction, so a failure changes nothing, and running it again changes nothing more. Read the output for a `WARNING` naming `rls_auto_enable`.
-4. **Check.** Paste `tests/isolation.sql` and run it. It is required after applying 0002. Every check must print `ok`. If check 21 fails, the revoke on `rls_auto_enable` did not take. Run it again after turning the project's automatic RLS setting off and on, which may create the function again with fresh grants.
+   No rows means there is nothing to revoke. If `owner` is not `applying_as`, the revoke in 0002 may only warn: a role that is a member of the owner role can still revoke, so this query does not settle it. The warning in step 3 and check 21 in step 4 do. If the revoke did not take, apply it as the owner, or revoke as the owner afterwards.
+3. **Apply.** Paste `migrations/0002_tighten_grants_and_history.sql` into the SQL editor and run it once. It is one transaction, so a failure changes nothing, and running it again changes nothing more. If the editor shows notices, read the output for a `WARNING` naming `rls_auto_enable`.
+4. **Check.** Paste `tests/isolation.sql` and run it. It is required after applying 0002. A pass ends with one result row, `isolation: all 25 checks passed`; any failure stops the script with an error naming what failed. Check 21 names each function a client can still call: if it names `rls_auto_enable`, the revoke did not take; if it names another function, that is a separate problem to look at. Check 24 deletes the test's first guest from `auth.users`, inside the transaction that rolls back. If it fails with a permission error, the SQL editor's role may not delete from `auth.users`: that is a limit of the role running the test, not a gap in isolation, and the checks before it still hold. Run the test again after turning the project's automatic RLS setting off and on, which may create `rls_auto_enable` again with fresh grants.
 
 Do not use `supabase db push` for this. The project records 0001 under a timestamped name, not as `0001_initial_schema`, so the CLI would try to apply 0001 again and stop partway. To keep the CLI's history in step after applying 0002 by hand, `supabase migration repair --status applied 0002` records it without running it.
 
@@ -47,7 +47,7 @@ psql playbook_test -v ON_ERROR_STOP=1 -f supabase/migrations/0002_tighten_grants
 psql playbook_test -v ON_ERROR_STOP=1 -f supabase/tests/isolation.sql
 ```
 
-A passing run prints twenty-five `ok` lines and no error. Do not run `local_stub.sql` against a Supabase project.
+A passing run prints twenty-five `ok` lines, then the row `isolation: all 25 checks passed`, and no error. Do not run `local_stub.sql` against a Supabase project.
 
 Against the Supabase project itself: paste `tests/isolation.sql` into the SQL editor and run it. It runs in one transaction and rolls back. Its last check holds a lock on `tasks` until the rollback, so guests' task writes wait for the few moments the script takes.
 
