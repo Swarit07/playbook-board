@@ -49,10 +49,13 @@ export function WidgetFrame({ id, title, sub, wide, index, motion, children }: W
       }}
     >
       <div className="flex items-center gap-2.5">
-        <h2 id={headingId} className="m-0 text-pane-title font-(--weight-semibold) text-fg-1">
-          {title}
-        </h2>
-        <span className="min-w-0 truncate text-meta text-fg-3">{sub}</span>
+        {/* A narrow widget puts its subtitle under the title rather than cutting it. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
+          <h2 id={headingId} className="m-0 text-pane-title font-(--weight-semibold) text-fg-1">
+            {title}
+          </h2>
+          <span className="min-w-0 text-meta text-fg-3">{sub}</span>
+        </div>
         <button
           type="button"
           ref={setActivatorNodeRef}

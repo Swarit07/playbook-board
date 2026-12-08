@@ -115,3 +115,25 @@ test.describe("the command menu with the on-screen keyboard up", () => {
     expect(fit.height).toBeLessThan(fit.maxHeight);
   });
 });
+
+test("Insights widget subtitles wrap under their titles rather than being cut", async ({
+  page,
+  tasks,
+}) => {
+  test.skip(test.info().project.name === "phone", "sets its own widths");
+  tasks.seed(DEMO_TASKS);
+  for (const width of [360, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/insights");
+    const titles = page.getByRole("main").getByRole("heading", { level: 2 });
+    await expect(titles.first()).toBeVisible();
+    const cut = await titles.evaluateAll((headings) =>
+      headings
+        .map((heading) => heading.nextElementSibling)
+        .filter((sub): sub is HTMLElement => sub instanceof HTMLElement)
+        .filter((sub) => sub.scrollWidth > sub.clientWidth)
+        .map((sub) => sub.textContent),
+    );
+    expect(cut, `at ${String(width)} px`).toEqual([]);
+  }
+});
