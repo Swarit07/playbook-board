@@ -206,4 +206,28 @@ test.describe("the task drawer", () => {
     await page.getByRole("menuitemradio", { name: "In Progress" }).click();
     await expect(header).toContainText(/PB-\d+\s*· In Progress/);
   });
+
+  test("reserves the title's two lines and the description's four, and spaces subtasks", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Draft release notes", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Draft release notes" });
+    const title = dialog.getByRole("textbox", { name: "Title" });
+    expect((await title.boundingBox())?.height).toBeCloseTo(62, 0);
+    const description = dialog.getByRole("textbox", { name: "Description" });
+    expect((await description.boundingBox())?.height).toBeCloseTo(109, 0);
+    expect(await styleOf(description, "color")).toBe("rgb(226, 230, 234)");
+    expect(await styleOf(description, "background-color")).toBe("rgba(4, 5, 6, 0.5)");
+
+    // Both still grow with their text.
+    await description.fill("One\nTwo\nThree\nFour\nFive\nSix");
+    expect((await description.boundingBox())?.height).toBeGreaterThan(120);
+
+    await dialog.getByRole("textbox", { name: "New subtask" }).fill("Check the copy");
+    await page.keyboard.press("Enter");
+    const row = dialog.getByRole("listitem").filter({ hasText: "Check the copy" });
+    await expect(row).toBeVisible();
+    expect(await styleOf(row, "column-gap")).toBe("10px");
+  });
 });

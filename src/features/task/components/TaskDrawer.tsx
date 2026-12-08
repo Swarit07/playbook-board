@@ -285,7 +285,7 @@ function DrawerPanel({
                 onBlur={() => {
                   title.commit();
                 }}
-                className="-mx-2 resize-none rounded-control border border-transparent bg-transparent px-2 py-1 font-[inherit] text-(length:--text-drawer-title) leading-(--leading-drawer-title) font-(--weight-semibold) tracking-(--tracking-drawer-title) text-fg-1 [field-sizing:content] hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:bg-(--control-fill) focus:outline-none"
+                className="-mx-2 min-h-(--drawer-title-min-height) resize-none rounded-control border border-transparent bg-transparent px-2 py-1 font-[inherit] text-(length:--text-drawer-title) leading-(--leading-drawer-title) font-(--weight-semibold) tracking-(--tracking-drawer-title) text-fg-1 [field-sizing:content] hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:bg-(--control-fill) focus:outline-none"
               />
             </label>
             <div className="flex min-h-5 items-center gap-2 text-meta text-fg-3">

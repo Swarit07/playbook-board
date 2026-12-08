@@ -85,8 +85,16 @@ async function tapAreas(page: Page) {
           box.top < innerHeight &&
           box.right > 0 &&
           box.left < innerWidth;
+        // Scrolled out of a clipping box (under a pinned footer, say) is out of reach too.
+        let clipped = false;
+        for (let up = el.parentElement; up && !clipped; up = up.parentElement) {
+          if (getComputedStyle(up).overflowY === "visible") continue;
+          const clip = up.getBoundingClientRect();
+          clipped = box.bottom <= clip.top || box.top >= clip.bottom;
+        }
         return (
           onScreen &&
+          !clipped &&
           getComputedStyle(el).visibility !== "hidden" &&
           !el.closest("[inert], [aria-hidden='true']") &&
           !(el instanceof HTMLButtonElement && el.disabled)

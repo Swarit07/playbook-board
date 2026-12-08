@@ -48,7 +48,7 @@ export function SubtaskRow({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={[
-        "group -mx-1.5 flex min-h-(--control-height) items-center gap-1.5 rounded-control px-1.5",
+        "group -mx-1.5 flex min-h-(--control-height) items-center gap-2.5 rounded-control px-1.5",
         isDragging ? "relative z-10 bg-card-hover shadow-(--shadow-card)" : "",
       ].join(" ")}
     >
