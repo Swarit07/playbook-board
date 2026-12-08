@@ -8,7 +8,9 @@
  * "Made from" covers a chain of this tab's own edits: an edit made while an earlier edit of the
  * same field was still out starts from that edit's unsaved value, and if both fail the server
  * still holds the value from before the first. So each edit counts every value the edits still
- * out when it started were made from, and its own (`editChains`).
+ * out when it started were made from, and its own (`editChains`). An earlier edit that landed
+ * ends that: the server then held its value, which is the next edit's own "from", and the values
+ * before it are no longer this tab's to claim.
  */
 
 /** Said when a Retry finds the field was changed elsewhere since the change was made. */
@@ -18,8 +20,12 @@ type Values<F extends string> = Partial<Record<F, unknown>>;
 
 /** One edit in a chain: the value it was made from, and the edits still out when it started. */
 interface Link<T> {
+  /** When it started, among every chain's edits. */
+  order: number;
   values: T[];
   earlier: Link<T>[];
+  /** Its write was saved. */
+  landed: boolean;
 }
 
 /** One edit's place in its field's chain of this tab's unsettled edits. */
@@ -28,15 +34,35 @@ export interface ChainedEdit<T = unknown> {
   from: (value: T) => void;
   /** Every value the field may still hold on the server if nothing else changed it. */
   values: () => T[];
-  /** The edit settled: edits started from now on no longer count it. Safe to call twice. */
-  settle: () => void;
+  /**
+   * The edit settled: edits started from now on no longer count it. `landed` says its write was
+   * saved; then edits already linked to it no longer count it either, nor any edit that started
+   * before it. Safe to call twice.
+   */
+  settle: (landed: boolean) => void;
 }
 
-function collect<T>(link: Link<T>, seen: Set<Link<T>>): T[] {
-  if (seen.has(link)) return [];
+/** Every edit `link` reaches, itself included. */
+function reach<T>(link: Link<T>, seen: Set<Link<T>>): void {
+  if (seen.has(link)) return;
   seen.add(link);
-  return [...link.earlier.flatMap((earlier) => collect(earlier, seen)), ...link.values];
+  for (const earlier of link.earlier) reach(earlier, seen);
 }
+
+/**
+ * The values of the edits `link` reaches that started after the latest one that landed. Edits of
+ * a field reach the server in the order they started (the task write scope), so whatever started
+ * before a saved edit was replaced on the server by it.
+ */
+function collect<T>(link: Link<T>): T[] {
+  const reached = new Set<Link<T>>();
+  reach(link, reached);
+  const edits = [...reached].sort((a, b) => a.order - b.order);
+  const cut = edits.findLastIndex((edit) => edit.landed);
+  return edits.slice(cut + 1).flatMap((edit) => edit.values);
+}
+
+let started = 0;
 
 /**
  * The chains of one kind of edit, by field key. Each edit started links to the edits of the same
@@ -47,14 +73,16 @@ export function editChains<T = unknown>(): (key: string) => ChainedEdit<T> {
   return (key) => {
     const edits = open.get(key) ?? new Set<Link<T>>();
     open.set(key, edits);
-    const link: Link<T> = { values: [], earlier: [...edits] };
+    started += 1;
+    const link: Link<T> = { order: started, values: [], earlier: [...edits], landed: false };
     edits.add(link);
     return {
       from: (value) => {
         link.values.push(value);
       },
-      values: () => collect(link, new Set()),
-      settle: () => {
+      values: () => collect(link),
+      settle: (landed) => {
+        if (landed) link.landed = true;
         edits.delete(link);
         if (edits.size === 0 && open.get(key) === edits) open.delete(key);
       },

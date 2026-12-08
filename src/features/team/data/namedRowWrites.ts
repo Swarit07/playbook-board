@@ -244,8 +244,8 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       };
       reportFailure(client, which, error, isFinal(error) ? null : retry, spot);
     },
-    onSettled: (_data, _error, request) => {
-      for (const chain of Object.values(request.chains)) chain.settle();
+    onSettled: (_data, error, request) => {
+      for (const chain of Object.values(request.chains)) chain.settle(error === null);
       releaseLists(client, [listKey, joinKey]);
     },
   });

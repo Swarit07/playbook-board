@@ -130,7 +130,7 @@ export class TasksBackend {
   /** REST requests that arrived without a guest's token. Must stay empty. */
   unauthenticated: string[] = [];
 
-  #failWrites: { status: number; times: number } | null = null;
+  #failWrites: { status: number; times: number; after: number } | null = null;
   #failLoads: { status: number; times: number } | null = null;
   #failPeopleLoads: { status: number; times: number } | null = null;
   #holdNextWrite: Gate | null = null;
@@ -201,9 +201,12 @@ export class TasksBackend {
     this.#failPeopleLoads = { status, times };
   }
 
-  /** The next `times` inserts or updates are refused with this status, and change nothing. */
-  failNextWrite(status = 500, times = 1): void {
-    this.#failWrites = { status, times };
+  /**
+   * The next `times` inserts or updates are refused with this status, and change nothing, once
+   * the `after` writes before them have gone through.
+   */
+  failNextWrite(status = 500, times = 1, after = 0): void {
+    this.#failWrites = { status, times, after };
   }
 
   /** The next `times` list reads are refused with this status. */
@@ -262,7 +265,8 @@ export class TasksBackend {
     this.#holdNextWrite = null;
     if (hold) await hold.released;
     const failing = this.#failWrites;
-    if (failing && failing.times > 0) {
+    if (failing && failing.after > 0) failing.after -= 1;
+    else if (failing && failing.times > 0) {
       failing.times -= 1;
       await route.fulfill({
         status: failing.status,

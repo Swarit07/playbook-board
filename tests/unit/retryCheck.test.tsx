@@ -692,6 +692,172 @@ describe.each([
   });
 });
 
+describe("a Retry after a chain whose earlier edit saved", () => {
+  /**
+   * Holds the first write to `table`, makes the second edit while it is out (so it starts from
+   * the first's unsaved value), lets the first save and fails the second, runs `elsewhere`
+   * (another tab), then presses the Retry and returns what it sent.
+   */
+  async function savedThenRetry(
+    view: View,
+    table: string,
+    first: () => void,
+    second: () => void,
+    elsewhere: () => void,
+  ) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let writes = 0;
+    server.state.intercept = (call) => {
+      if (!writeTo(table)(call)) return undefined;
+      writes += 1;
+      return writes === 1 ? held.then(() => undefined) : failure(503);
+    };
+    act(first);
+    await settled();
+    act(second);
+    release();
+    await waitFor(() => {
+      expect(errorToast(view.result.current.toasts)?.action?.label).toBe("Retry");
+    });
+    await settled();
+    server.state.intercept = () => undefined;
+    elsewhere();
+    server.calls.length = 0;
+    const toast = errorToast(view.result.current.toasts);
+    act(() => {
+      toast?.action?.onAction();
+      if (toast) dismissToast(toast.id);
+    });
+    await settled();
+    return [...server.calls];
+  }
+
+  it("keeps a task's priority put back elsewhere to the value before the saved edit", async () => {
+    const view = await render();
+
+    const calls = await savedThenRetry(
+      view,
+      "tasks",
+      () => view.result.current.update({ id: TASK, patch: { priority: "high" } }),
+      () => view.result.current.update({ id: TASK, patch: { priority: "low" } }),
+      () => {
+        taskRow().priority = "normal";
+      },
+    );
+
+    expect(updates(calls, "tasks")).toEqual([]);
+    expect(taskRow().priority).toBe("normal");
+    expectChangedNotice(view);
+  });
+
+  it("keeps a task's title put back elsewhere", async () => {
+    const view = await render();
+
+    const calls = await savedThenRetry(
+      view,
+      "tasks",
+      () => view.result.current.update({ id: TASK, patch: { title: "Draft" } }),
+      () => view.result.current.update({ id: TASK, patch: { title: "Final" } }),
+      () => {
+        taskRow().title = "Plan";
+      },
+    );
+
+    expect(updates(calls, "tasks")).toEqual([]);
+    expect(taskRow().title).toBe("Plan");
+    expectChangedNotice(view);
+  });
+
+  it("keeps a label's color put back elsewhere", async () => {
+    const view = await render();
+
+    const calls = await savedThenRetry(
+      view,
+      "labels",
+      () => view.result.current.labelWrites.recolor(LABEL, "green", TASK),
+      () => view.result.current.labelWrites.recolor(LABEL, "blue", TASK),
+      () => {
+        const label = server.db.labels[0];
+        if (label) label.color = "orange";
+      },
+    );
+
+    expect(updates(calls, "labels")).toEqual([]);
+    expect(server.db.labels[0]?.color).toBe("orange");
+    expectChangedNotice(view);
+  });
+
+  it("keeps a subtask's title put back elsewhere", async () => {
+    const view = await render();
+
+    const calls = await savedThenRetry(
+      view,
+      "subtasks",
+      () => view.result.current.subtaskWrites.rename(TASK, A, "Draft"),
+      () => view.result.current.subtaskWrites.rename(TASK, A, "Final"),
+      () => {
+        const row = subtaskRow(A);
+        if (row) row.title = "Outline";
+      },
+    );
+
+    expect(updates(calls, "subtasks")).toEqual([]);
+    expect(subtaskRow(A)?.title).toBe("Outline");
+    expectChangedNotice(view);
+  });
+
+  it("keeps a subtask put back elsewhere where it was before the saved move", async () => {
+    const view = await render();
+
+    // C, last, goes between A and B (saved), then to the top (failed); elsewhere it goes back.
+    const calls = await savedThenRetry(
+      view,
+      "subtasks",
+      () => {
+        view.result.current.subtaskWrites.move(TASK, C, 1500);
+      },
+      () => {
+        view.result.current.subtaskWrites.move(TASK, C, 500);
+      },
+      () => {
+        const row = subtaskRow(C);
+        if (row) row.position = 3000;
+      },
+    );
+
+    expect(updates(calls, "subtasks")).toEqual([]);
+    expect(subtaskRow(C)?.position).toBe(3000);
+    expectChangedNotice(view);
+  });
+
+  it("counts nothing from an edit that settled before the next one started", async () => {
+    const view = await render();
+    act(() => {
+      view.result.current.update({ id: TASK, patch: { priority: "high" } });
+    });
+    await waitFor(() => {
+      expect(taskRow().priority).toBe("high");
+    });
+    await settled();
+
+    const calls = await failThenRetry(
+      view,
+      "tasks",
+      () => view.result.current.update({ id: TASK, patch: { priority: "low" } }),
+      () => {
+        taskRow().priority = "normal";
+      },
+    );
+
+    expect(updates(calls, "tasks")).toEqual([]);
+    expect(taskRow().priority).toBe("normal");
+    expectChangedNotice(view);
+  });
+});
+
 describe("a Retry after a chain of this tab's own edits that all failed", () => {
   /**
    * Holds the first write to `table`, makes the second edit while it is out (so it starts from

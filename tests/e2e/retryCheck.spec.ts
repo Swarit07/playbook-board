@@ -104,3 +104,48 @@ test("a Retry after two quick edits that both failed saves the last one", async 
   );
   await expect(page.locator("body")).not.toContainText("changed elsewhere");
 });
+
+test("a Retry after a quick edit that saved and one that failed keeps another tab's revert", async ({
+  page,
+  context,
+  tasks,
+}) => {
+  await page.goto("/");
+  await cardTitle(page, TITLE).click();
+  const priority = drawer(page).getByRole("radiogroup", { name: "Priority" });
+  await expect(priority.getByRole("radio", { name: "Medium" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // The first save is held, so the second edit starts from its unsaved value; the first then
+  // saves and the second fails.
+  const hold = tasks.holdNextWrite();
+  tasks.failNextWrite(503, 1, 1);
+  await priority.getByRole("radio", { name: "High" }).click();
+  await priority.getByRole("radio", { name: "Low" }).click();
+  hold.release();
+  const alert = drawer(page).getByRole("alert");
+  await expect(alert).toHaveText(/Could not save the change\. Retry in a moment\./);
+  expect(tasks.rows[0]?.priority).toBe("high");
+
+  // Another tab puts it back to Medium, the value from before the edit that saved.
+  const other = await context.newPage();
+  await other.goto("/");
+  await cardTitle(other, TITLE).click();
+  await drawer(other)
+    .getByRole("radiogroup", { name: "Priority" })
+    .getByRole("radio", { name: "Medium" })
+    .click();
+  await expect.poll(() => tasks.rows[0]?.priority).toBe("normal");
+  const writes = tasks.writes.length;
+
+  await alert.getByRole("button", { name: "Retry" }).click();
+
+  await expect(alert).toHaveText("This was changed elsewhere, so your change was not saved.");
+  await expect(priority.getByRole("radio", { name: "Medium" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  expect(tasks.rows[0]?.priority).toBe("normal");
+  expect(tasks.writes.slice(writes)).toEqual([]);
+});

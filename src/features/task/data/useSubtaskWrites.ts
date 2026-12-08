@@ -363,8 +363,8 @@ export function useSubtaskWrites(): SubtaskWrites {
       };
       report(SUBTASK_COPY.edit, error, retry, taskId, key);
     },
-    onSettled: (_data, _error, { id, chain }) => {
-      chain?.settle();
+    onSettled: (_data, error, { id, chain }) => {
+      chain?.settle(error === null);
       settleSubtaskWrite(client, id);
     },
   });
@@ -511,9 +511,9 @@ export function useSubtaskWrites(): SubtaskWrites {
       };
       report(SUBTASK_COPY.move, error, retry, taskId, key);
     },
-    onSettled: (_data, _error, request) => {
+    onSettled: (_data, error, request) => {
       movesOf(client).delete(request);
-      request.chain?.settle();
+      request.chain?.settle(error === null);
       settleSubtaskWrite(client, request.id);
     },
   });

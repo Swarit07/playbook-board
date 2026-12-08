@@ -139,8 +139,8 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
       // Offered in the toast and in the drawer; either one retries once and clears both.
       rollBack(client, { previous: restored }, error, "save", retry, spot);
     },
-    onSettled: (_data, _error, { id, refetched, chains: chained }) => {
-      for (const chain of Object.values(chained)) chain.settle();
+    onSettled: (_data, error, { id, refetched, chains: chained }) => {
+      for (const chain of Object.values(chained)) chain.settle(error === null);
       invalidateAfter(client, id, refetched);
     },
   });
