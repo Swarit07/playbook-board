@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { showToast } from "../../../components/toast/toastStore";
 import { queryKeys } from "../../../lib/queryKeys";
 import { classifyDataError, describeDataError, type DataAction } from "./errors";
+import { reportSaveFailure, type FailureSpot } from "./saveFailures";
 import type { Task } from "./types";
 
 export const taskMutationKey = [...queryKeys.tasks(), "mutation"] as const;
@@ -38,7 +38,8 @@ export async function writeOptimistically(
 }
 
 /**
- * Restores the snapshot and shows the failure in human copy, with Retry when `retry` is given.
+ * Restores the snapshot and reports the failure in human copy through the one failure path,
+ * with Retry when `retry` is given, also in the drawer when the write was made there (`spot`).
  * Returns the toast's id.
  */
 export function rollBack(
@@ -47,13 +48,11 @@ export function rollBack(
   error: unknown,
   action: DataAction,
   retry: (() => void) | null,
+  spot?: FailureSpot,
 ): number {
   if (snapshot?.previous) client.setQueryData(queryKeys.tasks(), snapshot.previous);
-  return showToast({
-    tone: "error",
-    message: describeDataError(action, classifyDataError(error, navigator.onLine)),
-    ...(retry ? { action: { label: "Retry", onAction: retry } } : {}),
-  });
+  const message = describeDataError(action, classifyDataError(error, navigator.onLine));
+  return reportSaveFailure(client, { message, retry, ...(spot ? { spot } : {}) }).toastId;
 }
 
 /**

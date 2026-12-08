@@ -14,7 +14,6 @@ import { colorSchema, type NamedRowPatch, type NewNamedRow } from "./schemas";
 import type * as z from "zod";
 import {
   RowMissingError,
-  failureToast,
   holdLists,
   isFinal,
   isLatest,
@@ -136,9 +135,10 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
     },
     onError: (error, request) => {
       dropRow(client, listKey, request.row.id);
-      failureToast(copy.add, error, () => {
+      const retry = () => {
         if (!listOf(client, listKey).some((r) => r.id === request.row.id)) mutateAdd(request);
-      });
+      };
+      reportFailure(client, copy.add, error, isFinal(error) ? null : retry);
     },
     onSettled: () => {
       releaseLists(client, [listKey]);

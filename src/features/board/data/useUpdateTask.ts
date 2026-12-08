@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { queryKeys } from "../../../lib/queryKeys";
 import { UNSAVABLE_TEXT, type TextWriteResult } from "../../../lib/storable";
 import { updateTask } from "./api";
-import { TaskMissingError, classifyDataError, describeDataError } from "./errors";
+import { TaskMissingError } from "./errors";
 import { isPendingDelete, noteUnsavedWhileHidden } from "./pendingDeletes";
 import { saveFailures } from "./saveFailures";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
@@ -92,16 +92,15 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
         );
         if (still.length > 0) mutate(attempt(id, pick(patch, still)));
       };
+      const spot = { taskId: id, fields: current };
       if (missing) {
-        rollBack(client, { previous: restored }, error, "save", null);
+        rollBack(client, { previous: restored }, error, "save", null, spot);
         request.refetched = true;
         void client.invalidateQueries({ queryKey: queryKeys.tasks() });
         return;
       }
       // Offered in the toast and in the drawer; either one retries once and clears both.
-      const message = describeDataError("save", classifyDataError(error, navigator.onLine));
-      const failure = saveFailures(client).add(id, current, message, retry);
-      failure.setToast(rollBack(client, { previous: restored }, error, "save", failure.retry));
+      rollBack(client, { previous: restored }, error, "save", retry, spot);
     },
     onSettled: (_data, _error, { id, refetched }) => {
       invalidateAfter(client, id, refetched);

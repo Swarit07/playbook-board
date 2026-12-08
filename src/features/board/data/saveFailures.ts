@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { dismissToast } from "../../../components/toast/toastStore";
+import { dismissToast, showToast } from "../../../components/toast/toastStore";
 
 /** A failed edit, said in its toast and in the open drawer. */
 export interface SaveError {
@@ -65,8 +65,27 @@ export function saveFailures(client: QueryClient) {
      * Records a failure. `retry` is wrapped so it runs once, from either place, and clears the
      * failure and its toast first. Returns the wrapped retry, for the toast. With `retry` null
      * the failure is a notice: no Retry anywhere, and it closes with the drawer (closeNotices).
+     * With `id` null the failure was not made from a drawer: it is said only in its toast, and
+     * its Retry still runs once.
      */
-    add(id: string, fields: readonly string[], message: string, retry: (() => void) | null) {
+    add(
+      id: string | null,
+      fields: readonly string[],
+      message: string,
+      retry: (() => void) | null,
+    ): { retry: (() => void) | null; setToast: (toastId: number) => void } {
+      // Not made from a drawer: no drawer lists it, but its Retry still runs once.
+      if (id === null) {
+        let done = false;
+        const once = retry
+          ? () => {
+              if (done) return;
+              done = true;
+              retry();
+            }
+          : null;
+        return { retry: once, setToast: () => undefined };
+      }
       const onRetry = retry
         ? () => {
             if (!(store.failures.get(id) ?? []).includes(failure)) return;
@@ -111,6 +130,39 @@ export function saveFailures(client: QueryClient) {
       if (changed) publish(store);
     },
   };
+}
+
+/** Where a write was made from a task's drawer: the task, and what the write changed there. */
+export interface FailureSpot {
+  taskId: string;
+  /** What a later write of the same things replaces, such as an assignee or a label's name. */
+  fields: readonly string[];
+}
+
+/**
+ * Reports a failed write, the one way every write does: a toast with the failure's fixed copy
+ * and, for a write made from a task's drawer (`spot`), the same in the drawer. One Retry serves
+ * both and runs once; `retry` null offers none. Returns the toast's id and the Retry as shown.
+ */
+export function reportSaveFailure(
+  client: QueryClient,
+  failure: { message: string; retry: (() => void) | null; spot?: FailureSpot },
+): { toastId: number; retry: (() => void) | null } {
+  const { message, retry, spot } = failure;
+  const recorded = saveFailures(client).add(
+    spot?.taskId ?? null,
+    spot?.fields ?? [],
+    message,
+    retry,
+  );
+  const onAction = recorded.retry;
+  const toastId = showToast({
+    tone: "error",
+    message,
+    ...(onAction ? { action: { label: "Retry", onAction } } : {}),
+  });
+  recorded.setToast(toastId);
+  return { toastId, retry: onAction };
 }
 
 /** The latest failed edit of a task that can still be retried, or null. */

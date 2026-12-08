@@ -25,13 +25,15 @@ export interface Call {
   returning?: string;
   values?: unknown;
   options?: { onConflict?: string; ignoreDuplicates?: boolean };
-  filters: { column: string; op: "eq" | "in" | "gt" | "or"; value: unknown }[];
+  filters: { column: string; op: "eq" | "in" | "notIn" | "gt" | "or"; value: unknown }[];
   /** The first sort column. */
   order?: { column: string; ascending: boolean };
   /** Every sort column, in order. */
   orders: { column: string; ascending: boolean }[];
   limit?: number;
   count?: string;
+  /** Asked for one row, as an object, with `single()`. */
+  single?: boolean;
   signal?: AbortSignal;
 }
 
@@ -159,6 +161,7 @@ export function createFakeServer() {
       if (op === "eq") return row[column] === value;
       if (op === "gt") return compare(row[column], value) > 0;
       if (op === "or") return afterKey(row, value);
+      if (op === "notIn") return !(value as unknown[]).includes(row[column]);
       return (value as unknown[]).includes(row[column]);
     });
 
@@ -301,9 +304,13 @@ export function createFakeServer() {
         resolve({ data: null, error: { code: "", message: RAW }, status: 0 });
       });
     });
-    const answer = Promise.resolve(state.intercept(call)).then(
-      (intercepted) => intercepted ?? execute(call),
-    );
+    const answer = Promise.resolve(state.intercept(call))
+      .then((intercepted) => intercepted ?? execute(call))
+      .then((result) =>
+        call.single && Array.isArray(result.data)
+          ? { ...result, data: (result.data as unknown[])[0] ?? null }
+          : result,
+      );
     return Promise.race([answer, aborted]);
   }
 
@@ -342,6 +349,15 @@ export function createFakeServer() {
       },
       in(column: string, value: unknown) {
         call.filters.push({ column, op: "in", value });
+        return chain;
+      },
+      not(column: string, operator: string, list: string) {
+        if (operator !== "in") throw new Error("The fake server reads only `not in`");
+        call.filters.push({ column, op: "notIn", value: list.replace(/^\(|\)$/g, "").split(",") });
+        return chain;
+      },
+      single() {
+        call.single = true;
         return chain;
       },
       gt(column: string, value: unknown) {

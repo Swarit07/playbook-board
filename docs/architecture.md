@@ -66,7 +66,7 @@ Sign in has one action: it creates the new guest, clears the mark and opens the 
 | --- | --- |
 | `onMutate` | Cancel in-flight fetches for the affected keys, snapshot the cache, write the new state into the cache |
 | request | Send the change through supabase-js |
-| `onError` | Restore the snapshot, show an error toast with Retry |
+| `onError` | Restore the snapshot, report the failure through `reportSaveFailure` (below) |
 | `onSettled` | Invalidate the affected keys. Also invalidate the task's activity, since triggers add rows the client did not write (no trigger records a comment, so sending one does not) |
 
 **Write deadline.** Task writes are sent one after another, so a request that never answers would hold back every write behind it. Each task write request (create, its read-back, a move and each re-space update) carries an `AbortSignal` that fires after `WRITE_TIMEOUT_MS` (15 seconds, in `src/lib/withDeadline.ts`, the one deadline every data layer uses); the timer is cleared however the request ends. supabase-js reports the abort as status 0 with no code, so it takes the offline path: rollback, the connection toast with Retry, and the next queued write is sent. A write that timed out may still have been saved; Retry copes, since a move re-plans absolute positions and a create reads its id back on a duplicate. Reads carry the same deadline, per page (see Reads).
@@ -113,6 +113,8 @@ Three routes: `/` (Board), `/insights`, and `/sign-in` (only reached after endin
 | A render error | An error boundary per route with a reload action |
 
 Errors are never swallowed and never shown as raw database messages.
+
+**One failure path.** Every write reports a failure through `reportSaveFailure` (`src/features/board/data/saveFailures.ts`): field saves, moves, creates, deletes, the sample board, member, label and join writes, subtask writes and comments. It shows the toast with the failure's fixed copy and, for a write made from a task's drawer, the same message in the drawer, where the toast cannot be reached. One Retry serves both and runs once, so a double click, or the toast and the drawer together, never sends twice. A failure Retry cannot fix (the task is gone, a name is taken) is a notice with no Retry; in the drawer it closes with the drawer. A comment's failure is said in the toast and, with its text, at the composer, not as a second alert. A write that fails while its card is waiting to be deleted says nothing then; Undo says it was not saved.
 
 ## 7. Performance
 
