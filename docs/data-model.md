@@ -63,7 +63,7 @@ Join tables. Primary key `(task_id, member_id)` and `(task_id, label_id)`. Both 
 
 Names are copied into `detail` so the history still reads correctly after a member or label is renamed or deleted. Deleting a member or label records `assignee_removed` or `label_removed`, with its name, on every task it was on (since 0002; rows written before 0002 for such a delete have no name, and the timeline says "a team member" or "a label").
 
-Not logged, deliberately: reordering a card within its column or a subtask within its task (noise), comments (each is its own entry in the timeline), and adding, renaming or recoloring a member or label (it is not a change to any task). A client that meets a kind it does not know shows "Updated the task".
+Not logged, deliberately: reordering a card within its column or a subtask within its task (noise), comments (they have their own section in the drawer, beside the activity), and adding, renaming or recoloring a member or label (it is not a change to any task). A client that meets a kind it does not know shows "Updated the task".
 
 ## 3. Why these choices
 
@@ -151,7 +151,7 @@ The logging functions are `security definer` with an empty `search_path` and eve
 
 It then rolls back. It passes on Postgres 16 using the small stand-in for Supabase's `auth` schema and `rls_auto_enable` in `supabase/tests/local_stub.sql`.
 
-The first twelve checks were run against the live Supabase project on December 8, 2026, before 0002: all passed, and the transaction rolled back, leaving nothing behind.
+It was run against the live Supabase project on December 8, 2026, after 0002 was applied: all twenty-five checks passed, and the transaction rolled back, leaving nothing behind.
 
 ## 7. Operational notes
 
