@@ -2,7 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { DEMO_TASKS } from "./demoTasks.ts";
 import { expect, test } from "./fixtures.ts";
 
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+/** Phone and tablet: a touch screen, whose coarse pointer has no hover. */
+const isTouch = () => test.info().project.use.hasTouch === true;
 const board = (page: Page) => page.getByRole("region", { name: "Board" });
 const column = (page: Page, name: string) =>
   board(page).getByRole("region", { name: new RegExp(`^${name}, \\d+ tasks?$`) });
@@ -150,7 +151,7 @@ test.describe("the cursor edge light", () => {
   };
 
   test("lights only the card under the pointer, and follows it", async ({ page }) => {
-    test.skip(isPhone(page), "a touch screen has no hover");
+    test.skip(isTouch(), "a touch screen has no hover");
     const target = card(page, TITLE);
     await hover(page, target);
     await expect(target).toHaveAttribute("data-edge-lit", "");
@@ -164,7 +165,7 @@ test.describe("the cursor edge light", () => {
   });
 
   test("gives way to the focus ring and to any drag", async ({ page }) => {
-    test.skip(isPhone(page), "a touch screen has no hover");
+    test.skip(isTouch(), "a touch screen has no hover");
     const target = card(page, TITLE);
     await hover(page, target);
     await expect.poll(() => glow(target)).toBe("1");
@@ -188,7 +189,7 @@ test.describe("the cursor edge light", () => {
   });
 
   test("is never shown on a touch screen", async ({ page }) => {
-    test.skip(!isPhone(page), "runs on the phone project");
+    test.skip(!isTouch(), "runs on the touch projects");
     await hover(page, card(page, TITLE));
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
     await expect(page.locator("[data-edge-lit]")).toHaveCount(0);
@@ -198,7 +199,7 @@ test.describe("the cursor edge light", () => {
 test("every glass surface has a solid fallback where backdrop-filter is unsupported", async ({
   page,
 }) => {
-  test.skip(isPhone(page), "the stylesheet is the same on every project");
+  test.skip(test.info().project.name !== "desktop", "the stylesheet is the same on every project");
   await page.goto("/");
   await expect(column(page, "To Do")).toBeVisible();
   const report = await page.evaluate(() => {
