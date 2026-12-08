@@ -197,13 +197,22 @@ You need Node 22 or newer and a free Supabase project.
 | --- | --- | --- |
 | Types and lint | `npm run typecheck`, `npm run lint` | Strict TypeScript; ESLint, Prettier, and a check that every design token used exists |
 | Unit | `npm test` | 1,169 tests: ordering, dates, filters, quick answers, the data hooks with rollback and Retry, the guest session, the request guard, the toast, the build guards |
-| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 577 test runs across desktop, phone, and tablet (71 more are skipped where a test does not apply to that size): the board loop with persistence after reload, drag by pointer, touch, and keyboard, the drawer, team and labels, filters and the command menu, Insights, guest sessions across tabs, every state, touch-target sizes, reduced motion, interaction polish (computed easing, transform origins, press feedback), rough use (double clicks, bursts of opening and closing), and accessibility (a keyboard-only run, what a screen reader is told, measured contrast, and axe) |
+| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 596 test runs across desktop, phone, and tablet (73 more are skipped where a test does not apply to that size): the board loop with persistence after reload, drag by pointer, touch, and keyboard, the drawer, team and labels, filters and the command menu, Insights, guest sessions across tabs, every state, touch-target sizes, reduced motion, interaction polish (computed easing, transform origins, press feedback), rough use (double clicks, bursts of opening and closing), and accessibility (a keyboard-only run, what a screen reader is told, measured contrast, and axe) |
 | Build | `npm run build` | Also fails if a secret key would be bundled, or a JavaScript chunk passes 500 kB |
 | Isolation | See [`supabase/README.md`](supabase/README.md) | Twelve checks that two guests cannot see or change each other's data |
 
 The end-to-end suite needs no Supabase project and no network: Supabase is mocked. CI runs all of the above except Isolation.
 
-<!-- FINALIZE: add the Lighthouse scores for the deployed app once they are measured. -->
+### Lighthouse
+
+Measured on the deployed app with Lighthouse 13.7.0 on Dec 8, 2026, on a first visit as a new guest with an empty board.
+
+| | Performance | Accessibility | Best Practices | SEO |
+| --- | --- | --- | --- | --- |
+| Phone (default throttling) | 86 (85 to 86 over three runs) | 100 | 100 | 100 |
+| Desktop | 99 | 100 | 100 | 100 |
+
+Phone performance is under 90 because the board's first content paints only after the guest sign-up and the first reads finish. See "Known limits and next steps".
 
 ## Design
 
@@ -237,6 +246,7 @@ The short version. Each is explained in [`docs/decisions.md`](docs/decisions.md)
 - **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterwards, as the old guest, into that guest's own board.
 - **Paged reads assume Supabase's default row limit.** Lists are read 1,000 rows a page. If the project's maximum rows setting were lowered below 1,000, a read could stop early until the next refresh.
 - **Accessibility is tested, not yet checked by a person.** The keyboard path, screen reader announcements, focus, contrast, and axe all run in the end-to-end suite in an emulated browser. A check on a real phone with a hardware keyboard, and a full screen reader pass by a person, are still to do.
+- **Phone performance scores 86, not 90.** On a phone, the board's first content waits for the guest sign-up and then the first reads. The next step is to show a brand-new guest's empty board without waiting for the reads, and to start the sign-up while the board's code is still loading.
 - **The due timeline draws only the lanes that fit.** When more tasks are due than its lanes can show, it says how many are not drawn.
 - **Team members are records, not accounts.** Real collaboration would need shared boards and membership-based policies.
 - **No per-guest quotas** on rows, and old guest accounts are cleaned up by hand with the query at the end of the migration.

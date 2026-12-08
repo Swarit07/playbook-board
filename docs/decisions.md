@@ -139,6 +139,12 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Decision.** The resting field stays at 3 to 6%. Lit glyphs may be brighter but never above `--glyph-lit-max`, set to 0.55. At that cap the title keeps 3.7:1 over a lit glyph and 3.1:1 over a sparkle. Each light peaks at or below 0.55 on its own, so the cap only clips overlapping lights. An end-to-end test reads the real tokens and fails if the title drops below 3:1.
 **Cost.** Where lights overlap, the field is a little dimmer than in the mockup. Raising the cap means fixing the title's contrast some other way.
 
+### D24. Phone performance of 86 accepted
+
+**Context.** The build plan asks for 90 or more in every Lighthouse category. On the deployed app (Lighthouse 13.7.0, Dec 8, 2026) every category scores 100 on phone and desktop except performance: 99 on desktop, 86 on phone. The largest text on a first visit paints only after the guest sign-up and the board's first reads, so the phone's largest contentful paint is 4.1 to 4.3 s even with the board's code and the database connection requested with the page.
+**Decision.** Accept 86 and record it, rather than change the session start or the data layer late in the build.
+**Cost.** A first visit on a slow phone waits a few seconds for board content. Showing a new guest's empty board without the reads, and starting sign-up while the board's code loads, are the next steps.
+
 ## Departures from the mockup
 
 The mockup in `design/` decides how the app looks. In these places the app intentionally behaves differently.
