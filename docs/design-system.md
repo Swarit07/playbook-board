@@ -179,7 +179,7 @@ Lightest backdrop: `#202224`, the canvas under "▒" (21% of its cell) lit to 0.
 | `--danger` | Urgent bars, overdue icon | 3 | 4.66 | `--control-selected` |
 | `--warning` | Due-soon icon | 3 | 7.33 | `--control-selected` |
 
-Checked with axe in the end-to-end tests and by hand with a keyboard and a screen reader.
+The keyboard path, the screen reader's view of create, move and comment, and contrast are checked in the end-to-end suite (`docs/architecture.md` section 8). axe and a pass with a real screen reader are still to come.
 
 ## 10. Writing
 
