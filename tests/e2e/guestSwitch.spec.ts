@@ -163,7 +163,7 @@ test("Back after the switch never shows the old board", async ({ page }) => {
   if (isPhone(page)) await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("link", { name: "Insights" }).click();
   if (isPhone(page)) await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("link", { name: "Board" }).click();
+  await page.getByRole("link", { name: "Board", exact: true }).click();
   await expect(cardTitle(page, OLD_TITLE)).toBeVisible();
 
   await startNewSession(page);

@@ -11,13 +11,10 @@
 
   --sidebar: rgba(9, 10, 12, 0.86);
   --sidebar-border: rgba(255, 255, 255, 0.05);
-  --divider: rgba(255, 255, 255, 0.06);
-  --divider-float: rgba(
-    255,
-    255,
-    255,
-    0.07
-  ); /* rules inside the command menu */ /* between drawer sections */
+  --divider: rgba(255, 255, 255, 0.06); /* between drawer sections */
+  --divider-float: rgba(255, 255, 255, 0.07); /* rules inside the command menu */
+  --search-fill: rgba(255, 255, 255, 0.05); /* the top bar's search field */
+  --keycap-fill: rgba(255, 255, 255, 0.07); /* a shortcut shown as a key */
   --tile-ring-active: 0 0 0 2px var(--text-1); /* an active treemap tile */
   --tile-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   --dim-opacity: 0.45; /* treemap tiles other than the active filter */
@@ -215,6 +212,8 @@
   --sidebar-width-phone: 256px;
   --toaster-bottom-over-nav: 72px; /* toasts sit above the open phone sidebar's foot, the guest session control */
   --topbar-height: 52px;
+  --search-width: 360px; /* the search field in the top bar, centred */
+  --control-height-board-row: 30px; /* the board's row under "Boards" in the sidebar */
   --drawer-width: 420px;
   --drawer-inset: 10px;
   --drawer-top: 60px;

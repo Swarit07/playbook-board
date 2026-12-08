@@ -1,7 +1,7 @@
 /** A quiet tag on the board while the sample tasks are present (D15). */
 export function DemoDataTag() {
   return (
-    <span className="inline-flex h-(--label-height) items-center rounded-(--label-radius) px-1.5 font-mono text-(length:--text-label) font-(--weight-semibold) tracking-(--tracking-label) text-fg-2 uppercase shadow-(--empty-ring)">
+    <span className="rounded-control-sm px-2 py-0.75 text-meta whitespace-nowrap text-fg-2 shadow-(--filter-ring)">
       Demo data
     </span>
   );

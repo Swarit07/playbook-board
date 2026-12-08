@@ -6,6 +6,7 @@ import { CommandHost } from "./CommandHost";
 import { isPageHandle } from "./pages";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { TopBarSlotContext } from "./topBarSlot";
 
 const PHONE = "(max-width: 767px)";
 
@@ -26,6 +27,7 @@ export function AppShell({
   const [navOpen, setNavOpen] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const title = useMatches()
     .map((match) => match.handle)
@@ -72,6 +74,13 @@ export function AppShell({
         }}
         open={drawerOpen}
         onClose={closeNav}
+        onOpenCommands={
+          commands
+            ? () => {
+                setCommandsOpen(true);
+              }
+            : undefined
+        }
       />
 
       {drawerOpen && (
@@ -94,6 +103,7 @@ export function AppShell({
             setNavOpen(true);
           }}
           menuButtonRef={menuButtonRef}
+          actionsRef={setActions}
           onOpenCommands={
             commands
               ? () => {
@@ -108,7 +118,7 @@ export function AppShell({
           tabIndex={-1}
           className="mx-auto flex w-full max-w-(--grid-max-width) flex-col gap-4 px-6 pt-5.5 pb-10 max-md:px-3"
         >
-          {children}
+          <TopBarSlotContext value={actions}>{children}</TopBarSlotContext>
         </main>
       </div>
       {commands && (

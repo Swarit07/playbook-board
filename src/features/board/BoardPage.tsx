@@ -39,6 +39,7 @@ import {
   useBoardPeople,
   useCardExtrasOf,
 } from "./boardPeople";
+import { TopBarActions } from "../../app/topBarActions";
 import { BoardSummary } from "./components/BoardSummary";
 import { FilterBar } from "./components/FilterBar";
 import { NoMatches } from "./components/NoMatches";
@@ -260,27 +261,28 @@ export function BoardPage() {
       <title>Board · Playbook</title>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
-          <div className="flex items-center gap-2.5">
-            <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
-            {showDemoTag && <DemoDataTag />}
-          </div>
+          <h1 className="m-0 text-page-title font-(--weight-semibold)">Board</h1>
           {!loadFailed && (
             <WhileLoading loading={isPending} shimmer={false}>
               <BoardSummary summary={summary} />
             </WhileLoading>
           )}
         </div>
+      </div>
+      <TopBarActions>
+        {showDemoTag && <DemoDataTag />}
         <button
           type="button"
           onClick={() => {
             onCreate("todo");
           }}
-          className="touch-target inline-flex h-(--control-height) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-accent px-3 text-control font-(--weight-semibold) whitespace-nowrap text-accent-ink"
+          className="touch-target inline-flex h-(--control-height) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-accent px-3 text-control font-(--weight-semibold) whitespace-nowrap text-accent-ink max-md:size-(--target-touch) max-md:justify-center max-md:px-0"
         >
           <PlusIcon className="size-3.5" />
-          New task
+          {/* The name stays when a phone shows the icon alone. */}
+          <span className="max-md:sr-only">New task</span>
         </button>
-      </div>
+      </TopBarActions>
       {online ? null : <OfflineBanner />}
       {people.loadFailed && !loadFailed && <PeopleLoadAlert onRetry={people.reload} />}
       {/* Shown on an empty board too, so the board below stays put when the sample arrives. */}

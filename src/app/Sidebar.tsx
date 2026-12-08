@@ -1,15 +1,21 @@
 import { useEffect, useRef, type ComponentType, type SVGProps } from "react";
 import { NavLink } from "react-router";
-import { BoardIcon, InsightsIcon, LogoIcon, SidebarIcon } from "../components/icons";
+import { BoardIcon, InsightsIcon, LogoIcon, SearchIcon, SidebarIcon } from "../components/icons";
 import { GuestSessionControl } from "../features/auth/GuestSessionControl";
+import { useTasks } from "../features/board/data/useTasks";
 import { TeamSection } from "../features/team/components/TeamSection";
 import { useMemberWrites, useMembers } from "../features/team/data/useMembers";
+import { BOARD_NAME } from "./boardName";
 
 interface NavItem {
   to: string;
   label: string;
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
 }
+
+/** A row of the sidebar's navigation: a page link, or Search. */
+const ROW =
+  "control flex h-(--control-height) w-full cursor-pointer items-center gap-2.5 rounded-control border-0 bg-transparent px-2.25 text-control text-fg-2 pointer-coarse:h-(--target-touch) aria-[current=page]:bg-(--nav-current) aria-[current=page]:text-fg-1";
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Board", Icon: BoardIcon },
@@ -27,6 +33,8 @@ interface SidebarProps {
   onClose: (returnFocus: boolean) => void;
   /** Whether to show the team, which needs a guest session. Shown only while expanded. */
   team?: boolean;
+  /** Opens the command menu from a Search row; a phone has search in its top bar instead. */
+  onOpenCommands?: (() => void) | undefined;
 }
 
 export function Sidebar({
@@ -36,6 +44,7 @@ export function Sidebar({
   open,
   onClose,
   team = false,
+  onOpenCommands,
 }: SidebarProps) {
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
   const showLabels = isPhone || !collapsed;
@@ -97,18 +106,64 @@ export function Sidebar({
                   }
                 : undefined
             }
-            className="control group flex h-(--control-height) items-center pointer-coarse:h-(--target-touch) gap-2.5 rounded-control px-2.25 text-fg-2 aria-[current=page]:bg-(--nav-current) aria-[current=page]:text-fg-1"
+            className={`group ${ROW}`}
           >
             <Icon className="flex-none group-aria-[current=page]:text-accent" />
             <span className={showLabels ? "whitespace-nowrap" : "sr-only"}>{label}</span>
           </NavLink>
         ))}
+        {onOpenCommands && !isPhone && (
+          <button
+            type="button"
+            onClick={onOpenCommands}
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Meta+K Control+K"
+            title={showLabels ? undefined : "Search"}
+            className={ROW}
+          >
+            <SearchIcon className="size-4 flex-none" />
+            <span className={showLabels ? "whitespace-nowrap" : "sr-only"}>Search</span>
+            {showLabels && (
+              <kbd className="ml-auto font-mono text-(length:--text-label) text-fg-3">⌘K</kbd>
+            )}
+          </button>
+        )}
       </nav>
+      {team && showLabels && <SidebarBoards />}
       {team && showLabels && <SidebarTeam />}
       <div className="mt-auto">
         <GuestSessionControl showLabel={showLabels} />
       </div>
     </aside>
+  );
+}
+
+/** The guest's one board, with how many of its tasks are open. */
+function SidebarBoards() {
+  const { tasks, isPending } = useTasks();
+  const open = tasks.filter((task) => task.status !== "done").length;
+  return (
+    // Not a landmark: the page's own Board region keeps its name to itself.
+    <div className="flex flex-col gap-0.5 text-control">
+      <h2 className="m-0 px-2.25 pb-1 text-meta font-(--weight-regular) text-fg-3">Boards</h2>
+      <NavLink
+        to="/"
+        end
+        className="control flex h-(--control-height-board-row) items-center gap-2.5 rounded-control px-2.25 text-fg-2 pointer-coarse:h-(--target-touch)"
+      >
+        <span
+          aria-hidden="true"
+          className="size-(--status-size) flex-none rounded-(--status-radius) bg-accent"
+        />
+        <span className="whitespace-nowrap text-fg-1">{BOARD_NAME}</span>
+        {!isPending && (
+          <span className="ml-auto font-mono text-meta text-fg-3">
+            {open}
+            <span className="sr-only"> open {open === 1 ? "task" : "tasks"}</span>
+          </span>
+        )}
+      </NavLink>
+    </div>
   );
 }
 

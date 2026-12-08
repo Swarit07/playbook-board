@@ -30,9 +30,7 @@ test.describe("on a wide screen", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     // The page on screen in the sidebar.
-    const current = page
-      .getByRole("complementary", { name: "Sidebar" })
-      .locator("a[aria-current=page]");
+    const current = page.getByRole("navigation", { name: "Main" }).locator("a[aria-current=page]");
     expect(await styleOf(current, "background-color")).toBe("rgba(145, 196, 255, 0.1)");
     // A summary well: its ring and the shade under its top edge.
     expect(await styleOf(page.locator("[data-kpi-well]").first(), "box-shadow")).toContain(
@@ -82,5 +80,64 @@ test.describe("on a wide screen", () => {
     expect(await styleOf(handle, "box-shadow")).toContain("rgba(0, 0, 0, 0.24) 0px 1px 1px 0px");
     const percent = page.getByText(/^\d+%$/).first();
     expect(await styleOf(percent, "letter-spacing")).toBe("-2.8px");
+  });
+});
+
+test.describe("the top bar and sidebar", () => {
+  test("name the board, centre the search, and hold the page's actions", async ({ page }) => {
+    test.skip(test.info().project.name !== "desktop", "the wide layout");
+    await page.goto("/");
+    const header = page.getByRole("banner");
+    await expect(header.getByText("My board / Board")).toBeVisible();
+    const search = header.getByRole("button", { name: "Search tasks or run a command ⌘K" });
+    const box = await search.boundingBox();
+    expect(box?.width).toBe(360);
+    const bar = await header.boundingBox();
+    if (!box || !bar) throw new Error("no box");
+    // Centred in the bar, give or take the breadcrumb and the actions.
+    expect(Math.abs(box.x + box.width / 2 - (bar.x + bar.width / 2))).toBeLessThan(80);
+    await expect(header.getByRole("button", { name: "New task" })).toBeVisible();
+    await search.click();
+    await expect(page.getByRole("dialog", { name: "Command menu" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(search).toBeFocused();
+
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await sidebar.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByRole("dialog", { name: "Command menu" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sidebar.getByRole("heading", { name: "Boards" })).toBeVisible();
+    const row = sidebar.getByRole("link", { name: "My board 6 open tasks" });
+    await expect(row).toHaveAttribute("aria-current", "page");
+    await page.goto("/insights");
+    await expect(row).not.toHaveAttribute("aria-current");
+    await expect(page.getByRole("banner").getByText("My board / Insights")).toBeVisible();
+    await row.click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("the sample's Demo data chip sits in the top bar", async ({ page, tasks }) => {
+    tasks.rows.length = 0;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Load sample board" }).click();
+    await expect(page.getByRole("banner").getByText("Demo data", { exact: true })).toBeVisible();
+  });
+
+  test("fits a 360 px phone with navigation, search and New task each a full tap", async ({
+    page,
+  }) => {
+    test.skip(test.info().project.name !== "phone", "the phone layout");
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/");
+    const header = page.getByRole("banner");
+    await expect(header.getByRole("button", { name: "New task" })).toBeVisible();
+    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const name of ["Open navigation", /^Search tasks or run a command/, "New task"]) {
+      const control = header.getByRole("button", { name });
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const size = await control.boundingBox();
+      expect(size?.width, String(name)).toBeGreaterThanOrEqual(44);
+      expect(size?.height, String(name)).toBeGreaterThanOrEqual(44);
+    }
   });
 });
