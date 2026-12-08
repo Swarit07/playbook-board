@@ -186,8 +186,8 @@ test("Escape cancels a keyboard drag", async ({ page }) => {
 });
 
 test.describe("touch", () => {
-  test.beforeEach(({ page }) => {
-    test.skip(!isPhone(page), "touch runs on the phone project");
+  test.beforeEach(() => {
+    test.skip(test.info().project.use.hasTouch !== true, "touch runs on the touch projects");
   });
 
   test("holding a card lifts it, and it can be dropped in another column", async ({

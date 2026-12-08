@@ -54,7 +54,11 @@ export function FilterBar({
   const hasText = filters.text.trim() !== "";
 
   return (
-    <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-1.5">
+    <div
+      role="group"
+      aria-label="Filters"
+      className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4"
+    >
       <span id={quickLabelId} className="sr-only">
         Quick filter
       </span>
@@ -64,7 +68,7 @@ export function FilterBar({
         onValueChange={(value: unknown) => {
           if (isQuick(value) && value !== filters.quick) onChange({ ...filters, quick: value });
         }}
-        className="flex flex-wrap gap-1.5"
+        className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4"
       >
         {QUICK.map((quick) => (
           <Radio.Root key={quick.id} value={quick.id} className={CONTROL}>
@@ -112,7 +116,7 @@ export function FilterBar({
 
       <label
         data-active={hasText ? "" : undefined}
-        className="flex h-(--control-height-sm) items-center rounded-control px-2 shadow-(--filter-ring) focus-within:shadow-(--filter-ring-active) data-active:bg-accent-tint data-active:shadow-(--filter-ring-active)"
+        className="touch-target flex h-(--control-height-sm) items-center rounded-control px-2 shadow-(--filter-ring) focus-within:shadow-(--filter-ring-active) data-active:bg-accent-tint data-active:shadow-(--filter-ring-active)"
       >
         <span className="sr-only">Filter by title</span>
         <input

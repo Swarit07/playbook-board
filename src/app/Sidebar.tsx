@@ -50,12 +50,13 @@ export function Sidebar({
       id="sidebar"
       aria-label="Sidebar"
       inert={hidden}
+      data-phone-open={isPhone && open ? "" : undefined}
       onKeyDown={(event) => {
         if (isPhone && event.key === "Escape") onClose(true);
       }}
       className={[
         "z-30 flex flex-none flex-col gap-4 overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-2.5",
-        "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-(--sidebar-width-phone) max-md:transition-transform max-md:duration-(--duration-drawer) max-md:ease-out",
+        "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-(--sidebar-width-phone) max-md:transition-transform max-md:duration-(--duration-sidebar) max-md:ease-out",
         "md:sticky md:top-0 md:h-dvh md:transition-[width] md:duration-(--duration-sidebar) md:ease-out",
         collapsed ? "md:w-(--sidebar-width-collapsed)" : "md:w-(--sidebar-width)",
         hidden ? "max-md:-translate-x-[105%]" : "",
@@ -96,7 +97,7 @@ export function Sidebar({
                   }
                 : undefined
             }
-            className="control group flex h-(--control-height) items-center gap-2.5 rounded-control px-2.25 text-fg-2 aria-[current=page]:bg-accent-tint aria-[current=page]:text-fg-1"
+            className="control group flex h-(--control-height) items-center pointer-coarse:h-(--target-touch) gap-2.5 rounded-control px-2.25 text-fg-2 aria-[current=page]:bg-accent-tint aria-[current=page]:text-fg-1"
           >
             <Icon className="flex-none group-aria-[current=page]:text-accent" />
             <span className={showLabels ? "whitespace-nowrap" : "sr-only"}>{label}</span>

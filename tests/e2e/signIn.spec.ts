@@ -215,3 +215,35 @@ test("a different guest appearing in another tab gets a card that names no end",
   await expect(card).toContainText("This tab is no longer on the current guest session.");
   await expect(card).not.toContainText("another tab");
 });
+
+test.describe("the Sign in card's rim", () => {
+  const card = (page: Page) => page.getByRole("region", { name: "Sign in to Playbook" });
+  const rim = (page: Page, property: string) =>
+    card(page).evaluate(
+      (element, name) => getComputedStyle(element, "::after").getPropertyValue(name),
+      property,
+    );
+
+  test("sweeps once as the page opens", async ({ page }) => {
+    await page.goto("/");
+    await expect(boardHeading(page)).toBeVisible();
+    await endedHere(page);
+    await page.goto("/");
+    await expect(signInHeading(page)).toBeVisible();
+    expect(await rim(page, "animation-name")).toBe("rim-sweep");
+    expect(await rim(page, "animation-iteration-count")).toBe("1");
+  });
+
+  test.describe("with reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+
+    test("does not sweep", async ({ page }) => {
+      await page.goto("/");
+      await expect(boardHeading(page)).toBeVisible();
+      await endedHere(page);
+      await page.goto("/");
+      await expect(signInHeading(page)).toBeVisible();
+      expect(await rim(page, "display")).toBe("none");
+    });
+  });
+});

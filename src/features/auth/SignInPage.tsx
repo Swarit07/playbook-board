@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { LogoIcon } from "../../components/icons";
+import "../../components/rim.css";
 import { supabase } from "../../lib/supabase";
 import { ConfigMissingCard } from "./ConfigMissingCard";
 import { ensureSession, type SessionAuth } from "./ensureSession";
@@ -72,7 +73,7 @@ function SignIn({ auth }: { auth: SessionAuth }) {
       <main id="main" tabIndex={-1} className="mt-[16vh] flex w-full max-w-100 outline-none">
         <section
           aria-labelledby={titleId}
-          className="flex w-full flex-col gap-4 rounded-(--radius-float) bg-(--float-fallback) p-(--pane-padding-lg) shadow-(--shadow-pane) supports-backdrop-filter:bg-(--float) supports-backdrop-filter:backdrop-filter-(--float-backdrop)"
+          className="rim-sweep flex w-full flex-col gap-4 rounded-(--radius-float) bg-(--float-fallback) p-(--pane-padding-lg) shadow-(--shadow-pane) supports-backdrop-filter:bg-(--float) supports-backdrop-filter:backdrop-filter-(--float-backdrop)"
         >
           <div className="flex flex-col gap-1.5">
             <h1 id={titleId} className="m-0 text-page-title leading-tight font-(--weight-semibold)">
@@ -91,7 +92,7 @@ function SignIn({ auth }: { auth: SessionAuth }) {
             type="button"
             onClick={start}
             aria-disabled={working || undefined}
-            className="flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-(--radius-control) border-0 bg-(--accent) px-4 text-body font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale) aria-disabled:cursor-default aria-disabled:opacity-(--disabled-opacity)"
+            className="touch-target flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-(--radius-control) border-0 bg-(--accent) px-4 text-body font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale) aria-disabled:cursor-default aria-disabled:opacity-(--disabled-opacity)"
           >
             {state.status === "failed" ? "Retry" : "Continue as guest"}
             <ArrowIcon />

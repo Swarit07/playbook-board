@@ -4,6 +4,7 @@ import { addDays, formatDay, type DueUrgency } from "../../../lib/dates";
 import { priorityOf } from "../../board/components/statuses";
 import type { Task } from "../../board/data/types";
 import { DUE_WINDOW_DAYS, dueAhead, timelineLanes } from "../dueAhead";
+import "./timelineFade.css";
 import { AXIS, CAPTION, KPI, PANE, WELL } from "./styles";
 
 interface DueAheadPaneProps {
@@ -57,6 +58,26 @@ export function DueAheadPane({ tasks, today, onOpenTask }: DueAheadPaneProps) {
   useLayoutEffect(() => {
     const element = scroller.current;
     if (element) element.scrollTop = element.scrollHeight;
+  }, [laneKey]);
+  // An edge with more lanes past it fades out; nothing fades when every lane fits.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const mark = () => {
+      const below = element.scrollHeight - element.clientHeight - element.scrollTop;
+      element.toggleAttribute("data-more-above", element.scrollTop > 1);
+      element.toggleAttribute("data-more-below", below > 1);
+    };
+    mark();
+    element.addEventListener("scroll", mark, { passive: true });
+    // Not every environment can observe size; the marks are then right as of the last scroll.
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(mark) : null;
+    observer?.observe(element);
+    if (element.firstElementChild) observer?.observe(element.firstElementChild);
+    return () => {
+      element.removeEventListener("scroll", mark);
+      observer?.disconnect();
+    };
   }, [laneKey]);
   const ticks = [0, 5, 10, 15].map((offset) =>
     offset === 0 ? "Today" : day(addDays(today, offset)),
@@ -146,7 +167,7 @@ export function DueAheadPane({ tasks, today, onOpenTask }: DueAheadPaneProps) {
                           onClick={() => {
                             onOpenTask(task.id);
                           }}
-                          className="control absolute flex h-5 cursor-pointer items-center gap-1 rounded-(--radius-control-sm) border-0 bg-(--control-fill) px-1.75 font-mono text-key font-(--weight-medium) whitespace-nowrap text-fg-1"
+                          className="control absolute flex h-5 cursor-pointer [--touch-hit-y:var(--timeline-lane)] items-center gap-1 rounded-(--radius-control-sm) border-0 bg-(--control-fill) px-1.75 font-mono text-key font-(--weight-medium) whitespace-nowrap text-fg-1"
                           style={{
                             left: `${String(placeOf(item.days))}%`,
                             translate: `-${String(placeOf(item.days))}% 0`,

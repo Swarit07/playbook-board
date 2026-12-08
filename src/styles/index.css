@@ -122,4 +122,29 @@
       transform: scale(var(--press-scale));
     }
   }
+
+  /*
+   * Touch targets (design system section 9): on a coarse pointer the area that takes a tap on a
+   * chrome control, or on anything marked touch-target, is at least --target-touch each way,
+   * centred on it, while it looks the same.
+   * A dense group sets --touch-hit-x or --touch-hit-y to its control's size plus the gap, so each
+   * hit area takes half of each gap and none reaches a neighbour.
+   */
+  @media (pointer: coarse) {
+    .control,
+    .touch-target {
+      position: relative;
+    }
+
+    .control::before,
+    .touch-target::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--touch-hit-x, var(--target-touch)));
+      height: max(100%, var(--touch-hit-y, var(--target-touch)));
+      translate: -50% -50%;
+    }
+  }
 }

@@ -275,7 +275,7 @@ export function BoardPage() {
           onClick={() => {
             onCreate("todo");
           }}
-          className="inline-flex h-(--control-height) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-accent px-3 text-control font-(--weight-semibold) whitespace-nowrap text-accent-ink"
+          className="touch-target inline-flex h-(--control-height) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-accent px-3 text-control font-(--weight-semibold) whitespace-nowrap text-accent-ink"
         >
           <PlusIcon className="size-3.5" />
           New task

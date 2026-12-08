@@ -145,7 +145,7 @@ export function MultiPicker<T extends PickerEntry>({
             <Combobox.Input
               aria-label={`Search ${label.toLocaleLowerCase()}`}
               placeholder={searchPlaceholder}
-              className="h-(--control-height) w-full min-w-0 rounded-control border border-transparent bg-well px-2.5 font-[inherit] text-control text-fg-1 placeholder:text-fg-3 focus:border-(--accent-tint-ring) focus:outline-none"
+              className="h-(--control-height) w-full min-w-0 pointer-coarse:h-(--target-touch) rounded-control border border-transparent bg-well px-2.5 font-[inherit] text-control text-fg-1 placeholder:text-fg-3 focus:border-(--accent-tint-ring) focus:outline-none"
             />
             {entries.length === 0 && !trimmed && (
               <p className="m-0 px-2.5 py-2 text-meta text-fg-2">{emptyText}</p>
@@ -159,7 +159,7 @@ export function MultiPicker<T extends PickerEntry>({
                   <Combobox.Item
                     key={row.id}
                     value={row}
-                    className="flex min-h-(--control-height) cursor-pointer items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none select-none data-highlighted:bg-(--control-hover)"
+                    className="flex min-h-(--control-height) cursor-pointer pointer-coarse:min-h-(--target-touch) items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none select-none data-highlighted:bg-(--control-hover)"
                   >
                     {renderEntry(row.entry)}
                     <Combobox.ItemIndicator className="ml-auto flex text-accent">
@@ -171,7 +171,7 @@ export function MultiPicker<T extends PickerEntry>({
                     key={row.id}
                     value={row}
                     disabled={tooLong}
-                    className="flex min-h-(--control-height) cursor-pointer items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none select-none data-disabled:cursor-default data-disabled:text-fg-3 data-highlighted:bg-(--control-hover)"
+                    className="flex min-h-(--control-height) cursor-pointer pointer-coarse:min-h-(--target-touch) items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none select-none data-disabled:cursor-default data-disabled:text-fg-3 data-highlighted:bg-(--control-hover)"
                   >
                     <PlusIcon className="flex-none text-fg-2" />
                     <span className="min-w-0 truncate">

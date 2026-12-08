@@ -10,7 +10,7 @@ interface FullPageCardProps {
 
 /** The one action of a full-page card. */
 export const CARD_ACTION =
-  "h-(--control-height) cursor-pointer rounded-(--radius-control) border-0 bg-(--accent) px-4 text-(length:--text-control) font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale)";
+  "touch-target h-(--control-height) cursor-pointer rounded-(--radius-control) border-0 bg-(--accent) px-4 text-(length:--text-control) font-(--weight-semibold) text-(--accent-ink) transition-transform duration-(--duration-press) ease-(--ease-out) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) active:scale-(--press-scale)";
 
 /** The centered glass card for a page that cannot go on as it was. Announced as an alert. */
 export function FullPageCard({ title, children, action, role = "alert" }: FullPageCardProps) {

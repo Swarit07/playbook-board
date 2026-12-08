@@ -163,7 +163,7 @@ export function CommentComposer({
           </div>
         </div>
       )}
-      <label className="flex flex-col">
+      <label className="touch-target flex flex-col">
         <span className="sr-only">Comment</span>
         <textarea
           ref={fieldRef}

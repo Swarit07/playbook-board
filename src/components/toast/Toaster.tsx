@@ -7,7 +7,7 @@ export function Toaster() {
   return (
     <section
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-5 z-50 [body:has(#sidebar[data-phone-open])_&]:bottom-(--toaster-bottom-over-nav) flex flex-col items-center gap-2 px-4"
     >
       {toasts.map((toast) => (
         <ToastCard key={toast.id} toast={toast} />

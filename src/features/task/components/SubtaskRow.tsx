@@ -78,7 +78,7 @@ export function SubtaskRow({
         />
       ) : (
         <>
-          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1 text-body">
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1 text-body pointer-coarse:min-h-(--target-touch)">
             <input
               type="checkbox"
               checked={subtask.is_done}

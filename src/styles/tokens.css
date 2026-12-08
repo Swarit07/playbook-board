@@ -185,10 +185,12 @@
   --treemap-height: 260px;
   --timeline-lane: 24px; /* one row of marks on the Due ahead timeline */
   --timeline-axis: 18px; /* the date labels under it */
+  --timeline-fade: 14px; /* the fade at an edge of the lanes with more marks past it */
   --avatar-ring: 0 0 0 1.5px var(--card); /* separates overlapping avatars on a card */
   --sidebar-width: 216px;
   --sidebar-width-collapsed: 56px;
   --sidebar-width-phone: 256px;
+  --toaster-bottom-over-nav: 72px; /* toasts sit above the open phone sidebar's foot, the guest session control */
   --topbar-height: 52px;
   --drawer-width: 420px;
   --drawer-inset: 10px;
