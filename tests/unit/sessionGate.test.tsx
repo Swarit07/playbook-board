@@ -4,9 +4,23 @@ import {
   type AuthError,
   type Session,
 } from "@supabase/supabase-js";
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  MutationObserver,
+  onlineManager,
+  QueryClientProvider,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { StrictMode } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showToast, useToasts } from "../../src/components/toast/toastStore";
+import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
+import { releaseWrites } from "../../src/features/auth/endSession";
+import { ENDED_MARK, markSessionEnded } from "../../src/features/auth/sessionMark";
+import { sessionView } from "../../src/features/auth/sessionView";
+import { createQueryClient } from "../../src/lib/queryClient";
+import { queryKeys } from "../../src/lib/queryKeys";
 import type { SupabaseConfigProblem } from "../../src/lib/supabase";
 
 type AuthResult = { data: { session: Session | null }; error: AuthError | null };
@@ -40,18 +54,41 @@ vi.mock("../../src/lib/supabase", async (importOriginal) => ({
   },
 }));
 
+const reloadPage = vi.hoisted(() => vi.fn());
+vi.mock("../../src/features/auth/page", () => ({ reloadPage, replacePage: vi.fn() }));
+
 const { readSupabaseConfig } = await import("../../src/lib/supabase");
 
 const { SessionGate } = await import("../../src/features/auth/SessionGate");
 
+type AuthListener = (event: string, session: Session | null) => void;
+
 function makeAuth() {
+  const listeners = new Set<AuthListener>();
   return {
     getSession: vi.fn<() => Promise<AuthResult>>(),
     signInAnonymously: vi.fn<() => Promise<AuthResult>>(),
+    signOut: vi.fn(() => Promise.resolve({ error: null })),
+    onAuthStateChange: (listener: AuthListener) => {
+      listeners.add(listener);
+      return {
+        data: {
+          subscription: {
+            unsubscribe: () => {
+              listeners.delete(listener);
+            },
+          },
+        },
+      };
+    },
+    /** What supabase-js tells every tab when the stored session changes. */
+    emit: (event: string, next: Session | null) => {
+      for (const listener of listeners) listener(event, next);
+    },
   };
 }
 
-function useClient(auth: ReturnType<typeof makeAuth>) {
+function withClient(auth: ReturnType<typeof makeAuth>) {
   state.setup = { ok: true, client: { auth } };
 }
 
@@ -59,12 +96,27 @@ function useMissing(problems: SupabaseConfigProblem[]) {
   state.setup = { ok: false, problems };
 }
 
+let client: QueryClient;
+
 function renderGate() {
+  client = createQueryClient();
   return render(
     <StrictMode>
-      <SessionGate>
-        <p>Board ready</p>
-      </SessionGate>
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <SessionGate>
+                  <p>Board ready</p>
+                </SessionGate>
+              }
+            />
+            <Route path="/sign-in" element={<p>Sign in page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
     </StrictMode>,
   );
 }
@@ -88,6 +140,9 @@ afterEach(() => {
       expect(rendered).not.toContain(value);
     }
   } finally {
+    localStorage.clear();
+    releaseWrites();
+    reloadPage.mockReset();
     consoleCalls.length = 0;
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -99,7 +154,7 @@ describe("SessionGate with a configured client", () => {
   it("keeps an existing session and never signs in", async () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValue(ok(session));
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -110,7 +165,7 @@ describe("SessionGate with a configured client", () => {
   it("shows a quiet waiting state while the session starts", () => {
     const auth = makeAuth();
     auth.getSession.mockReturnValue(new Promise(() => undefined));
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -122,7 +177,7 @@ describe("SessionGate with a configured client", () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValue(ok(null));
     auth.signInAnonymously.mockResolvedValue(ok(session));
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -134,7 +189,7 @@ describe("SessionGate with a configured client", () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValueOnce(ok(null)).mockResolvedValue(ok(session));
     auth.signInAnonymously.mockResolvedValue(ok(session));
-    useClient(auth);
+    withClient(auth);
 
     const first = renderGate();
     expect(await screen.findByText("Board ready")).toBeInTheDocument();
@@ -148,7 +203,7 @@ describe("SessionGate with a configured client", () => {
   it("treats a getSession error as a launch failure and never signs in", async () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValue(failed(new AuthRetryableFetchError(RAW_MESSAGE, 0)));
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -159,7 +214,7 @@ describe("SessionGate with a configured client", () => {
   it("treats a rejected getSession as a launch failure and never signs in", async () => {
     const auth = makeAuth();
     auth.getSession.mockRejectedValue(new Error(RAW_MESSAGE));
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -176,7 +231,7 @@ describe("SessionGate with a configured client", () => {
       .mockResolvedValueOnce(failed(new AuthRetryableFetchError(RAW_MESSAGE, 0)))
       .mockResolvedValueOnce(failed(new AuthRetryableFetchError(RAW_MESSAGE, 0)))
       .mockResolvedValueOnce(ok(session));
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -198,7 +253,7 @@ describe("SessionGate with a configured client", () => {
     auth.signInAnonymously.mockResolvedValue(
       failed(new AuthApiError(RAW_MESSAGE, 422, "anonymous_provider_disabled")),
     );
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
@@ -210,7 +265,7 @@ describe("SessionGate with a configured client", () => {
 
   it("shows the failure card, without signing in, when the lock wait times out", async () => {
     const auth = makeAuth();
-    useClient(auth);
+    withClient(auth);
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
@@ -232,11 +287,193 @@ describe("SessionGate with a configured client", () => {
     auth.signInAnonymously.mockResolvedValue(
       failed(new AuthApiError(RAW_MESSAGE, 429, "over_request_rate_limit")),
     );
-    useClient(auth);
+    withClient(auth);
 
     renderGate();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many guest sessions");
+  });
+});
+
+describe("SessionGate after a guest ends a session", () => {
+  const otherGuest = { ...session, user: { id: "guest-2" } } as Session;
+
+  async function liveBoard() {
+    const auth = makeAuth();
+    auth.getSession.mockResolvedValue(ok(session));
+    withClient(auth);
+    renderGate();
+    expect(await screen.findByText("Board ready")).toBeInTheDocument();
+    return auth;
+  }
+
+  /** A write that never answers, so it is still saving when the tab is told to stop. */
+  function stillSaving() {
+    const sent: string[] = [];
+    new MutationObserver(client, {
+      mutationKey: [...taskMutationKey, "test"],
+      mutationFn: () => {
+        sent.push("sent");
+        return new Promise(() => undefined);
+      },
+    })
+      .mutate()
+      .catch(() => undefined);
+    return sent;
+  }
+
+  function otherTabMarks() {
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: ENDED_MARK, newValue: "1" }));
+    });
+  }
+
+  it("goes to Sign in, creating no guest, when the last one ended on purpose", async () => {
+    const auth = makeAuth();
+    auth.getSession.mockResolvedValue(ok(null));
+    withClient(auth);
+    markSessionEnded();
+
+    renderGate();
+
+    expect(await screen.findByText("Sign in page")).toBeInTheDocument();
+    expect(auth.signInAnonymously).not.toHaveBeenCalled();
+  });
+
+  it("shows only a status while this tab ends its session", async () => {
+    await liveBoard();
+
+    act(() => {
+      sessionView(client).set({ kind: "ending" });
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Ending your guest session");
+    expect(screen.queryByText("Board ready")).not.toBeInTheDocument();
+  });
+
+  it("leaves the board, stops writing and forgets it when another tab ends the session", async () => {
+    await liveBoard();
+    client.setQueryData(queryKeys.tasks(), [{ id: "task", title: "old board" }]);
+
+    otherTabMarks();
+
+    const card = screen.getByRole("alert");
+    expect(card).toHaveTextContent("Guest session ended");
+    expect(card).toHaveTextContent("This guest session was ended in another tab.");
+    expect(card).not.toHaveTextContent("not saved");
+    expect(screen.queryByText("Board ready")).not.toBeInTheDocument();
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(onlineManager.isOnline()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when a write of this tab was still saving, and never sends anything after", async () => {
+    await liveBoard();
+    const held = new MutationObserver(client, {
+      mutationKey: [...taskMutationKey, "held"],
+      mutationFn: () => new Promise(() => undefined),
+    });
+    held.mutate().catch(() => undefined);
+    const queued = stillSaving();
+
+    otherTabMarks();
+    window.dispatchEvent(new Event("online"));
+    await client.resumePausedMutations();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Changes still saving in this tab may not have been saved.",
+    );
+    expect(client.getMutationCache().getAll()).toEqual([]);
+    expect(queued).toEqual([]);
+  });
+
+  it("lets a write already sending fail quietly once the tab has left", async () => {
+    await liveBoard();
+    const toasts = renderHook(() => useToasts()).result;
+    let fail!: (error: Error) => void;
+    new MutationObserver(client, {
+      mutationKey: [...taskMutationKey, "sending"],
+      mutationFn: () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      onError: () => {
+        client.setQueryData(queryKeys.tasks(), [{ id: "task", title: "old board" }]);
+        showToast({
+          tone: "error",
+          message: "Could not save the change.",
+          action: { label: "Retry", onAction: () => undefined },
+        });
+      },
+    })
+      .mutate()
+      .catch(() => undefined);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    otherTabMarks();
+    await act(async () => {
+      fail(new Error("refused"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Changes still saving in this tab may not have been saved.",
+    );
+    expect(toasts.current).toEqual([]);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(client.isMutating()).toBe(0);
+  });
+
+  it("names no other tab when the stored guest changed without an end", async () => {
+    const auth = await liveBoard();
+
+    act(() => {
+      auth.emit("SIGNED_IN", otherGuest);
+    });
+
+    const card = screen.getByRole("alert");
+    expect(card).toHaveTextContent("Guest session changed");
+    expect(card).toHaveTextContent("This tab is no longer on the current guest session.");
+    expect(card).not.toHaveTextContent("another tab");
+    expect(screen.queryByText("Board ready")).not.toBeInTheDocument();
+  });
+
+  it("keeps the board for its own guest's events and for a sign-out alone", async () => {
+    const auth = await liveBoard();
+
+    act(() => {
+      auth.emit("TOKEN_REFRESHED", session);
+      auth.emit("SIGNED_OUT", null);
+    });
+
+    expect(screen.getByText("Board ready")).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
+  it("checks again when Back restores the page from the browser's cache", async () => {
+    const auth = await liveBoard();
+    auth.getSession.mockResolvedValue(ok(otherGuest));
+
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest session changed");
+  });
+
+  it("treats a restored page as ended when the mark is there", async () => {
+    await liveBoard();
+    markSessionEnded();
+
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest session ended");
   });
 });
 

@@ -1,11 +1,13 @@
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
-import { ensureSession, type SessionAuth } from "./ensureSession";
+import { resumeSession, type SessionAuth } from "./ensureSession";
 import { classifyLaunchFailure, type LaunchFailure } from "./launchFailure";
 
 export type GuestSessionState =
   | { status: "pending" }
   | { status: "ready"; session: Session }
+  /** The last guest here ended their session on purpose: no new one is created unasked. */
+  | { status: "ended" }
   | { status: "failed"; failure: LaunchFailure };
 
 export function useGuestSession(auth: SessionAuth) {
@@ -14,9 +16,9 @@ export function useGuestSession(auth: SessionAuth) {
 
   useEffect(() => {
     let current = true;
-    ensureSession(auth).then(
+    resumeSession(auth).then(
       (session) => {
-        if (current) setState({ status: "ready", session });
+        if (current) setState(session ? { status: "ready", session } : { status: "ended" });
       },
       (error: unknown) => {
         if (current) {

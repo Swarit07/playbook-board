@@ -91,7 +91,7 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 ### D14. "Start a new guest session" instead of "Sign out"
 
 **Context.** Signing out of an anonymous account abandons its data for good.
-**Decision.** Name the action for what it does and confirm it.
+**Decision.** Name the action for what it does and confirm it. Changes still saving are dropped rather than waited for: the board they belong to is being left, and waiting would trap a guest who wants out. The confirmation says so.
 
 ### D15. Start empty, offer a sample board
 

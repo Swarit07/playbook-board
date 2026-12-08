@@ -1,9 +1,18 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Navigate } from "react-router";
 import { supabase } from "../../lib/supabase";
 import { ConfigMissingCard } from "./ConfigMissingCard";
+import type { EndAuth } from "./endSession";
 import type { SessionAuth } from "./ensureSession";
+import { GuestSessionContext } from "./guestContext";
 import { LaunchFailedCard } from "./LaunchFailedCard";
+import { EndingCard, SessionLeftCard } from "./SessionCards";
+import { useSessionView } from "./sessionView";
 import { useGuestSession } from "./useGuestSession";
+import { useSessionWatch, type WatchAuth } from "./useSessionWatch";
+
+/** Every auth call the gate and the controls inside it make. `supabase.auth` satisfies it. */
+type GateAuth = SessionAuth & EndAuth & WatchAuth;
 
 interface SessionGateProps {
   children: ReactNode;
@@ -13,7 +22,8 @@ interface SessionGateProps {
 
 /**
  * Renders its children once a guest session exists. Before that it shows a quiet waiting
- * state; if the app is not configured or the session cannot start, a full-page card.
+ * state; if the app is not configured or the session cannot start, a full-page card. After a
+ * deliberate end, with no session stored, it sends the browser to Sign in instead of creating one.
  */
 export function SessionGate({ children, waiting }: SessionGateProps) {
   if (!supabase.ok) return <ConfigMissingCard problems={supabase.problems} />;
@@ -24,7 +34,7 @@ export function SessionGate({ children, waiting }: SessionGateProps) {
   );
 }
 
-function GuestSession({ auth, children, waiting }: SessionGateProps & { auth: SessionAuth }) {
+function GuestSession({ auth, children, waiting }: SessionGateProps & { auth: GateAuth }) {
   const { state, retry } = useGuestSession(auth);
 
   // After Retry succeeds, the card that held focus is gone: move focus to the page that replaced it.
@@ -37,7 +47,14 @@ function GuestSession({ auth, children, waiting }: SessionGateProps & { auth: Se
     }
   }, [state.status]);
 
-  if (state.status === "ready") return children;
+  if (state.status === "ready") {
+    return (
+      <LiveSession auth={auth} userId={state.session.user.id}>
+        {children}
+      </LiveSession>
+    );
+  }
+  if (state.status === "ended") return <Navigate to="/sign-in" replace />;
   if (state.status === "failed")
     return <LaunchFailedCard failure={state.failure} onRetry={retry} />;
   return (
@@ -47,4 +64,21 @@ function GuestSession({ auth, children, waiting }: SessionGateProps & { auth: Se
       </div>
     )
   );
+}
+
+interface LiveSessionProps {
+  auth: GateAuth;
+  userId: string;
+  children: ReactNode;
+}
+
+/** The app, until this tab ends its session or its browser moves to another guest. */
+function LiveSession({ auth, userId, children }: LiveSessionProps) {
+  useSessionWatch(auth, userId);
+  const view = useSessionView();
+  const guest = useMemo(() => ({ auth, userId }), [auth, userId]);
+
+  if (view.kind === "ending") return <EndingCard />;
+  if (view.kind === "left") return <SessionLeftCard reason={view.reason} lost={view.lost} />;
+  return <GuestSessionContext value={guest}>{children}</GuestSessionContext>;
 }

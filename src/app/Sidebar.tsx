@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ComponentType, type SVGProps } from "react";
 import { NavLink } from "react-router";
 import { BoardIcon, InsightsIcon, LogoIcon, SidebarIcon } from "../components/icons";
+import { GuestSessionControl } from "../features/auth/GuestSessionControl";
 import { TeamSection } from "../features/team/components/TeamSection";
 import { useMemberWrites, useMembers } from "../features/team/data/useMembers";
 
@@ -103,6 +104,9 @@ export function Sidebar({
         ))}
       </nav>
       {team && showLabels && <SidebarTeam />}
+      <div className="mt-auto">
+        <GuestSessionControl showLabel={showLabels} />
+      </div>
     </aside>
   );
 }
