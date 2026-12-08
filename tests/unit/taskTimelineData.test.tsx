@@ -1669,6 +1669,20 @@ describe("comment send", () => {
     ).not.toMatch(/private|raw database/i);
   });
 
+  it("a send whose id reads back as no row's offers no Retry in the toast", async () => {
+    const view = await open();
+    // A duplicate id that is not this guest's row: the read-back finds nothing, and a resend
+    // would meet the same duplicate.
+    once(isWrite("comments", "insert"), () => failure(409, "23505"));
+    send(view);
+    await waitFor(() => {
+      expect(view.result.current.draft).not.toBeNull();
+    });
+    const [toast] = toastsOf(view);
+    expect(toast?.message).toBe("Could not send the comment. Reload the page, then try again.");
+    expect(toast?.action).toBeUndefined();
+  });
+
   it("Retry from the toast sends the same comment once and clears the draft", async () => {
     const view = await open();
     await failOnce(view);

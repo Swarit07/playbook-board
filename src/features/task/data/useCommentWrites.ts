@@ -7,6 +7,7 @@ import {
   LinkGoneError,
   describeWriteError,
   holdLists,
+  isFinal,
   releaseLists,
   reportFailure,
 } from "../../team/data/writeSupport";
@@ -89,11 +90,14 @@ export function useCommentWrites(): CommentWrites {
         if (!listOf(client, taskId)?.some((r) => r.id === row.id)) mutate({ id: taskId, row });
       };
       // The toast and the composer offer the same Retry. It sends once: the draft it removes
-      // first is what it checks for. No drawer alert: the composer already shows the draft.
+      // first is what it checks for. No drawer alert: the composer already shows the draft. The
+      // toast offers none where Retry cannot help, as every other write's does.
       const toastId = isPendingDelete(client, taskId)
         ? null
-        : reportSaveFailure(client, { message: describeWriteError(COMMENT_COPY, error), retry })
-            .toastId;
+        : reportSaveFailure(client, {
+            message: describeWriteError(COMMENT_COPY, error),
+            retry: isFinal(error) ? null : retry,
+          }).toastId;
       drafts.add({ commentId: row.id, taskId, body: row.body, toastId, retry });
     },
     onSettled: (_data, _error, { id: taskId }) => {
