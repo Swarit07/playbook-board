@@ -61,7 +61,8 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 
 const { useLoadSampleBoard } = await import("../../src/features/board/data/useLoadSampleBoard");
 const { useTasks } = await import("../../src/features/board/data/useTasks");
-const { WRITE_TIMEOUT_MS, hasOtherTasks } = await import("../../src/features/board/data/api");
+const { hasOtherTasks } = await import("../../src/features/board/data/api");
+const { WRITE_TIMEOUT_MS } = await import("../../src/lib/withDeadline");
 const { readDemoTaskIds } = await import("../../src/features/board/demoTasks");
 const { SAMPLE_TASKS } = await import("../../src/features/board/sampleBoard");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
