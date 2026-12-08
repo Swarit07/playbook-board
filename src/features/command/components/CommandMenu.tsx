@@ -205,7 +205,8 @@ function MenuPanel({
         initialFocus={inputRef}
         // The panel returns focus itself as it goes; see its unmount effect.
         finalFocus={false}
-        className="surface-float rim-sweep fixed top-(--command-top) left-1/2 z-50 flex w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1 transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
+        // On a phone the keyboard shortens the page; the results give way so the menu still fits.
+        className="surface-float rim-sweep fixed top-(--command-top) left-1/2 z-50 flex max-md:max-h-[calc(100dvh_-_var(--command-top)_-_var(--command-inset))] w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1 transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
       >
         <div className="flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider) px-4">
           <SearchIcon className="flex-none text-fg-2" />
@@ -267,7 +268,7 @@ function MenuPanel({
           id={listId}
           role="listbox"
           aria-label="Results"
-          className="max-h-(--command-list-height) overflow-y-auto overscroll-contain p-1.5"
+          className="max-h-(--command-list-height) min-h-0 overflow-y-auto overscroll-contain p-1.5"
         >
           {groups.map((group, groupIndex) => {
             const headingId = `${listId}-${group.name.replace(/\s+/g, "-")}`;

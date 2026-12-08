@@ -78,3 +78,40 @@ test.describe("the Due ahead lanes", () => {
     }
   });
 });
+
+test.describe("the command menu with the on-screen keyboard up", () => {
+  test("the page asks to be resized, not overlaid, by the keyboard", async ({ page }) => {
+    await page.goto("/");
+    const content = await page.locator('meta[name="viewport"]').getAttribute("content");
+    expect(content?.split(",").map((part) => part.trim())).toContain(
+      "interactive-widget=resizes-content",
+    );
+  });
+
+  test("fits a short phone screen, its results scrolling inside it", async ({ page, tasks }) => {
+    test.skip(test.info().project.name !== "phone", "the phone layout");
+    tasks.seed(DEMO_TASKS);
+    // A phone with the keyboard up: the layout viewport the page is resized to.
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.goto("/");
+    await page.getByRole("button", { name: /Search tasks or run a command/ }).click();
+    const menu = page.getByRole("dialog", { name: "Command menu" });
+    await expect(menu).toBeVisible();
+    await menu.evaluate((element) =>
+      Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
+
+    const box = await menu.boundingBox();
+    if (!box) throw new Error("the menu has no box");
+    expect(box.y + box.height).toBeLessThanOrEqual(500);
+    await expect(menu.getByText("esc to close")).toBeInViewport();
+    const list = menu.getByRole("listbox", { name: "Results" });
+    const fit = await list.evaluate((element) => ({
+      scrolls: element.scrollHeight > element.clientHeight,
+      maxHeight: parseFloat(getComputedStyle(element).maxHeight),
+      height: element.getBoundingClientRect().height,
+    }));
+    expect(fit.scrolls).toBe(true);
+    expect(fit.height).toBeLessThan(fit.maxHeight);
+  });
+});
