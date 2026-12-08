@@ -196,6 +196,9 @@ export function BoardPage() {
     returnTo.current = neighbour ? { id: neighbour.id, status } : { id, status };
     deleteTask(id, () => {
       refocus.current = id;
+      // Undo may come before the drawer has finished closing: its final focus then goes to the
+      // card that came back too, so the order of the two never matters.
+      returnTo.current = { id, status };
     });
     url.close();
   };

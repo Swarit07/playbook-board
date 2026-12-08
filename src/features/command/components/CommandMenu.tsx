@@ -14,6 +14,7 @@ import {
   type CommandItem,
 } from "../commandItems";
 import { quickAnswers, type QuickAnswer } from "../quickAnswers";
+import { focusIsInAnotherDialog } from "../../../components/layerFocus";
 
 interface CommandMenuProps {
   open: boolean;
@@ -98,7 +99,21 @@ function MenuPanel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [shown, setShown] = useState<QuickAnswer | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // What had focus when the menu opened, read before the search takes it.
+  const [opener] = useState(() => document.activeElement);
+
+  // Focus goes back to it as the menu goes, at once, so nothing returns it later over a layer
+  // that opens next, such as the task the menu opened; a dialog that already holds focus keeps it.
+  useEffect(() => {
+    const popup = popupRef.current;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected && !focusIsInAnotherDialog(popup)) {
+        opener.focus();
+      }
+    };
+  }, [opener]);
   const listId = useId();
   const optionId = useId();
 
@@ -185,8 +200,11 @@ function MenuPanel({
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-popover) data-ending-style:opacity-0 data-starting-style:opacity-0" />
       <Dialog.Popup
+        ref={popupRef}
         aria-label="Command menu"
         initialFocus={inputRef}
+        // The panel returns focus itself as it goes; see its unmount effect.
+        finalFocus={false}
         className="surface-float rim-sweep fixed top-(--command-top) left-1/2 z-50 flex w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1 transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
       >
         <div className="flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider) px-4">

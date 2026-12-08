@@ -498,6 +498,23 @@ describe("BoardPage drawer and the URL", () => {
     expect(state.update).not.toHaveBeenCalled();
   });
 
+  /** A dialog that opens and takes focus, as the session confirmation or the command menu does. */
+  function otherDialog() {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "alertdialog");
+    const button = document.createElement("button");
+    button.textContent = "Keep";
+    dialog.append(button);
+    document.body.append(dialog);
+    button.focus();
+    return {
+      button,
+      remove: () => {
+        dialog.remove();
+      },
+    };
+  }
+
   /** Base UI moves focus once the close animation is done. */
   const afterClose = async () => {
     await waitFor(() => {
@@ -645,6 +662,34 @@ describe("BoardPage drawer and the URL", () => {
       await waitFor(() => {
         expect(within(board()).getByRole("button", { name: "Second" })).toHaveFocus();
       });
+    });
+
+    it("Undo pressed while the drawer is still closing keeps focus on the card it brought back", async () => {
+      state.tasks = column();
+      const undo = deletesLikeTheHook();
+      renderPage(`/?task=${ids.second}`);
+      await screen.findByRole("dialog");
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      // Before the close ends: Undo's refocus comes first, the drawer's final focus after it.
+      act(() => {
+        undo();
+      });
+      await afterClose();
+
+      expect(within(board()).getByRole("button", { name: "Second" })).toHaveFocus();
+    });
+
+    it("leaves focus in a dialog opened while the drawer was closing", async () => {
+      state.tasks = column();
+      renderPage(`/?task=${ids.second}`);
+      await screen.findByRole("dialog");
+      fireEvent.click(screen.getByRole("button", { name: "Close task" }));
+      const other = otherDialog();
+
+      await afterClose();
+
+      expect(other.button).toHaveFocus();
+      other.remove();
     });
 
     it("treats a task waiting to be deleted as not found in the address", async () => {

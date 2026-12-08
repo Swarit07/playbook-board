@@ -181,6 +181,26 @@ describe("CommandMenu", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("leaves focus in a dialog opened while it was closing", async () => {
+    const { opener } = await openMenu();
+    key("Escape");
+    // A layer the closing menu's action opened, such as the task drawer.
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const field = document.createElement("input");
+    dialog.append(field);
+    document.body.append(dialog);
+    field.focus();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Command menu" })).toBeNull();
+    });
+    await settled();
+    expect(field).toHaveFocus();
+    expect(opener).not.toHaveFocus();
+    dialog.remove();
+  });
+
   it("has a close button for touch screen readers", async () => {
     const { dialog } = await openMenu();
     expect(within(dialog).getByRole("button", { name: "Close command menu" })).toBeInTheDocument();
