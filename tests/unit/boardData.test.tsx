@@ -795,13 +795,11 @@ describe("useUpdateTask", () => {
     ["a column it may not set", { user_id: "someone-else" }],
     ["the number", { number: 9 }],
     ["the position", { position: 1 }],
-  ])("refuses %s before any request", (_case, patch) => {
+  ])("refuses %s before any request, without throwing", (_case, patch) => {
     seed([task(ID.a, "todo", 1000)]);
     const { result } = renderHook(() => useUpdateTask(), { wrapper });
 
-    expect(() => {
-      result.current({ id: ID.a, patch: patch as never });
-    }).toThrow();
+    expect(result.current({ id: ID.a, patch: patch as never })).toBe("refused");
     expect(handlers.update).not.toHaveBeenCalled();
   });
 

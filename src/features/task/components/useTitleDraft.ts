@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { storable, UNSAVABLE_TEXT } from "../../../lib/storable";
 
 /** The longest title the database accepts. */
 export const TITLE_MAX = 200;
@@ -31,7 +32,10 @@ export function useTitleDraft(title: string, onCommit: (title: string) => void) 
       setDraft(value.slice(0, TITLE_MAX));
       setMessage("");
     },
-    /** Commits a changed, non-empty title once; an empty one is put back with a reason. */
+    /**
+     * Commits a changed, non-empty title once; an empty one is put back with a reason. One the
+     * database cannot store is kept, unsent, with a reason, for the person to fix.
+     */
     commit() {
       const trimmed = draft.trim();
       if (trimmed === "") {
@@ -41,6 +45,10 @@ export function useTitleDraft(title: string, onCommit: (title: string) => void) 
       }
       if (trimmed === baseline) {
         setDraft(baseline);
+        return;
+      }
+      if (!storable(trimmed)) {
+        setMessage(UNSAVABLE_TEXT);
         return;
       }
       setBaseline(trimmed);

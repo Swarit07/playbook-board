@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { queryKeys } from "../../../lib/queryKeys";
+import { UNSAVABLE_TEXT, type TextWriteResult } from "../../../lib/storable";
 import { updateTask } from "./api";
 import { TaskMissingError, classifyDataError, describeDataError } from "./errors";
 import { isPendingDelete, noteUnsavedWhileHidden } from "./pendingDeletes";
@@ -39,8 +40,12 @@ function pick(source: Partial<Record<Field, unknown>>, fields: Field[]): TaskPat
  * Returns a function that edits a task's title, priority, due date or description at once and
  * saves only the columns that changed. A failure puts back only the fields no later edit has
  * touched, and its Retry sends them again while they are still the latest edit.
+ *
+ * Input the schema refuses is never sent and never throws: text the database cannot store
+ * returns "unsavable", for the field to say so; anything else refused, or a task not in the
+ * list, returns "refused". "sent" also covers an edit that changed nothing.
  */
-export function useUpdateTask(): (input: UpdateTaskInput) => void {
+export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
   const client = useQueryClient();
 
   const { mutate } = useMutation({
@@ -104,12 +109,18 @@ export function useUpdateTask(): (input: UpdateTaskInput) => void {
   });
 
   return useCallback(
-    (input: UpdateTaskInput) => {
-      const { id, patch } = updateTaskInputSchema.parse(input);
+    (input: UpdateTaskInput): TextWriteResult => {
+      const parsed = updateTaskInputSchema.safeParse(input);
+      if (!parsed.success) {
+        const unsavable = parsed.error.issues.some((issue) => issue.message === UNSAVABLE_TEXT);
+        return unsavable ? "unsavable" : "refused";
+      }
+      const { id, patch } = parsed.data;
       const task = client.getQueryData<Task[]>(queryKeys.tasks())?.find((t) => t.id === id);
-      const changed = fieldsOf(patch).filter((field) => task?.[field] !== patch[field]);
-      if (!task || changed.length === 0) return;
-      mutate(attempt(id, pick(patch, changed)));
+      if (!task) return "refused";
+      const changed = fieldsOf(patch).filter((field) => task[field] !== patch[field]);
+      if (changed.length > 0) mutate(attempt(id, pick(patch, changed)));
+      return "sent";
     },
     [client, mutate],
   );
