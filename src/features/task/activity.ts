@@ -80,6 +80,10 @@ export function describeActivity(row: ActivityRow, names: ActivityNames): string
       return name ? `Removed the label ${name}` : "Removed a label";
     case "subtask_added":
       return title ? `Added the subtask ${quoted(title)}` : "Added a subtask";
+    case "subtask_renamed":
+      return from && to
+        ? `Renamed the subtask ${quoted(from)} to ${quoted(to)}`
+        : "Renamed a subtask";
     case "subtask_checked":
       return title ? `Checked off ${quoted(title)}` : "Checked off a subtask";
     case "subtask_unchecked":

@@ -219,6 +219,51 @@ describe("the description field", () => {
     expect(onCommit).toHaveBeenCalledWith("Good text");
   });
 
+  it("keeps a changed description over 4000 characters, unsent, and says why", () => {
+    const onCommit = vi.fn();
+    render(<DescriptionField description="Scope" onCommit={onCommit} />);
+    fireEvent.change(field(), { target: { value: "😀".repeat(4001) } });
+    expect(field()).toHaveAttribute("aria-invalid", "true");
+    expect(field()).toHaveAccessibleDescription("Use 4000 characters or fewer.");
+    fireEvent.blur(field());
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("😀".repeat(4001));
+
+    fireEvent.change(field(), { target: { value: "😀".repeat(4000) } });
+    expect(field()).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(field());
+    expect(onCommit).toHaveBeenCalledWith("😀".repeat(4000));
+  });
+
+  it("counts the text as sent, untrimmed", () => {
+    const onCommit = vi.fn();
+    render(<DescriptionField description="Scope" onCommit={onCommit} />);
+    fireEvent.change(field(), { target: { value: `${"x".repeat(4000)} ` } });
+    fireEvent.blur(field());
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(field()).toHaveAccessibleDescription("Use 4000 characters or fewer.");
+  });
+
+  it("shows a description saved before the cap in full, with no message until it is edited", () => {
+    const onCommit = vi.fn();
+    const long = "y".repeat(5000);
+    render(<DescriptionField description={long} onCommit={onCommit} />);
+    expect(field()).toHaveValue(long);
+    expect(field()).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(field());
+    expect(onCommit).not.toHaveBeenCalled();
+
+    fireEvent.change(field(), { target: { value: "y".repeat(4500) } });
+    expect(field()).toHaveAccessibleDescription("Use 4000 characters or fewer.");
+    fireEvent.blur(field());
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("y".repeat(4500));
+
+    fireEvent.change(field(), { target: { value: "y".repeat(3000) } });
+    fireEvent.blur(field());
+    expect(onCommit).toHaveBeenCalledWith("y".repeat(3000));
+  });
+
   it("shows no message, and keeps its place, when there is nothing to say", () => {
     render(<DescriptionField description="Scope" onCommit={vi.fn()} />);
     expect(field()).not.toHaveAttribute("aria-describedby");

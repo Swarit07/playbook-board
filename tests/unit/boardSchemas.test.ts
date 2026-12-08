@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createTaskInputSchema,
   moveTaskInputSchema,
+  taskDescriptionSchema,
   taskTitleSchema,
 } from "../../src/features/board/data/schemas";
 import { NO_NUMBER_YET, hasNumber } from "../../src/features/board/data/types";
@@ -19,6 +20,13 @@ describe("task schemas", () => {
     expect(taskTitleSchema.safeParse("   ").success).toBe(false);
     expect(taskTitleSchema.safeParse("x".repeat(200)).success).toBe(true);
     expect(taskTitleSchema.safeParse("x".repeat(201)).success).toBe(false);
+  });
+
+  it("keep a description to 4000 code points, counted untrimmed", () => {
+    expect(taskDescriptionSchema.safeParse("😀".repeat(4000)).success).toBe(true);
+    expect(taskDescriptionSchema.safeParse("😀".repeat(4001)).success).toBe(false);
+    expect(taskDescriptionSchema.safeParse(`${"x".repeat(4000)} `).success).toBe(false);
+    expect(taskDescriptionSchema.safeParse(null).success).toBe(true);
   });
 
   it("require a uuid and a finite position for a move", () => {

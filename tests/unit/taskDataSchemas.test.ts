@@ -47,6 +47,16 @@ describe("subtask and comment schemas mirror the database's checks", () => {
     );
   });
 
+  it("send only the columns the database grants: no is_done, created_at or user_id", () => {
+    expect(Object.keys(newSubtaskSchema.shape).sort()).toEqual([
+      "id",
+      "position",
+      "task_id",
+      "title",
+    ]);
+    expect(Object.keys(newCommentSchema.shape).sort()).toEqual(["body", "id", "task_id"]);
+  });
+
   it("accept only finite positions", () => {
     expect(positionSchema.safeParse(1500.5).success).toBe(true);
     expect(positionSchema.safeParse(Number.NaN).success).toBe(false);

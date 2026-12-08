@@ -40,7 +40,7 @@ export const COMMENT_COPY: WriteCopy = {
 
 /**
  * After a subtask write settles: refetch the subtasks once no other write holds them, and the
- * task's activity, which the database's trigger writes for adds, checks and removals.
+ * task's activity, which the database's trigger writes for adds, renames, checks and removals.
  */
 export function settleSubtaskWrite(client: QueryClient, taskId: string): void {
   releaseLists(client, [queryKeys.subtasks()]);
