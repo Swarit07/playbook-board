@@ -194,6 +194,16 @@ export function BoardPage() {
   }, [openTask]);
   const finalFocus = useCallback(() => focusTarget(returnTo.current, boardRef.current), []);
 
+  /** The sample loaded from the empty board takes its button away: focus goes to the first card. */
+  const focusAfterSample = useRef(false);
+  useEffect(() => {
+    if (empty || !focusAfterSample.current) return;
+    focusAfterSample.current = false;
+    // Only when focus was lost with the button, never taken from somewhere the person moved to.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    boardRef.current?.querySelector<HTMLElement>("[data-open]")?.focus();
+  }, [empty]);
+
   /** A card brought back by Undo, to focus once it is on the board again. */
   const refocus = useRef<string | null>(null);
   useEffect(() => {
@@ -356,7 +366,10 @@ export function BoardPage() {
             onAddFirstTask={() => {
               onCreate("todo");
             }}
-            onLoadSample={sample.load}
+            onLoadSample={() => {
+              focusAfterSample.current = true;
+              sample.load();
+            }}
             isLoadingSample={sample.isLoading}
           />
         ) : (

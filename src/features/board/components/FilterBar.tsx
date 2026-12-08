@@ -1,6 +1,6 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { Avatar } from "../../../components/Avatar";
 import { AvatarStack } from "../../../components/AvatarStack";
 import { CheckIcon, CloseIcon } from "../../../components/icons";
@@ -54,6 +54,7 @@ export function FilterBar({
   const listed = filters.taskIds ?? [];
   const listedCount = listedTasksOnBoard ?? listed.length;
   const quickLabelId = useId();
+  const textRef = useRef<HTMLInputElement>(null);
   const hasText = filters.text.trim() !== "";
 
   return (
@@ -140,6 +141,7 @@ export function FilterBar({
       >
         <span className="sr-only">Filter by title</span>
         <input
+          ref={textRef}
           type="search"
           value={filters.text}
           maxLength={TEXT_MAX}
@@ -172,7 +174,11 @@ export function FilterBar({
         <button
           type="button"
           aria-label="Clear filters"
-          onClick={onClear}
+          onClick={() => {
+            onClear();
+            // Clear goes with the filters it cleared, so focus moves to the empty title filter.
+            textRef.current?.focus();
+          }}
           className="control h-(--control-height-sm) cursor-pointer rounded-control border-0 bg-transparent px-2 text-control text-accent"
         >
           Clear
