@@ -257,3 +257,31 @@ test.describe("Insights", () => {
     await expect(page.getByRole("main").getByText(/^My board/)).toHaveText("My board · demo data");
   });
 });
+
+test.describe("Sign in", () => {
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== "desktop", "one layout is enough for token values");
+  });
+
+  test("the card, heading, button and header take the mockup's values", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/sign-in");
+    const card = page.getByRole("region", { name: "Sign in to Playbook" });
+    await expect(card).toBeVisible();
+    expect(await styleOf(card, "border-radius")).toBe("22px");
+    expect(await styleOf(card, "padding")).toBe("26px 24px 22px");
+    expect(await styleOf(card, "background-color")).toBe("rgba(20, 23, 27, 0.6)");
+    expect(await styleOf(card, "box-shadow")).toContain("rgba(0, 0, 0, 0.9) 0px 40px 90px -30px");
+
+    const heading = card.getByRole("heading", { level: 1 });
+    expect(await styleOf(heading, "font-size")).toBe("26px");
+    expect(await styleOf(heading, "line-height")).toBe("31.2px");
+    expect(await styleOf(heading, "letter-spacing")).toBe("-0.52px");
+    const button = card.getByRole("button", { name: "Continue as guest" });
+    expect(await styleOf(button, "border-radius")).toBe("10px");
+
+    const header = page.getByRole("banner");
+    expect((await header.boundingBox())?.width).toBe(1200);
+    expect(await styleOf(header.getByText("Demo", { exact: true }), "border-radius")).toBe("6px");
+  });
+});
