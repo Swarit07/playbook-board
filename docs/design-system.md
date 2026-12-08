@@ -17,21 +17,21 @@ Playbook's look is "liquid chrome": a near-black canvas, smoked-glass panes, one
 | `--canvas` | `#060708` | Page background |
 | `--sidebar` | `rgba(9,10,12,.86)`, right border `rgba(255,255,255,.05)` | Navigation rail |
 | `--pane` | `linear-gradient(180deg, rgba(30,33,38,.56), rgba(14,16,19,.52))` with `backdrop-filter: blur(14px) saturate(150%)` | KPI panes, board pane, Insights widgets |
-| `--float` | `rgba(22,25,29,.66)` with `blur(16px) saturate(160%)` | Drawer, command menu, menus, toasts |
+| `--float` | `rgba(22,25,29,.66)` with `blur(16px) saturate(160%)` | Command menu, menus, toasts. The drawer is `rgba(20,23,27,.8)` and the Sign in card `rgba(20,23,27,.6)` |
 | `--header` | `rgba(6,7,8,.5)` with `blur(12px) saturate(140%)` | Sticky top bar |
-| `--well` | `rgba(4,5,6,.55)` with an inset `rgba(255,255,255,.05)` ring | Columns, chart insets, the drawer's property block |
+| `--well` | `rgba(4,5,6,.55)` with an inset `rgba(255,255,255,.05)` ring and `inset 0 1px 0 rgba(0,0,0,.4)` | Columns, chart insets, the drawer's property block. The description field is `.5` |
 | `--card` / `--card-hover` | `#181B1F` / `#22262C` | Task cards |
 | `--text-1` | `#F0F2F4` | Primary text |
 | `--text-2` | `#A7AFBA` | Secondary text |
 | `--text-3` | `#8C95A1` | Hints, counts, placeholders |
 | `--text-faint` | `#4B525C` | Decorative only: separators, dots. Never for text that must be read |
 | `--accent` / `--accent-ink` | `#91C4FF` / `#0B1520` | Primary button, focus ring, active nav, drop line |
-| `--accent-tint` | `rgba(145,196,255,.12)` fill, `.35` ring | Active filter. Drag target column uses `.06` fill and `.45` ring |
+| `--accent-tint` | `rgba(145,196,255,.12)` fill, `.35` ring | Active filter. Drag target column uses `.06` fill and `.45` ring; the sidebar's current page `.10`; the command menu's selected option `.15` |
 | `--success` | `#5FD08F` | Done, progress, confirmations |
 | `--warning` | `#FFB800` | Due soon |
 | `--danger` | `#F2777A` | Overdue, urgent, errors |
 
-**Pane depth** comes from one shadow recipe: `0 40px 80px -40px rgba(0,0,0,.9)`, `inset 0 1px 0 rgba(255,255,255,.11)`, `inset 0 0 0 1px rgba(255,255,255,.06)`.
+**Pane depth** comes from one shadow recipe: `0 40px 80px -40px rgba(0,0,0,.9)`, `inset 0 1px 0 rgba(255,255,255,.11)`, `inset 0 0 0 1px rgba(255,255,255,.06)`. Floating surfaces (drawer, command menu) use `--shadow-float`: `0 24px 60px -16px rgba(0,0,0,.75)`, `0 2px 8px rgba(0,0,0,.35)`, `inset 0 1px 0 rgba(255,255,255,.14)`, `inset 0 0 0 1px rgba(255,255,255,.07)`.
 
 **Fallback.** Where `backdrop-filter` is unsupported, panes use solid `#14171A`, floating layers `#1C1F24`, and the header `#0B0C0E`, through `@supports`.
 
@@ -70,11 +70,11 @@ Geist and Geist Mono, self-hosted as variable fonts.
 | Role | Size | Weight | Notes |
 | --- | --- | --- | --- |
 | Page title | 28 px / 1.15 | 600 | tracking -0.02em |
-| KPI number | 44 px mono (56 px on Insights) | 500 | tracking -0.04em |
+| KPI number | 44 px mono (56 px on Insights) | 500 | tracking -0.04em (-0.05em on Insights) |
 | Pane title | 17 px | 600 | |
 | Drawer title | 20 px / 1.3 | 600 | tracking -0.01em |
 | Card title | 14 px / 1.4 | 500 | `--text-2` on Done cards |
-| Body | 14 px | 400 | |
+| Body | 14 px | 400 | Line height `normal`, the font's own; roles with a ratio above set their own |
 | Controls and nav | 13 px | 400 to 500 | |
 | Meta | 12 to 12.5 px | 400 | |
 | Label tag | 10 px mono, uppercase | 600 | tracking .02em |
