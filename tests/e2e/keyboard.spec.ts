@@ -44,7 +44,13 @@ async function focusShown(page: Page) {
     if (ring(getComputedStyle(element))) kind = "ring";
     else if (ring(getComputedStyle(element, "::after"))) kind = "ring";
     else if (getComputedStyle(element).borderTopColor === fieldEdge) kind = "field edge";
-    else {
+    // A field inside a wrapper is ringed on the wrapper; older fields use a thinner edge there.
+    for (let up = element.parentElement, depth = 0; !kind && up && depth < 3; depth += 1) {
+      if (ring(getComputedStyle(up))) kind = "ring";
+      else if (getComputedStyle(up).boxShadow.includes(fieldEdge)) kind = "field edge";
+      up = up.parentElement;
+    }
+    if (!kind) {
       // A menu row, or a combobox's active option, shows the keyboard's place by its background.
       const activeId = element.getAttribute("aria-activedescendant");
       const row = activeId ? document.getElementById(activeId) : element;
@@ -53,10 +59,6 @@ async function focusShown(page: Page) {
         (row.hasAttribute("data-highlighted") || row.getAttribute("aria-selected") === "true") &&
         getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)";
       if (lit) kind = "highlight";
-      for (let up = element.parentElement, depth = 0; !kind && up && depth < 3; depth += 1) {
-        if (getComputedStyle(up).boxShadow.includes(fieldEdge)) kind = "field edge";
-        up = up.parentElement;
-      }
     }
     // In the viewport, and not covered: the topmost element at its centre is it or inside it.
     const box = element.getBoundingClientRect();
@@ -76,11 +78,17 @@ async function focusShown(page: Page) {
 }
 
 /** Focus is somewhere that can be seen, after the focused control went away. */
-async function expectFocusSomewhere(page: Page) {
+async function expectFocusSomewhere(page: Page, kinds = /^(ring|field edge|highlight)$/) {
   // Polled: a drop or a closing layer may still be moving when the key is released.
   await expect
     .poll(() => focusShown(page), { message: "focus is drawn and in view" })
-    .toEqual({ kind: expect.stringMatching(/^(ring|field edge|highlight)$/), inView: true });
+    .toEqual({ kind: expect.stringMatching(kinds), inView: true });
+}
+
+/** A text field with focus, drawn with the 2 px ring, on it or on its wrapper. */
+async function expectRingedField(page: Page, target: Locator) {
+  await expect(target).toBeFocused();
+  await expectFocusSomewhere(page, /^ring$/);
 }
 
 /** Lets a keyboard lift settle before the next key, as a person's next press would. */
@@ -118,6 +126,9 @@ test("the whole app works from the keyboard, with focus always visible", async (
   await test.step("a first visit loads the sample board", async () => {
     const load = page.getByRole("button", { name: "Load sample board" });
     await expect(load).toBeVisible();
+    // A fresh page: the browser reads it, and the first Tab is the skip link.
+    await page.keyboard.press("Tab");
+    await expectFocus(page, page.getByRole("link", { name: "Skip to content" }));
     await tabTo(page, load);
     await expectFocus(page, load);
     await page.keyboard.press("Enter");
@@ -133,7 +144,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await expectFocus(page, create);
     await page.keyboard.press("Enter");
     const title = page.getByRole("dialog").getByRole("textbox", { name: "Title" });
-    await expectFocus(page, title);
+    await expectRingedField(page, title);
   });
 
   const drawer = page.getByRole("dialog", { name: TITLE });
@@ -143,7 +154,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type(TITLE);
     await page.keyboard.press("Enter");
-    await expectFocus(page, field("Title"));
+    await expectRingedField(page, field("Title"));
 
     await page.keyboard.press("Tab");
     await expectFocus(page, drawer.getByRole("button", { name: "Status: To Do" }));
@@ -195,7 +206,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await expectFocus(page, field("Description"));
     await page.keyboard.type("Every step by keyboard.");
     await page.keyboard.press("Tab");
-    await expectFocus(page, field("New subtask"));
+    await expectRingedField(page, field("New subtask"));
     await expect(field("Description")).toHaveValue("Every step by keyboard.");
   });
 
@@ -203,7 +214,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     for (const step of ["Outline", "Draft", "Spare"]) {
       await page.keyboard.type(step);
       await page.keyboard.press("Enter");
-      await expectFocus(page, field("New subtask"));
+      await expectRingedField(page, field("New subtask"));
     }
     const list = drawer.getByRole("region", { name: "Subtasks" }).getByRole("list");
     await expect(list.getByRole("checkbox")).toHaveCount(3);
@@ -272,7 +283,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
   await test.step("the board filters by text and by a quick filter, then clears", async () => {
     const text = board(page).getByRole("searchbox", { name: "Filter by title" });
     await tabTo(page, text, { back: true });
-    await expectFocus(page, text);
+    await expectRingedField(page, text);
     await page.keyboard.type("keyboard guide");
     await expect(board(page).getByRole("article")).toHaveCount(1);
 
@@ -292,7 +303,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await page.keyboard.press("Enter");
     await expect(board(page).getByRole("article").nth(1)).toBeVisible();
     // Clear goes with the filters, so focus moves to the emptied title filter.
-    await expectFocus(page, text);
+    await expectRingedField(page, text);
     await expect(text).toHaveValue("");
   });
 
@@ -306,7 +317,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await tabTo(page, search, { back: true });
     await expectFocus(page, search);
     await page.keyboard.press("Enter");
-    await expect(input).toBeFocused();
+    await expectRingedField(page, input);
     await page.keyboard.type("Show urgent");
     await page.keyboard.press("Enter");
     await expect(input).toBeHidden();
@@ -373,11 +384,13 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await expect(board(page).getByRole("article", { name: TITLE })).toHaveCount(0);
     await expectFocusSomewhere(page);
 
-    // The toast waits while focus is inside it; getting there is the keyboard's whole journey.
-    const undo = page.getByRole("button", { name: "Undo" });
-    const presses = await tabTo(page, undo, { max: 150 });
-    test.info().annotations.push({ type: "Tab presses to Undo", description: String(presses) });
-    await page.keyboard.press("Enter");
+    // Ctrl or Cmd+Z runs the toast's Undo from wherever the keyboard is, outside a text field.
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Meta+Z Control+Z",
+    );
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(board(page).getByRole("article", { name: TITLE })).toBeVisible();
     await expectFocus(page, cardTitle(page, TITLE));
   });
 
@@ -400,11 +413,7 @@ test("the whole app works from the keyboard, with focus always visible", async (
     await expectFocus(page, proceed);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Load sample board" })).toBeVisible();
-    // The new board starts like a fresh page: the first Tab is the skip link, then the board.
-    const skip = page.getByRole("link", { name: "Skip to content" });
-    await page.keyboard.press("Tab");
-    await expectFocus(page, skip);
-    await page.keyboard.press("Enter");
+    // The board's main area takes focus on arrival, so the new page is read; Tab goes on into it.
     await expect(page.locator("main#main")).toBeFocused();
     const load = page.getByRole("button", { name: "Load sample board" });
     await tabTo(page, load, { max: 10 });

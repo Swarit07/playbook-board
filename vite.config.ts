@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { CHUNK_LIMIT_BYTES, oversizedChunks } from "./scripts/chunk-size-guard.ts";
 import { bundleProblems } from "./scripts/publishable-key-guard.ts";
 
 /**
@@ -20,8 +21,22 @@ function bundleGuard(): Plugin {
   };
 }
 
+/** Fails the build when any JavaScript chunk passes the limit, naming each one that does. */
+function chunkSizeGuard(): Plugin {
+  return {
+    name: "playbook-chunk-size-guard",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const over = oversizedChunks(Object.values(bundle));
+      if (over.length > 0) {
+        this.error(`Chunks over ${String(CHUNK_LIMIT_BYTES / 1024)} kB: ${over.join(", ")}.`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [bundleGuard(), react(), tailwindcss()],
+  plugins: [bundleGuard(), chunkSizeGuard(), react(), tailwindcss()],
   preview: { port: 4173, strictPort: true },
   build: {
     rolldownOptions: {

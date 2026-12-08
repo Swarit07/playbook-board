@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { isTyping } from "../components/keys";
 import { useBoardPeople } from "../features/board/boardPeople";
 import { useCreateTask } from "../features/board/data/useCreateTask";
 import { useLoadSampleBoard } from "../features/board/data/useLoadSampleBoard";
@@ -23,17 +24,6 @@ interface CommandHostProps {
   onOpenChange: (open: boolean) => void;
   /** The sidebar's collapse, offered as an action where the sidebar can collapse. */
   sidebar: { collapsed: boolean; toggle: () => void } | null;
-}
-
-/** Whether a key press is going into something the person is typing in. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  );
 }
 
 /**

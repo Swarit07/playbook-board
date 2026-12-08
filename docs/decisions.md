@@ -120,6 +120,8 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 **Decision.** Deleting a task removes it at once and shows a toast with Undo. The delete request is sent when the toast expires.
 **Cost.** Closing the tab before the toast expires leaves the task in place, which is the safe direction.
 
+**Undo by keyboard.** The Undo toast stays 10 seconds, not the 4.5 of other toasts, and Ctrl or ⌘+Z runs it while it shows, unless the keys are going into a text field, where they undo typing. Reaching the toast by Tab took 11 presses from where focus lands after a delete, too many for 4.5 seconds (WCAG 2.2.1). The shortcut is named on the Undo button and shown as a key beside it where there is a keyboard. Hover and focus still pause it, and the delete is still sent when the toast goes, so a longer toast only delays that request.
+
 ### D20. No CAPTCHA and no quotas
 
 **Decision.** Rely on Supabase's rate limit for anonymous sign-ins.

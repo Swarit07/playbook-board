@@ -210,8 +210,6 @@
   --card-padding-y: 11px;
   --card-padding-x: 12px;
   --card-gap: 6px;
-  --grid-gap: 14px;
-  --grid-columns: 12;
   --grid-max-width: 1400px;
 
   /* 5. Sizes */
@@ -295,6 +293,7 @@
   --duration-bars: 900ms;
 
   --duration-toast: 4.5s;
+  --duration-toast-undo: 10s; /* an Undo toast; mirrored by UNDO_TOAST_DURATION_MS */
 
   /* 7. Glyph field */
   --glyph-cell: 15px;

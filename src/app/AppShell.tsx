@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useMatches } from "react-router";
 import { useEdgeLight } from "../components/useEdgeLight";
 import { useMediaQuery } from "../components/useMediaQuery";
+import { isArrival } from "./arrival";
 import { CommandHost } from "./CommandHost";
 import { isPageHandle } from "./pages";
 import { Sidebar } from "./Sidebar";
@@ -48,8 +49,14 @@ export function AppShell({
   }, [drawerOpen]);
 
   // After a client-side navigation, move focus to the new page so screen readers announce it.
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const previousPath = useRef(pathname);
+  // Arriving from Sign in mounts the chrome fresh, so the effect below has no change to see.
+  const arrived = useRef(isArrival(location.state as unknown));
+  useEffect(() => {
+    if (arrived.current) mainRef.current?.focus();
+  }, []);
   useEffect(() => {
     if (previousPath.current === pathname) return;
     previousPath.current = pathname;

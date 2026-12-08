@@ -127,7 +127,7 @@ A full-page canvas behind the interface: a 15 px grid of dim mono characters at 
 | Drag state | Source card at 40% opacity, target column with accent tint and ring, a glowing 2 px accent line at the landing position |
 | Task drawer | Sticky header (key, status, Delete, Close). Editable title, property block (Status, Priority, Due, Assignees, Labels), Description, Subtasks with progress, Comments, Activity. Comment composer pinned to the bottom |
 | Command menu | Grouped results: Actions, Quick answers, Tasks, Go to. Arrow keys, Enter, Escape |
-| Toast | Bottom-center glass pill. Green check for success with Undo where possible, red icon for errors with Retry. 4.5 s, pauses on hover and focus |
+| Toast | Bottom-center glass pill. Green check for success with Undo where possible, red icon for errors with Retry. 4.5 s, pauses on hover and focus. An Undo toast stays 10 s, and Ctrl or ⌘+Z runs it outside text fields; its key shows beside Undo where there is a keyboard |
 | Date picker | A real calendar popover in the float style. Stores a date |
 | Pickers | Assignee and label pickers are searchable multi-selects with "create" inline |
 | Avatar | Initials on the member's color, with the name as a tooltip and accessible name |

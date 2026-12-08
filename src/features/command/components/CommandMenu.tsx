@@ -208,7 +208,7 @@ function MenuPanel({
         // On a phone the keyboard shortens the page; the results give way so the menu still fits.
         className="surface-float rim-sweep fixed top-(--command-top) left-1/2 z-50 flex max-md:max-h-[calc(100dvh_-_var(--command-top)_-_var(--command-inset))] w-[min(var(--command-width),calc(100%_-_2_*_var(--command-inset)))] -translate-x-1/2 flex-col overflow-hidden rounded-float text-fg-1 transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
       >
-        <div className="flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider-float) px-4">
+        <div className="field-focus-inset flex h-(--command-search-height) flex-none items-center gap-2.5 border-b border-(--divider-float) px-4">
           <SearchIcon className="flex-none text-fg-2" />
           <input
             ref={inputRef}

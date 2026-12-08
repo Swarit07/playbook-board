@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "../../src/components/toast/Toaster";
 import {
   TOAST_DURATION_MS,
+  UNDO_TOAST_DURATION_MS,
   dismissAllToasts,
   showToast,
 } from "../../src/components/toast/toastStore";
@@ -122,5 +123,71 @@ describe("Toaster", () => {
 
     expect(screen.queryByText("Toast 1")).not.toBeInTheDocument();
     expect(screen.getAllByRole("status")).toHaveLength(3);
+  });
+});
+
+describe("the Undo toast", () => {
+  const showUndo = (onAction = vi.fn()) => {
+    act(() => {
+      showToast({ tone: "success", message: "Task deleted.", action: { label: "Undo", onAction } });
+    });
+    return onAction;
+  };
+
+  it("stays 10 seconds, while other toasts keep theirs", () => {
+    expect(UNDO_TOAST_DURATION_MS).toBe(10_000);
+    render(<Toaster />);
+    showUndo();
+    act(() => {
+      showToast({ tone: "success", message: "Saved." });
+    });
+    advance(TOAST_DURATION_MS);
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    advance(UNDO_TOAST_DURATION_MS - TOAST_DURATION_MS - 1);
+    expect(screen.getByText("Task deleted.")).toBeInTheDocument();
+    advance(1);
+    expect(screen.queryByText("Task deleted.")).not.toBeInTheDocument();
+  });
+
+  it("names its shortcut on the Undo button", () => {
+    render(<Toaster />);
+    showUndo();
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo).toHaveAttribute("aria-keyshortcuts", "Meta+Z Control+Z");
+    expect(undo).toHaveAccessibleDescription(/^(⌘Z|Ctrl Z)$/);
+  });
+
+  it("runs once on Ctrl or Cmd+Z and closes", () => {
+    render(<Toaster />);
+    const onAction = showUndo();
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Task deleted.")).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Ctrl or Cmd+Z to a text field being typed in", () => {
+    render(
+      <>
+        <input aria-label="Notes" />
+        <Toaster />
+      </>,
+    );
+    const onAction = showUndo();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Notes" }), { key: "z", ctrlKey: true });
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByText("Task deleted.")).toBeInTheDocument();
+  });
+
+  it("gives Retry toasts no shortcut", () => {
+    render(<Toaster />);
+    const onAction = vi.fn();
+    act(() => {
+      showToast({ tone: "error", message: "Failed.", action: { label: "Retry", onAction } });
+    });
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Retry" })).not.toHaveAttribute("aria-keyshortcuts");
   });
 });

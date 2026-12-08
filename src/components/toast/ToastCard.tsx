@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FocusEvent } from "react";
-import { TOAST_DURATION_MS, dismissToast, type Toast } from "./toastStore";
+import { useEffect, useId, useRef, useState, type FocusEvent } from "react";
+import { usesCommandKey } from "../keys";
+import { dismissToast, isUndo, toastDuration, type Toast } from "./toastStore";
 
 function SuccessIcon() {
   return (
@@ -57,7 +58,10 @@ const focusRing =
 export function ToastCard({ toast }: { toast: Toast }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const remaining = useRef(TOAST_DURATION_MS);
+  const remaining = useRef(toastDuration(toast));
+  const hintId = useId();
+  const [commandKey] = useState(usesCommandKey);
+  const undo = isUndo(toast);
   const paused = hovered || focused;
 
   useEffect(() => {
@@ -100,10 +104,20 @@ export function ToastCard({ toast }: { toast: Toast }) {
             toast.action?.onAction();
             dismissToast(toast.id);
           }}
+          {...(undo ? { "aria-keyshortcuts": "Meta+Z Control+Z", "aria-describedby": hintId } : {})}
           className={`h-(--control-height-sm) shrink-0 cursor-pointer rounded-(--radius-control) border-0 bg-(--accent) px-3 font-(--weight-semibold) text-(--accent-ink) ${focusRing}`}
         >
           {toast.action.label}
         </button>
+      ) : null}
+      {undo ? (
+        // Named in Undo's description; shown only where there is a keyboard to press it with.
+        <kbd
+          id={hintId}
+          className="shrink-0 rounded-(--label-radius) bg-(--keycap-fill) px-1.5 py-0.5 font-mono text-(length:--text-label) text-(--text-2) pointer-coarse:hidden"
+        >
+          {commandKey ? "⌘Z" : "Ctrl Z"}
+        </kbd>
       ) : null}
       <button
         type="button"

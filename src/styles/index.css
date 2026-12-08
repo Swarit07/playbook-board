@@ -81,6 +81,18 @@
     outline-offset: var(--focus-ring-offset);
   }
 
+  /* A field drawn inside a wrapper (an icon, a ring) shows the same ring on the wrapper. */
+  .field-focus:has(:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  /* The same ring drawn inside, where the wrapper meets a clipping edge. */
+  .field-focus-inset:has(:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * (var(--focus-ring-width) + var(--focus-ring-offset)));
+  }
+
   /* Keep focused elements clear of the sticky top bar. */
   html {
     scroll-padding-top: calc(var(--topbar-height) + var(--focus-ring-offset));
