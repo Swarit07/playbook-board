@@ -141,3 +141,42 @@ test.describe("the top bar and sidebar", () => {
     }
   });
 });
+
+test.describe("the board pane", () => {
+  test("has its heading, a key for the eye, and quick filters counted over the whole board", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const pane = page.getByRole("region", { name: "Board", exact: true });
+    await expect(pane.getByRole("heading", { level: 2, name: "Board" })).toBeVisible();
+    // The key repeats the column headers, so assistive technology skips it.
+    await expect(pane.locator("[aria-hidden=true]").getByText("In Review")).toHaveCount(1);
+    await expect(pane.getByRole("radio", { name: "All, 8 tasks" })).toBeVisible();
+    await expect(pane.getByRole("radio", { name: "Urgent and high, 3 tasks" })).toBeVisible();
+
+    // Typing in the title filter narrows the board, not the counts.
+    await pane.getByLabel("Filter by title").fill("release");
+    await expect(pane.getByRole("article")).toHaveCount(1);
+    await expect(pane.getByRole("radio", { name: "All, 8 tasks" })).toBeVisible();
+    await expect(pane.getByRole("radio", { name: "Urgent and high, 3 tasks" })).toBeVisible();
+  });
+
+  test("never pushes the page sideways", async ({ page }) => {
+    for (const width of test.info().project.name === "phone" ? [360, 390] : [768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const pane = page.getByRole("region", { name: "Board", exact: true });
+      await expect(pane.getByRole("group", { name: "Filters" })).toBeVisible();
+      const fits = await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      );
+      expect(fits, `at ${String(width)} px`).toBe(true);
+      const filters = await pane.getByRole("group", { name: "Filters" }).boundingBox();
+      const box = await pane.boundingBox();
+      if (!filters || !box) throw new Error("no box");
+      expect(filters.x + filters.width, `at ${String(width)} px`).toBeLessThanOrEqual(
+        box.x + box.width,
+      );
+    }
+  });
+});

@@ -158,6 +158,7 @@
   --text-control: 13px;
   --text-meta: 12px;
   --text-meta-lg: 12.5px;
+  --text-filter-count: 11.5px; /* the count on a quick filter */
 
   --text-label: 10px;
   --tracking-label: 0.02em;

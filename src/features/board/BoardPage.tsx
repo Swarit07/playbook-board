@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -12,7 +13,7 @@ import { useLocation } from "react-router";
 import { PlusIcon } from "../../components/icons";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { todayLocal } from "../../lib/dates";
-import { isFiltering, matchesFilters } from "../../lib/filters";
+import { isFiltering, matchesFilters, NO_FILTERS, type QuickFilter } from "../../lib/filters";
 import { sortByPosition, positionBetween } from "../../lib/position";
 import { boardSummary } from "../../lib/summary";
 import { DueAheadPane } from "../summary/components/DueAheadPane";
@@ -47,6 +48,7 @@ import "./components/skeleton.css";
 import { Board, type TaskStatus } from "./components/Board";
 import { DemoDataTag } from "./components/DemoDataTag";
 import { EmptyBoard } from "./components/EmptyBoard";
+import { StatusSquare } from "./components/StatusSquare";
 import { STATUSES } from "./components/statuses";
 import { usePendingDeletes } from "./data/pendingDeletes";
 import { saveFailures, useSaveError } from "./data/saveFailures";
@@ -63,6 +65,9 @@ import { positionInFullColumn } from "./filteredDrop";
 import { useBoardFilters } from "./useBoardFilters";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
+
+/** No assignees or labels: the quick filters do not look at them. */
+const NO_LINKS = { assigneeIds: [], labelIds: [] } as const;
 
 export function BoardPage() {
   const { tasks, isPending, error, reload } = useTasks();
@@ -130,6 +135,18 @@ export function BoardPage() {
     [filtering, tasks, url.id, people, filters, today],
   );
   const noMatches = filtering && tasks.length > 0 && shown.length === 0;
+  // Each quick filter on its own over the whole board, whatever else is on.
+  const boardHeadingId = useId();
+  const quickCounts = useMemo(() => {
+    const count = (quick: QuickFilter) =>
+      tasks.filter((task) => matchesFilters(task, NO_LINKS, { ...NO_FILTERS, quick }, today))
+        .length;
+    return {
+      all: count("all"),
+      urgent_high: count("urgent_high"),
+      due_this_week: count("due_this_week"),
+    };
+  }, [tasks, today]);
   const listedTasksOnBoard = useMemo(() => {
     const listed = new Set(filters.taskIds ?? []);
     return tasks.filter((task) => listed.has(task.id)).length;
@@ -303,10 +320,35 @@ export function BoardPage() {
       <section
         ref={boardRef}
         tabIndex={-1}
-        aria-label="Board"
+        aria-labelledby={boardHeadingId}
         aria-busy={isPending}
-        className="surface-pane flex min-w-0 flex-col gap-3.5 rounded-pane p-(--pane-padding-lg)"
+        className="surface-pane flex min-w-0 flex-col gap-3.5 rounded-pane p-(--pane-padding)"
       >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-1">
+          <h2 id={boardHeadingId} className="m-0 text-pane-title font-(--weight-semibold)">
+            Board
+          </h2>
+          {/* The column headers say the same, so this key is for the eye only. */}
+          <div aria-hidden="true" className="flex gap-3 text-meta-lg text-fg-2 max-md:hidden">
+            {STATUSES.map((status) => (
+              <span key={status.id} className="flex items-center gap-1.5">
+                <StatusSquare color={status.color} />
+                {status.name}
+              </span>
+            ))}
+          </div>
+          {!loadFailed && !empty && (
+            <FilterBar
+              filters={filters}
+              members={people.members}
+              labels={people.labels}
+              listedTasksOnBoard={listedTasksOnBoard}
+              quickCounts={quickCounts}
+              onChange={updateFilters}
+              onClear={clearFilters}
+            />
+          )}
+        </div>
         {loadFailed ? (
           <BoardLoadErrorCard message={error.message} onReload={reload} />
         ) : empty ? (
@@ -319,14 +361,6 @@ export function BoardPage() {
           />
         ) : (
           <>
-            <FilterBar
-              filters={filters}
-              members={people.members}
-              labels={people.labels}
-              listedTasksOnBoard={listedTasksOnBoard}
-              onChange={updateFilters}
-              onClear={clearFilters}
-            />
             {noMatches ? (
               <NoMatches onClear={clearFilters} />
             ) : (

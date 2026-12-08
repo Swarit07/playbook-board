@@ -19,6 +19,8 @@ interface FilterBarProps {
    * snapshot, so the chip never claims more tasks than it shows.
    */
   listedTasksOnBoard?: number;
+  /** How many tasks each quick filter shows on its own, over the whole board. */
+  quickCounts?: Readonly<Record<QuickFilter, number>>;
   /** The whole filter set with one part changed. */
   onChange: (next: BoardFilters) => void;
   onClear: () => void;
@@ -45,6 +47,7 @@ export function FilterBar({
   members,
   labels,
   listedTasksOnBoard,
+  quickCounts,
   onChange,
   onClear,
 }: FilterBarProps) {
@@ -57,7 +60,7 @@ export function FilterBar({
     <div
       role="group"
       aria-label="Filters"
-      className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4"
+      className="ml-auto flex max-w-full min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4"
     >
       <span id={quickLabelId} className="sr-only">
         Quick filter
@@ -70,14 +73,31 @@ export function FilterBar({
         }}
         className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4"
       >
-        {QUICK.map((quick) => (
-          <Radio.Root key={quick.id} value={quick.id} className={CONTROL}>
-            <Radio.Indicator className="-ml-0.5 flex">
-              <CheckIcon />
-            </Radio.Indicator>
-            {quick.name}
-          </Radio.Root>
-        ))}
+        {QUICK.map((quick) => {
+          const count = quickCounts?.[quick.id];
+          return (
+            <Radio.Root
+              key={quick.id}
+              value={quick.id}
+              aria-label={
+                count === undefined
+                  ? undefined
+                  : `${quick.name}, ${String(count)} ${count === 1 ? "task" : "tasks"}`
+              }
+              className={CONTROL}
+            >
+              <Radio.Indicator className="-ml-0.5 flex">
+                <CheckIcon />
+              </Radio.Indicator>
+              {quick.name}
+              {count !== undefined && (
+                <span className="font-mono text-(length:--text-filter-count) text-fg-3">
+                  {count}
+                </span>
+              )}
+            </Radio.Root>
+          );
+        })}
       </RadioGroup>
 
       <MultiPicker
