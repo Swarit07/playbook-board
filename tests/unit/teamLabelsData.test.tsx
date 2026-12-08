@@ -1685,4 +1685,65 @@ describe("a member or label gone during a change", () => {
     );
     refusing = false;
   });
+
+  /** Sets up W1's failure with the members read held, and returns its release. */
+  async function heldGoneMember() {
+    const view = await mount();
+    server.db.team_members = server.db.team_members.filter((m) => m.id !== CY);
+    const held = deferred<Result>();
+    let holding = true;
+    server.state.intercept = (call) =>
+      holding && call.table === "team_members" && call.op === "select" ? held.promise : undefined;
+    act(() => {
+      view.result.current.assigneeWrites.set(T1, [ADA, CY], [ADA]);
+    });
+    await waitFor(() => {
+      expect(server.calls.some(isWrite("task_assignees", "upsert"))).toBe(true);
+    });
+    await waitFor(() => {
+      expect(client.isMutating()).toBe(0);
+    });
+    const release = async () => {
+      holding = false;
+      held.resolve({ data: server.db.team_members, error: null, status: 200 });
+      await settled();
+    };
+    return { view, release };
+  }
+
+  it("says nothing for a task marked for deletion while the list was read (N-e)", async () => {
+    const { view, release } = await heldGoneMember();
+    const before = toastText(view).length;
+    pendingDeletes(client).set(T1, { phase: "sending" });
+    await release();
+    expect(toastText(view)).toHaveLength(before);
+    expect(view.result.current.drawerT1).toBeNull();
+    pendingDeletes(client).remove(T1);
+  });
+
+  it("says nothing for a task deleted while the list was read (N-b)", async () => {
+    const { view, release } = await heldGoneMember();
+    const before = toastText(view).length;
+    client.setQueryData(queryKeys.tasks(), [{ id: T2 }]);
+    await release();
+    expect(toastText(view)).toHaveLength(before);
+  });
+
+  it("offers Retry once the deadline passes on a read that never answers (N-c)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { view } = await heldGoneMember();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+      });
+      await waitFor(() => {
+        expect(lastToast(view)?.action?.label).toBe("Retry");
+      });
+      expect(lastToast(view)?.message).toBe(
+        "A person in this change no longer exists, so it was not fully saved.",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

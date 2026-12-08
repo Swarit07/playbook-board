@@ -179,8 +179,14 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
       const pending = () => {
         const add = request.add.filter(latest);
         const remove = request.remove.filter(latest);
-        // A task waiting to be deleted needs no word either.
-        if ((add.length === 0 && remove.length === 0) || isPendingDelete(client, taskId)) {
+        // A task waiting to be deleted, or deleted since, needs no word either.
+        const tasks = client.getQueryData<{ id: string }[]>(queryKeys.tasks());
+        const deleted = tasks !== undefined && !tasks.some((task) => task.id === taskId);
+        if (
+          (add.length === 0 && remove.length === 0) ||
+          isPendingDelete(client, taskId) ||
+          deleted
+        ) {
           return null;
         }
         return { add, remove };
@@ -203,8 +209,8 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
         return;
       }
 
-      /** Says the failure; `afterRefetch` is whether the list has been read again since. */
-      const report = (afterRefetch: boolean) => {
+      /** Says the failure, with Retry only while it has something left to send. */
+      const report = () => {
         const ids = pending();
         if (!ids) return;
         // The same delta again, for the ids no later change has touched and that still exist.
@@ -220,34 +226,32 @@ export function useJoinWrites(config: JoinConfig): JoinWrites {
           }
         };
         const left = rest();
-        // Without a fresh list Retry is offered anyway: it checks again what exists when pressed.
-        const canRetry = refGone
-          ? !afterRefetch || left.add.length > 0 || left.remove.length > 0
-          : !isFinal(error);
+        // Retry checks again what exists when pressed. Past the deadline the list still holds
+        // the ids, so it is offered unless every one was changed since in this tab.
+        const canRetry = refGone ? left.add.length > 0 || left.remove.length > 0 : !isFinal(error);
         const spot = spotFor([...ids.add, ...ids.remove]);
         reportFailure(client, row ? copy.attach : copy.set, error, canRetry ? resend : null, spot);
       };
 
       if (!refGone) {
-        report(false);
+        report();
         return;
       }
       // A gone member or label: say it once the list has been read again, so Retry offers only
       // the rest. Not awaited here, so the write queue moves on; bounded by the write deadline.
       let deadline: ReturnType<typeof setTimeout> | undefined;
       void Promise.race([
+        // A read that fails settles too, and leaves the old list.
         refetched.then(
-          () => true,
-          () => false,
+          () => undefined,
+          () => undefined,
         ),
-        new Promise<boolean>((resolve) => {
-          deadline = setTimeout(() => {
-            resolve(false);
-          }, WRITE_TIMEOUT_MS);
+        new Promise<void>((resolve) => {
+          deadline = setTimeout(resolve, WRITE_TIMEOUT_MS);
         }),
-      ]).then((afterRefetch) => {
+      ]).then(() => {
         clearTimeout(deadline);
-        report(afterRefetch);
+        report();
       });
     },
     onSettled: (_data, _error, request) => {

@@ -32,6 +32,7 @@ const { MAX_PAGES, PAGE_SIZE } = await import("../../src/features/task/data/read
 const { taskMutationKey } = await import("../../src/features/board/data/mutationSupport");
 const { useTaskSaveStatus } = await import("../../src/features/board/data/useTaskSaveStatus");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+const { useSaveError } = await import("../../src/features/board/data/saveFailures");
 const { useSubtaskWrites } = await import("../../src/features/task/data/useSubtaskWrites");
 const { useCommentWrites, useFailedCommentDraft, useFailedCommentDraftCount } =
   await import("../../src/features/task/data/useCommentWrites");
@@ -339,6 +340,7 @@ function useBoard() {
     toasts: useToasts(),
     saveT1: useTaskSaveStatus(T1),
     saveT2: useTaskSaveStatus(T2),
+    drawerT1: useSaveError(T1),
     taskWrites: useIsMutating({ mutationKey: taskMutationKey }),
   };
 }
@@ -421,11 +423,11 @@ async function timeOut(run: () => void) {
 describe("subtask writes", () => {
   it("add one subtask at the end of its task, with the browser's id and never user_id", async () => {
     const view = await mountBoard();
-    let sent = false;
+    let sent = "";
     act(() => {
       sent = writes(view).add(T1, "  Check the facts  ");
     });
-    expect(sent).toBe(true);
+    expect(sent).toBe("sent");
     await waitFor(() => {
       expect(titles(view).at(-1)).toBe("Check the facts");
     });
@@ -447,12 +449,12 @@ describe("subtask writes", () => {
 
   it("refuse a title the database cannot store, sending nothing", async () => {
     const view = await mountBoard();
-    const results: boolean[] = [];
+    const results: string[] = [];
     act(() => {
       results.push(writes(view).add(T1, "Null\u0000byte"));
       results.push(writes(view).rename(T1, B, "Lone \uD800 surrogate"));
     });
-    expect(results).toEqual([false, false]);
+    expect(results).toEqual(["unsavable", "unsavable"]);
     await settled();
     expect(server.calls).toEqual([]);
     expect(view.result.current.toasts).toEqual([]);
@@ -460,14 +462,14 @@ describe("subtask writes", () => {
 
   it("refuse an add that is blank, too long or not for a task, sending nothing", async () => {
     const view = await mountBoard();
-    const results: boolean[] = [];
+    const results: string[] = [];
     act(() => {
       results.push(writes(view).add(T1, "   "));
       results.push(writes(view).add(T1, "x".repeat(201)));
       results.push(writes(view).add("not-a-task", "Fine"));
     });
-    expect(results).toEqual([false, false, false]);
-    expect(writes(view).add(T1, "😀".repeat(200))).toBe(true);
+    expect(results).toEqual(["refused", "refused", "refused"]);
+    expect(writes(view).add(T1, "😀".repeat(200))).toBe("sent");
     await settled();
     expect(server.writes()).toHaveLength(1);
   });
@@ -499,13 +501,13 @@ describe("subtask writes", () => {
 
   it("rename sends only the trimmed title for that one row; blank or too long is refused", async () => {
     const view = await mountBoard();
-    const results: boolean[] = [];
+    const results: string[] = [];
     act(() => {
       results.push(writes(view).rename(T1, B, "  Find better sources "));
       results.push(writes(view).rename(T1, C, " "));
       results.push(writes(view).rename(T1, C, "y".repeat(201)));
     });
-    expect(results).toEqual([true, false, false]);
+    expect(results).toEqual(["sent", "refused", "refused"]);
     await settled();
     expect(server.writes().map((w) => [w.values, w.filters[0]?.value])).toEqual([
       [{ title: "Find better sources" }, B],
@@ -886,7 +888,8 @@ describe("subtask write failures", () => {
     await settled();
     expect(server.writes().map((w) => w.op)).toEqual(["insert", "insert"]);
     expect(server.db.subtasks.filter((s) => s.title === "Saved anyway")).toHaveLength(1);
-    expect(view.result.current.toasts).toHaveLength(1);
+    // Retry closes its failure in the toast and the drawer alike.
+    expect(view.result.current.toasts).toHaveLength(0);
     expect(titles(view).at(-1)).toBe("Saved anyway");
   });
 
@@ -979,8 +982,10 @@ describe("subtask write failures", () => {
     act(() => {
       writes(view).remove(T1, C);
     });
+    // The second remove closes the first one's failure, toast included, and fails on its own.
     await waitFor(() => {
-      expect(view.result.current.toasts).toHaveLength(2);
+      expect(view.result.current.toasts).toHaveLength(1);
+      expect(lastToast(view)?.action?.onAction).not.toBe(firstRetry);
     });
     await settled();
     server.state.intercept = () => undefined;
@@ -995,12 +1000,12 @@ describe("subtask write failures", () => {
 
   it("toggle or rename to what the row already shows sends nothing", async () => {
     const view = await mountBoard();
-    let renamed = false;
+    let renamed = "";
     act(() => {
       writes(view).toggle(T1, A, true);
       renamed = writes(view).rename(T1, B, " Find the sources ");
     });
-    expect(renamed).toBe(true);
+    expect(renamed).toBe("sent");
     await settled();
     expect(server.calls).toEqual([]);
   });
@@ -1105,7 +1110,7 @@ describe("subtask write guards and ordering", () => {
     const retries = await failEach(view);
     pendingDeletes(client).set(T1, { phase: "sending" });
     server.calls.length = 0;
-    let added = true;
+    let added = "";
     act(() => {
       added = writes(view).add(T1, "New");
       writes(view).toggle(T1, A, false);
@@ -1115,7 +1120,7 @@ describe("subtask write guards and ordering", () => {
       for (const retry of retries) retry?.();
     });
     await settled();
-    expect(added).toBe(false);
+    expect(added).toBe("refused");
     expect(server.calls).toEqual([]);
     pendingDeletes(client).remove(T1);
   });
@@ -1127,7 +1132,7 @@ describe("subtask write guards and ordering", () => {
     client.removeQueries({ queryKey: queryKeys.subtasks() });
     const bare = renderHook(() => useSubtaskWrites(), { wrapper });
     server.calls.length = 0;
-    let added = true;
+    let added = "";
     act(() => {
       added = bare.result.current.add(T1, "New");
       bare.result.current.toggle(T1, A, false);
@@ -1136,7 +1141,7 @@ describe("subtask write guards and ordering", () => {
       for (const retry of retries) retry?.();
     });
     await settled();
-    expect(added).toBe(false);
+    expect(added).toBe("refused");
     expect(server.calls).toEqual([]);
   });
 
@@ -1578,7 +1583,7 @@ describe("comment send", () => {
   const toastsOf = (view: Drawer) => view.result.current.toasts;
   const serverBodies = () => server.db.comments.filter((c) => c.task_id === T1).map((c) => c.body);
   const send = (view: Drawer, body = BODY) => {
-    let sent = false;
+    let sent = "";
     act(() => {
       sent = view.result.current.writes.send(T1, body);
     });
@@ -1595,7 +1600,7 @@ describe("comment send", () => {
 
   it("append one comment at once and send it with the browser's id, never user_id", async () => {
     const view = await open();
-    expect(send(view, "  Looks good \n")).toBe(true);
+    expect(send(view, "  Looks good \n")).toBe("sent");
     await waitFor(() => {
       expect(bodies(view)).toEqual(["First", "Second", "Looks good"]);
     });
@@ -1624,15 +1629,15 @@ describe("comment send", () => {
     act(() => {
       results.push(view.result.current.writes.send("not-a-task", BODY));
     });
-    expect(results).toEqual([false, false, false, false]);
+    expect(results).toEqual(["refused", "refused", "refused", "refused"]);
     await settled();
     expect(server.calls).toEqual([]);
   });
 
   it("refuse a body the database cannot store, keeping no draft", async () => {
     const view = await open();
-    expect(send(view, "Null\u0000byte")).toBe(false);
-    expect(send(view, "Lone \uDC00 surrogate")).toBe(false);
+    expect(send(view, "Null\u0000byte")).toBe("unsavable");
+    expect(send(view, "Lone \uDC00 surrogate")).toBe("unsavable");
     await settled();
     expect(server.calls).toEqual([]);
     expect(view.result.current.draft).toBeNull();
@@ -1640,11 +1645,11 @@ describe("comment send", () => {
 
   it("refuse a send while the task's comments have not loaded", async () => {
     const view = renderHook(() => useCommentWrites(), { wrapper });
-    let sent = true;
+    let sent = "";
     act(() => {
       sent = view.result.current.send(T1, BODY);
     });
-    expect(sent).toBe(false);
+    expect(sent).toBe("refused");
     await settled();
     expect(server.calls).toEqual([]);
   });
@@ -1939,5 +1944,59 @@ describe("comment send", () => {
     held.resolve(undefined);
     await settled();
     expect(server.writes()).toHaveLength(1);
+  });
+});
+
+describe("subtask failures in the task's drawer", () => {
+  it("a failed toggle is said in the drawer, and its Retry there saves it once", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).toggle(T1, C, true);
+    });
+    await waitFor(() => {
+      expect(view.result.current.drawerT1?.message).toBe(
+        "Could not save the change to the subtask. Retry in a moment.",
+      );
+    });
+    await settled();
+    expect(serverRow(C)?.is_done).toBe(false);
+    act(() => {
+      view.result.current.drawerT1?.onRetry?.();
+      view.result.current.drawerT1?.onRetry?.();
+    });
+    await settled();
+    expect(server.writes()).toHaveLength(2);
+    expect(serverRow(C)?.is_done).toBe(true);
+    expect(view.result.current.drawerT1).toBeNull();
+    expect(view.result.current.toasts).toEqual([]);
+  });
+
+  it("a subtask gone on the server is said in the drawer with no Retry", async () => {
+    const view = await mountBoard();
+    server.db.subtasks = server.db.subtasks.filter((row) => row.id !== B);
+    act(() => {
+      writes(view).rename(T1, B, "Renamed");
+    });
+    await waitFor(() => {
+      expect(view.result.current.drawerT1).toEqual({ message: "This subtask no longer exists." });
+    });
+  });
+
+  it("a new write of the same subtask field closes the old failure", async () => {
+    const view = await mountBoard();
+    once(isWrite("subtasks", "update"), () => failure(503));
+    act(() => {
+      writes(view).toggle(T1, C, true);
+    });
+    await waitFor(() => {
+      expect(view.result.current.drawerT1).not.toBeNull();
+    });
+    await settled();
+    act(() => {
+      writes(view).toggle(T1, C, true);
+    });
+    await settled();
+    expect(view.result.current.drawerT1).toBeNull();
   });
 });

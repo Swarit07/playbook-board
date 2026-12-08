@@ -18,6 +18,17 @@ const LONE_SURROGATE = /\p{Cs}/u;
 /** Postgres text refuses U+0000, and its JSON input refuses a lone surrogate. */
 const storable = (text: string) => !text.includes("\u0000") && !LONE_SURROGATE.test(text);
 
+/**
+ * What a write made from typed text did: sent; refused because the text has a character that
+ * cannot be saved (the field says UNSAVABLE_TEXT and keeps the text); or refused for any other
+ * reason (empty or too long, or the list not loaded yet).
+ */
+export type TextWriteResult = "sent" | "unsavable" | "refused";
+
+/** Why typed text was refused, as a write's result. */
+export const refusalOf = (text: string): TextWriteResult =>
+  storable(text) ? "refused" : "unsavable";
+
 const trimmedText = (max: number) =>
   z
     .string()

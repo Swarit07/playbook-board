@@ -8,10 +8,12 @@ import type { Task, TaskStatus } from "../../board/data/types";
 import { LabelPicker } from "../../labels/components/LabelPicker";
 import type { Label } from "../../labels/types";
 import type { Member } from "../../team/types";
+import type { TextWriteResult } from "../data/schemas";
 import type { ActivityRow, Comment, Subtask } from "../types";
 import { Activity } from "./Activity";
 import { AssigneePicker } from "./AssigneePicker";
-import { CommentComposer, CommentList } from "./Comments";
+import { CommentComposer, CommentList, type FailedComment } from "./Comments";
+import { isLoaded, type SectionLoad } from "./sectionLoad";
 import { DescriptionField } from "./DescriptionField";
 import { DueDateField } from "./DueDateField";
 import { PriorityControl, type Priority } from "./PriorityControl";
@@ -70,7 +72,12 @@ interface TaskDrawerProps {
   peopleStatus?: "loading" | "unavailable";
   /** The task's subtasks. Without it the Subtasks section is not shown. */
   subtasks?: readonly Subtask[];
-  onSubtaskAdd?: (title: string) => void;
+  /** Whether the subtasks have loaded. */
+  subtasksLoad?: SectionLoad;
+  /** Adds one; "unsavable" keeps the text and says why at the field. */
+  onSubtaskAdd?: (title: string) => TextWriteResult | undefined;
+  /** Whether a title can be saved, checked before a rename; returns the error to show. */
+  checkSubtaskTitle?: (title: string) => string | null;
   onSubtaskToggle?: (id: string, done: boolean) => void;
   onSubtaskRename?: (id: string, title: string) => void;
   onSubtaskRemove?: (id: string) => void;
@@ -78,12 +85,16 @@ interface TaskDrawerProps {
   onSubtaskMove?: (id: string, position: number) => void;
   /** The task's comments. Without it neither the comments nor the composer are shown. */
   comments?: readonly Comment[];
-  onCommentSend?: (body: string) => void;
+  /** Whether the comments have loaded; the composer sends only once they have. */
+  commentsLoad?: SectionLoad;
+  /** Sends; "unsavable" keeps the text and says why at the field. */
+  onCommentSend?: (body: string) => TextWriteResult | undefined;
+  /** A comment that failed to send, kept with Retry and Discard at the composer. */
+  failedComment?: FailedComment | null;
   /** The task's history. Without it the Activity section is not shown. */
   activity?: readonly ActivityRow[];
-  isTimelinePending?: boolean;
-  timelineError?: string | null;
-  onTimelineRetry?: () => void;
+  /** Whether the history has loaded. */
+  activityLoad?: SectionLoad;
 }
 
 const none: readonly never[] = [];
@@ -155,17 +166,19 @@ function DrawerPanel({
   onDeleteLabel = ignore,
   peopleStatus,
   subtasks,
+  subtasksLoad,
   onSubtaskAdd = ignore,
+  checkSubtaskTitle,
   onSubtaskToggle = ignore,
   onSubtaskRename = ignore,
   onSubtaskRemove = ignore,
   onSubtaskMove = ignore,
   comments,
+  commentsLoad,
   onCommentSend = ignore,
+  failedComment = null,
   activity,
-  isTimelinePending = false,
-  timelineError = null,
-  onTimelineRetry = ignore,
+  activityLoad,
 }: Omit<TaskDrawerProps, "onClose"> & {
   task: Task;
   escapeRef: RefObject<(() => boolean) | null>;
@@ -340,6 +353,8 @@ function DrawerPanel({
             {subtasks && (
               <Subtasks
                 subtasks={subtasks}
+                {...(subtasksLoad ? { load: subtasksLoad } : {})}
+                {...(checkSubtaskTitle ? { checkTitle: checkSubtaskTitle } : {})}
                 onAdd={onSubtaskAdd}
                 onToggle={onSubtaskToggle}
                 onRename={onSubtaskRename}
@@ -347,13 +362,15 @@ function DrawerPanel({
                 onMove={onSubtaskMove}
               />
             )}
-            {comments && <CommentList comments={comments} />}
+            {comments && (
+              <CommentList comments={comments} {...(commentsLoad ? { load: commentsLoad } : {})} />
+            )}
             {activity && (
               <Activity
                 activity={activity}
-                isPending={isTimelinePending}
-                error={timelineError}
-                onRetry={onTimelineRetry}
+                isPending={activityLoad?.isPending ?? false}
+                error={activityLoad?.error ?? null}
+                onRetry={activityLoad?.onRetry ?? ignore}
               />
             )}
           </div>
@@ -363,7 +380,11 @@ function DrawerPanel({
             data-slot="composer"
             className="flex-none bg-(--drawer-header) px-4.5 pt-2.5 pb-3.5 shadow-(--composer-edge)"
           >
-            <CommentComposer onSend={onCommentSend} />
+            <CommentComposer
+              onSend={onCommentSend}
+              disabled={!isLoaded(commentsLoad)}
+              failed={failedComment}
+            />
           </div>
         )}
       </Dialog.Popup>

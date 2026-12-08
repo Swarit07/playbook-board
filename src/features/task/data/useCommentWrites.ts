@@ -6,7 +6,7 @@ import { LinkGoneError, failureToast, holdLists, releaseLists } from "../../team
 import type { Comment } from "../types";
 import { insertComment } from "./api";
 import { failedDrafts } from "./failedDrafts";
-import { newCommentSchema, type NewComment } from "./schemas";
+import { newCommentSchema, refusalOf, type NewComment, type TextWriteResult } from "./schemas";
 import { COMMENT_COPY, commentWriteKey } from "./support";
 
 /*
@@ -22,10 +22,10 @@ interface SendRequest {
 
 export interface CommentWrites {
   /**
-   * Sends a comment and shows it at once. False if the body is invalid, the task is waiting to be
-   * deleted, or its comments have not loaded.
+   * Sends a comment and shows it at once, or says why not: refused when the body is empty or too
+   * long, the task is waiting to be deleted, or its comments have not loaded.
    */
-  send: (taskId: string, body: string) => boolean;
+  send: (taskId: string, body: string) => TextWriteResult;
 }
 
 export interface FailedCommentDraft {
@@ -93,11 +93,11 @@ export function useCommentWrites(): CommentWrites {
 
   const send = useCallback(
     (taskId: string, body: string) => {
-      if (!sendable(client, taskId)) return false;
+      if (!sendable(client, taskId)) return "refused";
       const row = newCommentSchema.safeParse({ id: crypto.randomUUID(), task_id: taskId, body });
-      if (!row.success) return false;
+      if (!row.success) return refusalOf(body);
       mutate({ id: taskId, row: row.data });
-      return true;
+      return "sent";
     },
     [client, mutate],
   );

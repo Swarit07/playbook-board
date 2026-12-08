@@ -13,6 +13,8 @@ interface SubtaskRowProps {
   onHandleKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onToggle: (done: boolean) => void;
   onRename: (title: string) => void;
+  /** Whether a title can be saved; returns the error to show at the field. */
+  checkTitle?: (title: string) => string | null;
   onRemove: () => void;
 }
 
@@ -26,6 +28,7 @@ export function SubtaskRow({
   onHandleKeyDown,
   onToggle,
   onRename,
+  checkTitle,
   onRemove,
 }: SubtaskRowProps) {
   const [editing, setEditing] = useState(false);
@@ -67,6 +70,7 @@ export function SubtaskRow({
           name={subtask.title}
           max={SUBTASK_TITLE_MAX}
           onSave={onRename}
+          {...(checkTitle ? { validate: checkTitle } : {})}
           onDone={() => {
             returnFocus.current = true;
             setEditing(false);

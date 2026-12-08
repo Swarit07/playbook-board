@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissAllToasts } from "../../src/components/toast/toastStore";
 import type { Task } from "../../src/features/board/data/types";
+import { saveFailures } from "../../src/features/board/data/saveFailures";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
 import { createFakeServer, deferred, failure, ok, RAW } from "./helpers/fakeServer";
@@ -352,6 +353,23 @@ describe("the team and labels as they load", () => {
     );
     expect(screen.queryByText(/Could not load your team and labels\./)).toBeNull();
     expect(screen.getByRole("combobox", { name: "Assignees: Ada" })).toBeEnabled();
+  });
+
+  it("a notice that arrived while the drawer was closed is not shown when it opens (N-a)", async () => {
+    renderPage("/");
+    const card = await screen.findByRole("article", { name: "Write the brief" });
+    act(() => {
+      saveFailures(client).add(
+        T1,
+        ["assignees"],
+        "A person in this change no longer exists.",
+        null,
+      );
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "Write the brief" }));
+    const drawer = await screen.findByRole("dialog", { name: /Write the brief/ });
+    await frame();
+    expect(within(drawer).queryByRole("alert")).toBeNull();
   });
 
   it("the pickers say they are loading, disabled, until the lists arrive", async () => {
