@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
+import { claimPageUser } from "../../lib/requestGuard";
 import { resumeSession, type SessionAuth } from "./ensureSession";
 import { classifyLaunchFailure, type LaunchFailure } from "./launchFailure";
 
@@ -18,7 +19,10 @@ export function useGuestSession(auth: SessionAuth) {
     let current = true;
     resumeSession(auth).then(
       (session) => {
-        if (current) setState(session ? { status: "ready", session } : { status: "ended" });
+        if (!current) return;
+        // Before the board mounts, so its first request already goes out as this page's guest.
+        if (session) claimPageUser(session.user.id);
+        setState(session ? { status: "ready", session } : { status: "ended" });
       },
       (error: unknown) => {
         if (current) {

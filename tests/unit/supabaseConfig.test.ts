@@ -13,8 +13,17 @@ const clientCalls = [...vi.mocked(createClient).mock.calls];
 vi.unstubAllEnvs();
 
 describe("the Supabase client", () => {
-  it("never takes a session from the page URL", () => {
-    expect(clientCalls).toEqual([[url, key, { auth: { detectSessionInUrl: false } }]]);
+  it("never takes a session from the page URL, and sends every request through the guard", () => {
+    expect(clientCalls).toEqual([
+      [
+        url,
+        key,
+        {
+          auth: { detectSessionInUrl: false },
+          global: { fetch: expect.any(Function) as unknown },
+        },
+      ],
+    ]);
   });
 });
 

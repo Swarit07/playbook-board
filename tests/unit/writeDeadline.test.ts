@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { storedSession } from "./helpers/guestToken";
 
 /**
  * The real supabase-js client over a fetch that, like a stalled connection, never answers and
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const ID = "00000000-0000-4000-8000-00000000000a";
+const GUEST = "00000000-0000-4000-8000-0000000000e1";
 
 const stalledFetch = vi.fn(
   (_input: RequestInfo | URL, init?: RequestInit) =>
@@ -25,13 +27,18 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
 
+/** The client as the board uses it: a stored guest, claimed as the page's, so the guard sends. */
 async function load() {
+  localStorage.setItem("sb-deadline-auth-token", JSON.stringify(storedSession(GUEST)));
+  const { claimPageUser } = await import("../../src/lib/requestGuard");
+  claimPageUser(GUEST);
   const api = await import("../../src/features/board/data/api");
   const errors = await import("../../src/features/board/data/errors");
   return { ...api, ...errors };

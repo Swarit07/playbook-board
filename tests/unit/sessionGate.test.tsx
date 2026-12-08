@@ -10,7 +10,7 @@ import {
   QueryClientProvider,
   type QueryClient,
 } from "@tanstack/react-query";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +20,10 @@ import { releaseWrites } from "../../src/features/auth/endSession";
 import { ENDED_MARK, markSessionEnded } from "../../src/features/auth/sessionMark";
 import { sessionView } from "../../src/features/auth/sessionView";
 import { createQueryClient } from "../../src/lib/queryClient";
+import { guardRequests } from "../../src/lib/requestGuard";
 import { queryKeys } from "../../src/lib/queryKeys";
 import type { SupabaseConfigProblem } from "../../src/lib/supabase";
+import { guestToken } from "./helpers/guestToken";
 
 type AuthResult = { data: { session: Session | null }; error: AuthError | null };
 
@@ -474,6 +476,115 @@ describe("SessionGate after a guest ends a session", () => {
     });
 
     expect(screen.getByRole("alert")).toHaveTextContent("Guest session ended");
+  });
+});
+
+describe("SessionGate when the request guard refuses", () => {
+  const ORIGIN = "https://ref.supabase.co";
+  const guestTwo = { ...session, user: { id: "guest-2" } } as Session;
+
+  async function liveBoard() {
+    const auth = makeAuth();
+    auth.getSession.mockResolvedValue(ok(session));
+    withClient(auth);
+    renderGate();
+    expect(await screen.findByText("Board ready")).toBeInTheDocument();
+    return auth;
+  }
+
+  /** A data request as `user` (or with the publishable key alone), through the real guard. */
+  const request = (user: string | null) =>
+    act(async () => {
+      const authorization = `Bearer ${user ? guestToken(user) : "sb_publishable_test"}`;
+      return guardRequests(ORIGIN)(`${ORIGIN}/rest/v1/tasks`, {
+        headers: { Authorization: authorization },
+      });
+    });
+
+  /** A write that is sending, whose failure would roll back and show a toast with Retry. */
+  function sendingWrite() {
+    let fail!: (error: Error) => void;
+    new MutationObserver(client, {
+      mutationKey: [...taskMutationKey, "sending"],
+      mutationFn: () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      onError: () => {
+        client.setQueryData(queryKeys.tasks(), [{ id: "task", title: "old board" }]);
+        showToast({ tone: "error", message: "Could not save the change." });
+      },
+    })
+      .mutate()
+      .catch(() => undefined);
+    return (error: Error) => {
+      fail(error);
+    };
+  }
+
+  it("leaves for another guest's request, before the refused write's own steps can run", async () => {
+    await liveBoard();
+    const toasts = renderHook(() => useToasts()).result;
+    const failWrite = sendingWrite();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    const response = await request("guest-2");
+    await act(async () => {
+      failWrite(new Error("refused"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(response.status).toBe(401);
+    const card = screen.getByRole("alert");
+    expect(card).toHaveTextContent("Guest session changed");
+    expect(card).toHaveTextContent("Changes still saving in this tab may not have been saved.");
+    expect(toasts.current).toEqual([]);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+  });
+
+  it("leaves as ended for a request with no guest once the mark is there", async () => {
+    await liveBoard();
+    markSessionEnded();
+
+    await request(null);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Guest session ended");
+  });
+
+  it("keeps the board for a request with no guest when nothing was ended", async () => {
+    await liveBoard();
+
+    const response = await request(null);
+
+    expect(response.status).toBe(401);
+    expect(screen.getByText("Board ready")).toBeInTheDocument();
+  });
+
+  it("sends its own guest's requests and stays", async () => {
+    const network = vi.fn(() => Promise.resolve(new Response("[]")));
+    vi.stubGlobal("fetch", network);
+    await liveBoard();
+
+    await request("guest-1");
+
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Board ready")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the changed card, mounting nothing, when the page already showed another guest", async () => {
+    // The page's guest is claimed once per document: guest-1, by this file's first board.
+    const first = await liveBoard();
+    expect(first.getSession).toHaveBeenCalled();
+    cleanup();
+    const auth = makeAuth();
+    auth.getSession.mockResolvedValue(ok(guestTwo));
+    withClient(auth);
+
+    renderGate();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Guest session changed");
+    expect(screen.queryByText("Board ready")).not.toBeInTheDocument();
   });
 });
 
