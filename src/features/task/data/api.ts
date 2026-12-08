@@ -9,7 +9,7 @@ import {
   UNIQUE_VIOLATION,
 } from "../../team/data/writeSupport";
 import type { ActivityRow, Comment, Subtask } from "../types";
-import type { PositionUpdate } from "./planMove";
+import type { Placed, PositionUpdate } from "./planMove";
 import type { NewComment, NewSubtask, SubtaskPatch } from "./schemas";
 
 const SUBTASK_COLUMNS = "id, task_id, user_id, title, is_done, position, created_at";
@@ -116,6 +116,43 @@ export const insertComment = (row: NewComment) =>
     (signal) => boardClient().from("comments").insert(row).select("id").abortSignal(signal),
     (signal) => boardClient().from("comments").select("id").eq("id", row.id).abortSignal(signal),
   );
+
+/**
+ * One subtask's columns as saved now, for a Retry's check; null when it, or its task, is gone.
+ * Only ids and column names go into the request.
+ */
+export async function readSubtask(
+  taskId: string,
+  id: string,
+): Promise<Pick<Subtask, "title" | "is_done" | "position"> | null> {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("subtasks")
+      .select("title, is_done, position")
+      .eq("id", id)
+      .eq("task_id", taskId)
+      .abortSignal(signal),
+  );
+  assertOk(response);
+  return response.data?.[0] ?? null;
+}
+
+/**
+ * Where each of one task's subtasks sits, as saved now, for a move Retry's check. Read in pages
+ * like every list; only ids and column names go into the requests.
+ */
+export function readSubtaskPlaces(taskId: string): Promise<Placed[]> {
+  return readAll<Placed, string>((after, first, pageSignal) => {
+    const query = boardClient()
+      .from("subtasks")
+      .select("id, position, created_at", countFirst(first))
+      .eq("task_id", taskId);
+    return (after === null ? query : query.gt("id", after))
+      .order("id")
+      .limit(PAGE_SIZE)
+      .abortSignal(pageSignal);
+  }, byId);
+}
 
 /** Sets one column of one subtask. No row back means the subtask, or its task, is gone. */
 export async function updateSubtask(taskId: string, id: string, patch: SubtaskPatch) {

@@ -14,6 +14,7 @@ import {
   fetchLabels,
   fetchTaskLabels,
   insertLabel,
+  readLabel,
   updateLabel,
   upsertTaskLabels,
 } from "./api";
@@ -50,7 +51,7 @@ const LABELS: NamedRowConfig = {
     recolor: { failed: "Could not change the label's color.", gone: GONE },
     remove: { failed: "Could not delete the label.", gone: GONE },
   },
-  api: { insert: insertLabel, update: updateLabel, remove: deleteLabel },
+  api: { insert: insertLabel, update: updateLabel, remove: deleteLabel, read: readLabel },
 };
 
 /**

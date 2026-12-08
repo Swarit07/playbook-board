@@ -10,17 +10,30 @@ import {
   isFinal,
   isLatest,
   nextAttempt,
+  releaseLists,
   reportFailure,
 } from "../../team/data/writeSupport";
-import { saveFailures } from "../../board/data/saveFailures";
+import { CHANGED_ELSEWHERE, retryAfterCheck } from "../../board/data/retryCheck";
+import { reportSaveFailure, saveFailures } from "../../board/data/saveFailures";
 import type { Subtask } from "../types";
-import { deleteSubtask, insertSubtask, updateSubtask, updateSubtaskPositions } from "./api";
 import {
+  deleteSubtask,
+  insertSubtask,
+  readSubtask,
+  readSubtaskPlaces,
+  updateSubtask,
+  updateSubtaskPositions,
+} from "./api";
+import {
+  orderOf,
   placeOf,
   planSubtaskMove,
   positionAtPlace,
+  savedPlace,
   type Place,
+  type Placed,
   type PositionUpdate,
+  type Spot,
 } from "./planMove";
 import {
   newSubtaskSchema,
@@ -91,6 +104,8 @@ interface MoveRequest {
   before: Record<string, number>;
   /** Where the move put the row, so a Retry can put it there again in the list as it is then. */
   place: Place | null;
+  /** The row's spot before and after the move, for a Retry's check. */
+  spots: { from: Spot; to: Spot };
 }
 
 export interface SubtaskWrites {
@@ -166,6 +181,7 @@ const moveRequest = (id: string, subtaskId: string, position: number): MoveReque
   attempts: {},
   before: {},
   place: null,
+  spots: { from: { position: null, order: [] }, to: { position: null, order: [] } },
 });
 
 /**
@@ -270,12 +286,42 @@ export function useSubtaskWrites(): SubtaskWrites {
       if (!latest()) return;
       if (before) setField(client, subtaskId, before);
       if (isPendingDelete(client, taskId)) return;
+      const key = fieldKey(subtaskId, edit.field);
+      const { field } = edit;
+      // Reads the row first, and sends again only if it still holds the value this edit was
+      // made from (see retryCheck.ts).
       const retry = () => {
-        if (latest() && shownRow(taskId, subtaskId)) {
-          mutateEdit(editRequest(taskId, subtaskId, edit));
-        }
+        if (!latest() || !shownRow(taskId, subtaskId)) return;
+        void retryAfterCheck<Edit["field"]>({
+          read: () => readSubtask(taskId, subtaskId),
+          fields: [field],
+          from: before ? { [field]: before.value } : {},
+          to: { [field]: edit.value },
+          send: () => {
+            if (latest() && shownRow(taskId, subtaskId)) {
+              mutateEdit(editRequest(taskId, subtaskId, edit));
+            }
+          },
+          show: (server) => {
+            if (latest()) setField(client, subtaskId, { field, value: server[field] } as Edit);
+          },
+          changed: () => {
+            reportSaveFailure(client, {
+              message: CHANGED_ELSEWHERE,
+              retry: null,
+              spot: { taskId, fields: [key] },
+            });
+          },
+          gone: () => {
+            drop(client, subtaskId);
+            report(SUBTASK_COPY.edit, new RowMissingError(), null, taskId, key);
+          },
+          failed: (readError) => {
+            report(SUBTASK_COPY.edit, readError, retry, taskId, key);
+          },
+        });
       };
-      report(SUBTASK_COPY.edit, error, retry, taskId, fieldKey(subtaskId, edit.field));
+      report(SUBTASK_COPY.edit, error, retry, taskId, key);
     },
     onSettled: (_data, _error, { id }) => {
       settleSubtaskWrite(client, id);
@@ -318,6 +364,10 @@ export function useSubtaskWrites(): SubtaskWrites {
       edited(taskId, [fieldKey(subtaskId, "position")]);
       await holdLists(client, [listKey]);
       const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
+      request.spots.from = {
+        position: rows.find((row) => row.id === subtaskId)?.position ?? null,
+        order: orderOf(rows),
+      };
       request.plan = planSubtaskMove(rows, subtaskId, position);
       // Every row is numbered here, after the await, with the plan: continuations run in the order
       // of the calls, so a re-space and a later move of one of its rows keep the order they were
@@ -330,6 +380,10 @@ export function useSubtaskWrites(): SubtaskWrites {
       setPositions(client, request.plan);
       const placed = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
       request.place = placeOf(placed, subtaskId);
+      request.spots.to = {
+        position: placed.find((row) => row.id === subtaskId)?.position ?? null,
+        order: orderOf(placed),
+      };
     },
     onError: (error, request) => {
       const { id: taskId, subtaskId, position, plan, attempts, before, place } = request;
@@ -354,15 +408,54 @@ export function useSubtaskWrites(): SubtaskWrites {
         return;
       }
       if (!latest(subtaskId)) return;
+      const key = fieldKey(subtaskId, "position");
+      const { spots } = request;
+      // Reads where the row is saved now first, and moves it again only if it is still where it
+      // was before this move: at the same number, or between the same neighbours after a re-space
+      // elsewhere (see retryCheck.ts and savedPlace).
       const retry = () => {
         if (!latest(subtaskId) || !shownRow(taskId, subtaskId)) return;
-        // The numbers may have changed since (another tab re-spaced the list): place the row as
-        // the person did, among the rows as they are now.
-        const rows = (rowsOf(client) ?? []).filter((row) => row.task_id === taskId);
-        const again = place ? positionAtPlace(rows, subtaskId, place) : position;
-        mutateMove(moveRequest(taskId, subtaskId, again));
+        let saved: Placed[] = [];
+        void retryAfterCheck<"place">({
+          read: async () => {
+            saved = await readSubtaskPlaces(taskId);
+            return saved.some((row) => row.id === subtaskId)
+              ? { place: savedPlace(saved, subtaskId, spots.from, spots.to) }
+              : null;
+          },
+          fields: ["place"],
+          from: { place: "from" },
+          to: { place: "to" },
+          send: () => {
+            if (!latest(subtaskId) || !shownRow(taskId, subtaskId)) return;
+            // The numbers may have changed since (another tab re-spaced the list): place the row
+            // as the person did, among the rows as just read.
+            const again = place ? positionAtPlace(saved, subtaskId, place) : position;
+            mutateMove(moveRequest(taskId, subtaskId, again));
+          },
+          // The list as saved now, read again once no other write holds it.
+          show: () => {
+            void holdLists(client, [listKey]).then(() => {
+              releaseLists(client, [listKey]);
+            });
+          },
+          changed: () => {
+            reportSaveFailure(client, {
+              message: CHANGED_ELSEWHERE,
+              retry: null,
+              spot: { taskId, fields: [key] },
+            });
+          },
+          gone: () => {
+            drop(client, subtaskId);
+            report(SUBTASK_COPY.move, new RowMissingError(), null, taskId, key);
+          },
+          failed: (readError) => {
+            report(SUBTASK_COPY.move, readError, retry, taskId, key);
+          },
+        });
       };
-      report(SUBTASK_COPY.move, error, retry, taskId, fieldKey(subtaskId, "position"));
+      report(SUBTASK_COPY.move, error, retry, taskId, key);
     },
     onSettled: (_data, _error, { id }) => {
       settleSubtaskWrite(client, id);

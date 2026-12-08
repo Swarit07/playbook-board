@@ -1,0 +1,74 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+
+const TITLE = "Draft release notes";
+const OURS = "Release notes, second pass";
+const THEIRS = "Release notes for the launch";
+
+const board = (page: Page) => page.getByRole("region", { name: "Board" });
+const cardTitle = (page: Page, title: string) =>
+  board(page)
+    .getByRole("article", { name: title })
+    .getByRole("button", { name: title, exact: true });
+const drawer = (page: Page) => page.getByRole("dialog");
+const titleField = (page: Page) => drawer(page).getByRole("textbox", { name: "Title" });
+
+async function rename(page: Page, title: string) {
+  await titleField(page).fill(title);
+  await page.keyboard.press("Enter");
+}
+
+test.beforeEach(({ tasks }) => {
+  tasks.seed([{ title: TITLE, status: "todo", position: 1000 }]);
+});
+
+test("a Retry after another tab changed the title keeps their title and says so", async ({
+  page,
+  context,
+  tasks,
+}) => {
+  await page.goto("/");
+  await cardTitle(page, TITLE).click();
+  tasks.failNextWrite();
+  await rename(page, OURS);
+  const alert = drawer(page).getByRole("alert");
+  await expect(alert).toHaveText(/Could not save the change\. Retry in a moment\./);
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await cardTitle(other, TITLE).click();
+  await rename(other, THEIRS);
+  await expect.poll(() => tasks.rows[0]?.title).toBe(THEIRS);
+  const writes = tasks.writes.length;
+
+  const urls: string[] = [];
+  page.on("request", (request) => urls.push(request.url()));
+  await alert.getByRole("button", { name: "Retry" }).click();
+
+  await expect(alert).toHaveText("This was changed elsewhere, so your change was not saved.");
+  await expect(alert.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(titleField(page)).toHaveValue(THEIRS);
+  expect(tasks.rows[0]?.title).toBe(THEIRS);
+  expect(tasks.writes.slice(writes)).toEqual([]);
+  // One read, by id: nothing typed in the field goes into a URL.
+  expect(urls.filter((url) => url.includes("/rest/v1/tasks"))).toHaveLength(1);
+  for (const url of urls) {
+    expect(decodeURIComponent(url)).not.toContain("second pass");
+    expect(decodeURIComponent(url)).not.toContain("launch");
+  }
+});
+
+test("a Retry with nothing changed elsewhere saves the title", async ({ page, tasks }) => {
+  await page.goto("/");
+  await cardTitle(page, TITLE).click();
+  tasks.failNextWrite();
+  await rename(page, OURS);
+  const alert = drawer(page).getByRole("alert");
+  await expect(alert).toHaveText(/Could not save the change\. Retry in a moment\./);
+
+  await alert.getByRole("button", { name: "Retry" }).click();
+
+  await expect.poll(() => tasks.rows[0]?.title).toBe(OURS);
+  await expect(alert).toBeHidden();
+  await expect(titleField(page)).toHaveValue(OURS);
+});

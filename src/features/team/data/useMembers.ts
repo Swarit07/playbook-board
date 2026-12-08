@@ -6,6 +6,7 @@ import {
   fetchMembers,
   fetchTaskAssignees,
   insertMember,
+  readMember,
   updateMember,
   upsertTaskAssignees,
 } from "./api";
@@ -51,7 +52,7 @@ const MEMBERS: NamedRowConfig = {
     },
     remove: { failed: "Could not remove the person.", gone: "This person no longer exists." },
   },
-  api: { insert: insertMember, update: updateMember, remove: deleteMember },
+  api: { insert: insertMember, update: updateMember, remove: deleteMember, read: readMember },
 };
 
 /** Add, rename and remove team members. Removing one also takes them off every task. */

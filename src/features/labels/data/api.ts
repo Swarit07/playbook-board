@@ -82,6 +82,15 @@ export async function insertLabel(row: NewNamedRow): Promise<void> {
   if ((existing.data ?? []).length === 0) throw new NameTakenError();
 }
 
+/** A label's name and color as saved now, for a Retry's check; null when the label is gone. */
+export async function readLabel(id: string): Promise<{ name: string; color: string } | null> {
+  const response = await withDeadline((signal) =>
+    boardClient().from("labels").select("name, color").eq("id", id).abortSignal(signal),
+  );
+  assertOk(response);
+  return response.data?.[0] ?? null;
+}
+
 /** Renames or recolors a label. A unique violation is a taken name; no row back, a gone label. */
 export async function updateLabel(id: string, patch: NamedRowPatch): Promise<void> {
   const response = await withDeadline((signal) =>

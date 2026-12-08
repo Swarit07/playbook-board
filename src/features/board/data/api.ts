@@ -106,6 +106,24 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
 }
 
 /**
+ * The fields the drawer edits, as saved now, for a Retry's check; null when the task is gone for
+ * this guest. Only the id and the column names go into the request.
+ */
+export async function readTaskFields(
+  id: string,
+): Promise<Pick<Task, "title" | "priority" | "due_date" | "description"> | null> {
+  const response = await withDeadline((signal) =>
+    boardClient()
+      .from("tasks")
+      .select("title, priority, due_date, description")
+      .eq("id", id)
+      .abortSignal(signal),
+  );
+  assertOk(response);
+  return response.data?.[0] ?? null;
+}
+
+/**
  * Deletes one task. No row back means it was already gone for this guest, which is the outcome
  * a delete wants, so it counts as done.
  */

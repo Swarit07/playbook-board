@@ -2,11 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { queryKeys } from "../../../lib/queryKeys";
 import { UNSAVABLE_TEXT, type TextWriteResult } from "../../../lib/storable";
-import { updateTask } from "./api";
+import { readTaskFields, updateTask } from "./api";
 import { TaskMissingError } from "./errors";
 import { isPendingDelete, noteUnsavedWhileHidden } from "./pendingDeletes";
-import { saveFailures } from "./saveFailures";
+import { reportSaveFailure, saveFailures } from "./saveFailures";
 import { invalidateAfter, rollBack, taskMutationKey, writeOptimistically } from "./mutationSupport";
+import { CHANGED_ELSEWHERE, retryAfterCheck } from "./retryCheck";
 import { updateTaskInputSchema, type TaskPatch, type UpdateTaskInput } from "./schemas";
 import type { Task } from "./types";
 
@@ -86,13 +87,41 @@ export function useUpdateTask(): (input: UpdateTaskInput) => TextWriteResult {
         task.id === id ? { ...task, ...pick(previous, current) } : task,
       );
       const missing = error instanceof TaskMissingError;
-      const retry = () => {
-        const still = current.filter(
-          (field) => editCounts.get(countKey(id, field)) === attempts[field],
-        );
-        if (still.length > 0) mutate(attempt(id, pick(patch, still)));
-      };
       const spot = { taskId: id, fields: current };
+      const isStill = (field: Field) => editCounts.get(countKey(id, field)) === attempts[field];
+      // Reads the task first, and sends again only the fields the server still holds as they
+      // were when this edit was made (see retryCheck.ts).
+      const retry = () => {
+        const still = current.filter(isStill);
+        if (still.length === 0) return;
+        void retryAfterCheck<Field>({
+          read: () => readTaskFields(id),
+          fields: still,
+          from: previous,
+          to: patch,
+          send: (fields) => {
+            const now = fields.filter(isStill);
+            if (now.length > 0) mutate(attempt(id, pick(patch, now)));
+          },
+          show: (server, fields) => {
+            const now = fields.filter(isStill);
+            if (now.length === 0) return;
+            client.setQueryData<Task[]>(queryKeys.tasks(), (rows) =>
+              rows?.map((task) => (task.id === id ? { ...task, ...pick(server, now) } : task)),
+            );
+          },
+          changed: () => {
+            reportSaveFailure(client, { message: CHANGED_ELSEWHERE, retry: null, spot });
+          },
+          gone: () => {
+            rollBack(client, undefined, new TaskMissingError(), "save", null, spot);
+            void client.invalidateQueries({ queryKey: queryKeys.tasks() });
+          },
+          failed: (readError) => {
+            rollBack(client, undefined, readError, "save", retry, spot);
+          },
+        });
+      };
       if (missing) {
         rollBack(client, { previous: restored }, error, "save", null, spot);
         request.refetched = true;

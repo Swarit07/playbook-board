@@ -153,7 +153,13 @@ beforeEach(() => {
   signals.length = 0;
   handlers.select.mockReset().mockResolvedValue(ok([]));
   handlers.insert.mockReset();
-  handlers.lookup.mockReset().mockImplementation((_columns, id) => Promise.resolve(ok([{ id }])));
+  // A read by id answers with the row as the board last read it: what the server holds after a
+  // failed write has been rolled back.
+  handlers.lookup
+    .mockReset()
+    .mockImplementation((_columns, id) =>
+      Promise.resolve(ok([cached()?.find((task) => task.id === id) ?? { id }])),
+    );
   handlers.update
     .mockReset()
     .mockImplementation((_values, id, returning) => Promise.resolve(updated(id, returning)));

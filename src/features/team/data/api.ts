@@ -86,6 +86,15 @@ export async function insertMember(row: NewNamedRow): Promise<void> {
   if ((existing.data ?? []).length === 0) throw new RowMissingError();
 }
 
+/** A member's name and color as saved now, for a Retry's check; null when the member is gone. */
+export async function readMember(id: string): Promise<{ name: string; color: string } | null> {
+  const response = await withDeadline((signal) =>
+    boardClient().from("team_members").select("name, color").eq("id", id).abortSignal(signal),
+  );
+  assertOk(response);
+  return response.data?.[0] ?? null;
+}
+
 /** Renames a member. No row back means the member is gone for this guest. */
 export async function updateMember(id: string, patch: NamedRowPatch): Promise<void> {
   const response = await withDeadline((signal) =>

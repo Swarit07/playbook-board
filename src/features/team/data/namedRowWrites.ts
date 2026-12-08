@@ -24,6 +24,8 @@ import {
   type JoinRow,
   type WriteCopy,
 } from "./writeSupport";
+import { CHANGED_ELSEWHERE, retryAfterCheck } from "../../board/data/retryCheck";
+import { reportSaveFailure } from "../../board/data/saveFailures";
 
 /** A member or a label: the same columns. */
 export type NamedRow = Member;
@@ -44,6 +46,8 @@ export interface NamedRowConfig {
     insert: (row: NewNamedRow) => Promise<void>;
     update: (id: string, patch: NamedRowPatch) => Promise<void>;
     remove: (id: string) => Promise<void>;
+    /** The row's name and color as saved now, or null when it is gone, for a Retry's check. */
+    read: (id: string) => Promise<{ name: string; color: string } | null>;
   };
 }
 
@@ -184,11 +188,47 @@ export function useNamedRowWrites(config: NamedRowConfig): NamedRowWrites {
       client.setQueryData<NamedRow[]>(listKey, (rows) =>
         rows?.map((row) => (row.id === rowId ? { ...row, ...pick(previous, current) } : row)),
       );
+      const isStill = (field: Field) =>
+        isLatest(editKey(kind, rowId, field), attempts[field] ?? -1);
+      // Reads the row first, and sends again only the fields it still holds as they were when
+      // this edit was made (see retryCheck.ts).
       const retry = () => {
-        const still = current.filter((field) =>
-          isLatest(editKey(kind, rowId, field), attempts[field] ?? -1),
-        );
-        if (still.length > 0) mutateEdit(editRequest(rowId, pick(patch, still), taskId));
+        const still = current.filter(isStill);
+        if (still.length === 0) return;
+        void retryAfterCheck<Field, Partial<Record<Field, string>>>({
+          read: () => config.api.read(rowId),
+          fields: still,
+          from: previous,
+          to: patch,
+          send: (fields) => {
+            const now = fields.filter(isStill);
+            if (now.length > 0) mutateEdit(editRequest(rowId, pick(patch, now), taskId));
+          },
+          show: (server, fields) => {
+            const now = fields.filter(isStill);
+            if (now.length === 0) return;
+            client.setQueryData<NamedRow[]>(listKey, (rows) =>
+              rows?.map((row) => (row.id === rowId ? { ...row, ...pick(server, now) } : row)),
+            );
+          },
+          changed: () => {
+            reportSaveFailure(client, {
+              message: CHANGED_ELSEWHERE,
+              retry: null,
+              ...(spot ? { spot } : {}),
+            });
+          },
+          gone: () => {
+            dropRow(client, listKey, rowId);
+            client.setQueryData<JoinRow[]>(joinKey, (rows) =>
+              rows?.filter((r) => r.refId !== rowId),
+            );
+            reportFailure(client, which, new RowMissingError(), null, spot);
+          },
+          failed: (readError) => {
+            reportFailure(client, which, readError, retry, spot);
+          },
+        });
       };
       reportFailure(client, which, error, isFinal(error) ? null : retry, spot);
     },
