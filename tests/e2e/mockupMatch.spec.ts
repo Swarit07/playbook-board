@@ -231,3 +231,29 @@ test.describe("the task drawer", () => {
     expect(await styleOf(row, "column-gap")).toBe("10px");
   });
 });
+
+test.describe("Insights", () => {
+  test("names the board over its title, and says when the tasks are samples", async ({
+    page,
+    tasks,
+  }) => {
+    await page.goto("/insights");
+    const eyebrow = page.getByRole("main").getByText(/^My board/);
+    await expect(eyebrow).toHaveText("My board");
+    expect(await styleOf(eyebrow, "font-size")).toBe("13px");
+
+    tasks.rows.length = 0;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Load sample board" }).click();
+    await expect(page.getByRole("banner").getByText("Demo data", { exact: true })).toBeVisible();
+    // A phone keeps the navigation in a drawer.
+    const opener = page.getByRole("button", { name: "Open navigation" });
+    if (await opener.isVisible()) await opener.click();
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Insights" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1, name: "Insights" })).toBeVisible();
+    await expect(page.getByRole("main").getByText(/^My board/)).toHaveText("My board · demo data");
+  });
+});

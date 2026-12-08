@@ -5,9 +5,11 @@ import { OfflineBanner } from "../../components/OfflineBanner";
 import { todayLocal } from "../../lib/dates";
 import { supabase } from "../../lib/supabase";
 import { BoardLoadErrorCard } from "../board/BoardLoadErrorCard";
+import { BOARD_NAME } from "../../app/boardName";
 import { useBoardPeople } from "../board/boardPeople";
 import { BoardSkeleton } from "../board/components/BoardSkeleton";
 import { taskMutationKey } from "../board/data/mutationSupport";
+import { useDemoTaskIds } from "../board/demoTasks";
 import { usePendingDeletes } from "../board/data/pendingDeletes";
 import { useTasks } from "../board/data/useTasks";
 import { useOnline } from "../board/useOnline";
@@ -69,6 +71,8 @@ export function InsightsPage() {
   // Every row the server gave carries the guest's id; an optimistic row has none yet.
   const guestId = tasks.find((task) => task.user_id !== "")?.user_id ?? null;
   // With no task yet there is no guest id: the order cannot be saved or read until one exists.
+  const demoIds = useDemoTaskIds(guestId);
+  const showDemo = demoIds.some((id) => tasks.some((task) => task.id === id));
   const storageKey = guestId ? `playbook:insights-order:${guestId}` : null;
 
   const session = useMemo<SessionInfo>(
@@ -94,7 +98,12 @@ export function InsightsPage() {
   return (
     <>
       <title>Insights · Playbook</title>
-      <h1 className="m-0 text-page-title font-(--weight-semibold)">Insights</h1>
+      <div className="flex flex-col gap-1.5">
+        <p className="m-0 text-control text-fg-2">
+          {showDemo ? `${BOARD_NAME} · demo data` : BOARD_NAME}
+        </p>
+        <h1 className="m-0 text-page-title font-(--weight-semibold)">Insights</h1>
+      </div>
       {online ? null : <OfflineBanner />}
       <section
         aria-label="Insights"
