@@ -9,7 +9,12 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissAllToasts, showToast, useToasts } from "../../src/components/toast/toastStore";
-import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
+import {
+  invalidateAfter,
+  taskMutationKey,
+  writeOptimistically,
+} from "../../src/features/board/data/mutationSupport";
+import { holdLists, releaseLists } from "../../src/features/team/data/writeSupport";
 import { createQueryClient } from "../../src/lib/queryClient";
 import { queryKeys } from "../../src/lib/queryKeys";
 
@@ -310,6 +315,7 @@ describe("stopWrites", () => {
   it("lets a write still sending end quietly, even when its hook hands its steps over again", async () => {
     let fail!: (error: Error) => void;
     const steps = vi.fn();
+    const settled = vi.fn();
     const options = {
       mutationKey: [...taskMutationKey, "sending"],
       mutationFn: () =>
@@ -322,7 +328,7 @@ describe("stopWrites", () => {
         client.setQueryData(queryKeys.tasks(), [{ id: TASK, title: CONTENT }]);
         showToast({ tone: "error", message: "Could not save the change." });
       },
-      onSettled: steps,
+      onSettled: settled,
     };
     const observer = new MutationObserver(client, options);
     observer.mutate(undefined).catch(() => undefined);
@@ -336,8 +342,52 @@ describe("stopWrites", () => {
     await flush();
 
     expect(steps).not.toHaveBeenCalled();
+    // It still settles, so it releases what it held.
+    expect(settled).toHaveBeenCalledTimes(1);
     expect(client.getQueryData(queryKeys.tasks())).toBeUndefined();
     expect(shown.current).toEqual([]);
     expect(client.isMutating()).toBe(0);
+  });
+
+  it("after a failed end with a write in flight, later writes refetch as on a clean client", async () => {
+    const held = deferred<unknown>();
+    /** A write shaped like the app's: it holds the lists it touches and counts itself in flight. */
+    const write = (answer: () => Promise<unknown>) => {
+      const observer = new MutationObserver(client, {
+        mutationKey: [...taskMutationKey, "shaped"],
+        mutationFn: answer,
+        onMutate: async () => {
+          await holdLists(client, [queryKeys.members()]);
+          return writeOptimistically(client, (tasks) => tasks);
+        },
+        onSettled: () => {
+          releaseLists(client, [queryKeys.members()]);
+          invalidateAfter(client, TASK);
+        },
+      });
+      return observer.mutate(undefined).catch(() => undefined);
+    };
+    const freshLists = () => {
+      client.setQueryData(queryKeys.tasks(), []);
+      client.setQueryData(queryKeys.members(), []);
+    };
+    const invalidated = () => [
+      client.getQueryState(queryKeys.tasks())?.isInvalidated,
+      client.getQueryState(queryKeys.members())?.isInvalidated,
+    ];
+    freshLists();
+    const inFlight = write(() => held.promise);
+    await flush();
+    const auth = makeAuth(() =>
+      Promise.resolve({ error: new AuthRetryableFetchError("raw server message", 0) }),
+    );
+    expect((await act(() => endGuestSession(client, auth, vi.fn()))).ended).toBe(false);
+    held.resolve(null);
+    await inFlight;
+    freshLists();
+
+    await write(() => Promise.resolve(null));
+
+    expect(invalidated()).toEqual([true, true]);
   });
 });

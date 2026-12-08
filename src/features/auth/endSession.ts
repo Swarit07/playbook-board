@@ -55,19 +55,23 @@ export function releaseWrites(): void {
 
 type Write = ReturnType<MutationCache["getAll"]>[number];
 
-/** The steps a write runs around its request: the optimistic change, rollback, toasts, refetch. */
+/**
+ * The steps of a write that change what the board shows: the optimistic change, the result, the
+ * rollback, toasts and Retry. `onSettled` stays: it only releases the write's holds on the lists
+ * and its in-flight count, and refetches. Without it those counts would stay up, and after a failed
+ * end every later write would skip its refetch.
+ */
 const NO_STEPS = {
   onMutate: undefined,
   onSuccess: undefined,
   onError: undefined,
-  onSettled: undefined,
 };
 
 /**
- * Takes a write's own steps away for good, so it ends touching nothing: no rollback into a
- * cleared cache, no failure kept, no toast with Retry. The hook that started the write hands its
- * options over again after each render while the write is pending; those come in without the
- * steps as well.
+ * Takes a write's own steps away for good, so it ends touching nothing on screen: no rollback
+ * into a cleared cache, no failure kept, no toast with Retry. It still settles, releasing what it
+ * held. The hook that started the write hands its options over again after each render while the
+ * write is pending; those come in without the steps as well.
  */
 function quiet(write: Write): void {
   const set = write.setOptions.bind(write);
@@ -84,7 +88,8 @@ function quiet(write: Write): void {
  * its start after this, even one that was between its first steps when the cache was cleared. So
  * none of them can run later, under this guest or the next. A request already on the wire
  * finishes with the token it was sent with, and quietly: whatever it answers changes nothing
- * here. Returns whether anything unsaved was dropped.
+ * on screen, though it still releases its holds and refetches when it settles. Returns whether
+ * anything unsaved was dropped.
  */
 export function stopWrites(client: QueryClient): boolean {
   holdWrites();
