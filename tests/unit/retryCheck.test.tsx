@@ -309,6 +309,28 @@ describe("a task field's Retry reads the task first", () => {
     },
   );
 
+  it("sends only the new edit when the field was edited again while the read was out", async () => {
+    const view = await render();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    // The server still holds "Plan", so the read finds the field as the change was made from.
+    await failThenRetry(view, "tasks", rename(view), () => {
+      server.state.intercept = (call) =>
+        call.table === "tasks" && call.op === "select" ? held.then(() => undefined) : undefined;
+    });
+    act(() => {
+      view.result.current.update({ id: TASK, patch: { title: "Newer" } });
+    });
+    release();
+    await settled();
+
+    expect(updates(server.calls, "tasks").map((call) => call.values)).toEqual([{ title: "Newer" }]);
+    expect(taskRow().title).toBe("Newer");
+  });
+
   it("says the task no longer exists when it was deleted elsewhere", async () => {
     const view = await render();
 
@@ -497,6 +519,7 @@ describe.each([
     table: "team_members",
     id: MEMBER,
     rename: (view: View) => view.result.current.memberWrites.rename(MEMBER, "Renamed"),
+    renameTo: (view: View, name: string) => view.result.current.memberWrites.rename(MEMBER, name),
     shown: () =>
       client.getQueryData<{ id: string; name: string }[]>(queryKeys.members())?.[0]?.name,
     gone: "This person no longer exists.",
@@ -506,12 +529,39 @@ describe.each([
     table: "labels",
     id: LABEL,
     rename: (view: View) => view.result.current.labelWrites.rename(LABEL, "Renamed"),
+    renameTo: (view: View, name: string) => view.result.current.labelWrites.rename(LABEL, name),
     shown: () => client.getQueryData<{ id: string; name: string }[]>(queryKeys.labels())?.[0]?.name,
     gone: "This label no longer exists.",
   },
-])("a $kind rename's Retry reads the row first", ({ table, id, rename, shown, gone }) => {
+])("a $kind rename's Retry reads the row first", ({ table, id, rename, renameTo, shown, gone }) => {
   const row = () =>
     (server.db[table as "labels"] as unknown as Record<string, unknown>[]).find((r) => r.id === id);
+
+  it("sends only the new name when it was renamed again while the read was out", async () => {
+    const view = await render();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await failThenRetry(
+      view,
+      table,
+      () => rename(view),
+      () => {
+        server.state.intercept = (call) =>
+          call.table === table && call.op === "select" ? held.then(() => undefined) : undefined;
+      },
+    );
+    act(() => {
+      renameTo(view, "Newer");
+    });
+    release();
+    await settled();
+
+    expect(updates(server.calls, table).map((call) => call.values)).toEqual([{ name: "Newer" }]);
+    expect(row()?.name).toBe("Newer");
+  });
 
   it("sends the name again when the server still holds the old one", async () => {
     const view = await render();

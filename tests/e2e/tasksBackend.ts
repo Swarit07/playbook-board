@@ -827,10 +827,33 @@ function afterKey(url: URL): string[] | null {
   return [found[1], found[3]];
 }
 
+/** Compares two column values: numbers by value, anything else by code unit, as Postgres does. */
+function compareValues(a: unknown, b: unknown): number {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const text = (value: unknown) =>
+    typeof value === "string" || typeof value === "boolean" || typeof value === "number"
+      ? String(value)
+      : "";
+  const [x, y] = [text(a), text(b)];
+  return x === y ? 0 : x < y ? -1 : 1;
+}
+
+/** The request's `order`, column by column, each ascending unless it says `.desc`. */
+function orderOf(url: URL): { column: string; descending: boolean }[] {
+  const order = url.searchParams.get("order");
+  if (!order) return [];
+  return order.split(",").map((part) => {
+    const [column = "", direction] = part.split(".");
+    return { column, descending: direction === "desc" };
+  });
+}
+
 /**
  * Answers one page of a list read as PostgREST would: the guest's `rows` after the key in the
- * URL, in key order, at most `limit` and `maxRows` of them, with the total when the request
- * asks for an exact count.
+ * URL, in the order the request asks for, at most `limit` and `maxRows` of them, with the total
+ * when the request asks for an exact count. Rows the order leaves tied come in the order they
+ * were stored, as Postgres may return ties in any order: a read that does not order by its whole
+ * key can then miss rows or see one twice, here as there.
  */
 async function page<R extends object>(
   route: Route,
@@ -839,7 +862,18 @@ async function page<R extends object>(
   keyOf: (row: R) => string[],
   maxRows: number,
 ): Promise<void> {
-  const sorted = [...rows].sort((a, b) => compareKeys(keyOf(a), keyOf(b)));
+  const order = orderOf(url);
+  const value = (row: R, column: string) => (row as Record<string, unknown>)[column];
+  const byOrder = (a: R, b: R) => {
+    for (const { column, descending } of order) {
+      const compared = compareValues(value(a, column), value(b, column));
+      if (compared !== 0) return descending ? -compared : compared;
+    }
+    return 0;
+  };
+  const sorted = [...rows].sort(
+    order.length > 0 ? byOrder : (a, b) => compareKeys(keyOf(a), keyOf(b)),
+  );
   const after = afterKey(url);
   const rest = after === null ? sorted : sorted.filter((row) => compareKeys(keyOf(row), after) > 0);
   const limit = Math.min(Number(url.searchParams.get("limit") ?? Infinity), maxRows);

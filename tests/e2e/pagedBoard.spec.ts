@@ -23,12 +23,21 @@ test("a board read in several pages shows every task, with its people and labels
   tasks.seed(TITLES.map((title, i) => ({ title, status: "todo", position: (i + 1) * 1000 })));
   const members = tasks.seedMembers(MEMBERS);
   const labels = tasks.seedLabels(LABELS);
-  // Task i gets i % 3 + 1 of each, so a page can end partway through one task's rows.
+  // Task i gets i % 3 + 1 of each, so a page can end partway through one task's rows. Each
+  // task's links are stored in falling key order, and the fake returns ties in stored order, so
+  // only a read ordered by its whole key (task, then member or label) reads each link once.
   const people = (i: number) => [0, 1, 2].slice(0, (i % 3) + 1);
+  const falling = (i: number, ids: string[]) =>
+    people(i)
+      .map((n) => ids[n] ?? "")
+      .sort()
+      .reverse();
   for (const [i, row] of tasks.rows.entries()) {
-    for (const n of people(i)) {
-      tasks.assignees.push({ task_id: row.id, ref_id: members[n] ?? "", user_id: "any" });
-      tasks.taskLabels.push({ task_id: row.id, ref_id: labels[n] ?? "", user_id: "any" });
+    for (const ref of falling(i, members)) {
+      tasks.assignees.push({ task_id: row.id, ref_id: ref, user_id: "any" });
+    }
+    for (const ref of falling(i, labels)) {
+      tasks.taskLabels.push({ task_id: row.id, ref_id: ref, user_id: "any" });
     }
   }
   const reads: string[] = [];
