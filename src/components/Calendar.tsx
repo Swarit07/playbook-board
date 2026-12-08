@@ -142,7 +142,7 @@ export function Calendar({ value, today, onSelect }: CalendarProps) {
                         onSelect(date);
                       }}
                       className={[
-                        "control size-8 cursor-pointer rounded-control border-0 p-0 font-mono text-meta",
+                        "control size-8 cursor-pointer rounded-control [--touch-hit-x:100%] [--touch-hit-y:100%] border-0 p-0 font-mono text-meta",
                         date === value
                           ? "bg-accent font-(--weight-semibold) text-accent-ink hover:bg-accent hover:text-accent-ink"
                           : "bg-transparent text-fg-1",

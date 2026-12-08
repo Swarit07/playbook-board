@@ -45,7 +45,7 @@ export function StatusMenu({ status, onChange }: StatusMenuProps) {
                   key={info.id}
                   value={info.id}
                   closeOnClick
-                  className="flex h-(--control-height) cursor-pointer items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none data-highlighted:bg-(--control-hover)"
+                  className="flex h-(--control-height) cursor-pointer pointer-coarse:h-(--target-touch) items-center gap-2 rounded-control px-2.5 text-control text-fg-1 outline-none data-highlighted:bg-(--control-hover)"
                 >
                   <StatusSquare color={info.color} />
                   {info.name}

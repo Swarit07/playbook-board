@@ -265,7 +265,7 @@ function DrawerPanel({
 
         <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-4.5 pt-3.5 pb-6">
           <div className="flex flex-col gap-1">
-            <label className="flex flex-col">
+            <label className="touch-target flex flex-col">
               <span className="sr-only">Title</span>
               <textarea
                 ref={titleRef}
@@ -322,7 +322,7 @@ function DrawerPanel({
           </div>
           {/* The task's sections, in reading order: properties, description, then subtasks, comments and activity. */}
           <div data-slot="sections" className="flex flex-col gap-4.5">
-            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well bg-well px-2.5 py-2 text-control shadow-(--well-ring)">
+            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well pointer-coarse:gap-y-4 bg-well px-2.5 py-2 text-control shadow-(--well-ring)">
               <span id={priorityLabelId} className="text-fg-2">
                 Priority
               </span>

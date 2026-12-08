@@ -23,7 +23,7 @@ export function AddMemberForm({ onAdd, nameRef }: AddMemberFormProps) {
       ref={formRef}
       noValidate
       aria-label="Add a team member"
-      className="flex flex-col gap-2.5"
+      className="flex flex-col gap-2.5 pointer-coarse:gap-4.5"
       onSubmit={(event) => {
         event.preventDefault();
         const checked = checkName(name, MEMBER_NAME_MAX);

@@ -228,7 +228,7 @@ function MenuPanel({
               setShown(null);
             }}
             onKeyDown={onKeyDown}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-(length:--text-command) text-fg-1 outline-none placeholder:text-fg-3"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-(length:--text-command) pointer-coarse:self-stretch text-fg-1 outline-none placeholder:text-fg-3"
           />
           <Dialog.Close
             aria-label="Close command menu"
@@ -296,7 +296,7 @@ function MenuPanel({
                       onClick={() => {
                         run(item);
                       }}
-                      className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-control px-2.5 text-body ${selected ? "bg-accent-tint" : ""}`}
+                      className={`flex h-9 cursor-pointer pointer-coarse:h-(--target-touch) items-center gap-2.5 rounded-control px-2.5 text-body ${selected ? "bg-accent-tint" : ""}`}
                     >
                       <ItemIcon item={item} />
                       <span className="min-w-0 flex-1 truncate">{label}</span>

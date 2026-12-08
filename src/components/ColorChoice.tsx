@@ -22,7 +22,7 @@ export function ColorChoice({ value, onChange, labelledBy }: ColorChoiceProps) {
       onValueChange={(next: unknown) => {
         if (typeof next === "string") onChange(toLabelColor(next));
       }}
-      className="flex flex-wrap gap-1.5"
+      className="flex flex-wrap gap-1.5 pointer-coarse:gap-5"
     >
       {LABEL_COLORS.map((color) => (
         <Radio.Root
@@ -30,7 +30,7 @@ export function ColorChoice({ value, onChange, labelledBy }: ColorChoiceProps) {
           value={color}
           aria-label={COLOR_NAMES[color]}
           title={COLOR_NAMES[color]}
-          className={`grid size-(--target-min) cursor-pointer place-items-center rounded-full border-0 p-0 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-(length:--focus-ring-offset) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid ${SWATCH_CLASS[color]}`}
+          className={`touch-target grid size-(--target-min) cursor-pointer place-items-center rounded-full border-0 p-0 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-(length:--focus-ring-offset) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid ${SWATCH_CLASS[color]}`}
         >
           <Radio.Indicator className="flex">
             <CheckIcon />
