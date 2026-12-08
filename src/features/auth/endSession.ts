@@ -1,5 +1,5 @@
 import type { AuthError } from "@supabase/supabase-js";
-import { onlineManager, type QueryClient } from "@tanstack/react-query";
+import { onlineManager, type MutationCache, type QueryClient } from "@tanstack/react-query";
 import { dismissAllToasts, dismissToast, showToast } from "../../components/toast/toastStore";
 import { taskMutationKey } from "../board/data/mutationSupport";
 import { pendingDeletes } from "../board/data/pendingDeletes";
@@ -53,13 +53,38 @@ export function releaseWrites(): void {
   onlineManager.setOnline(navigator.onLine);
 }
 
+type Write = ReturnType<MutationCache["getAll"]>[number];
+
+/** The steps a write runs around its request: the optimistic change, rollback, toasts, refetch. */
+const NO_STEPS = {
+  onMutate: undefined,
+  onSuccess: undefined,
+  onError: undefined,
+  onSettled: undefined,
+};
+
+/**
+ * Takes a write's own steps away for good, so it ends touching nothing: no rollback into a
+ * cleared cache, no failure kept, no toast with Retry. The hook that started the write hands its
+ * options over again after each render while the write is pending; those come in without the
+ * steps as well.
+ */
+function quiet(write: Write): void {
+  const set = write.setOptions.bind(write);
+  write.setOptions = (options) => {
+    set({ ...options, ...NO_STEPS });
+  };
+  write.setOptions(write.options);
+}
+
 /**
  * Stops every write of this page for good. Deletes waiting on Undo are dropped, not sent, and so
  * is every write still queued, paused or sending: the board they belong to is being left. A
  * removed mutation is never resumed, and holding the client offline pauses anything that reaches
  * its start after this, even one that was between its first steps when the cache was cleared. So
  * none of them can run later, under this guest or the next. A request already on the wire
- * finishes with the token it was sent with. Returns whether anything unsaved was dropped.
+ * finishes with the token it was sent with, and quietly: whatever it answers changes nothing
+ * here. Returns whether anything unsaved was dropped.
  */
 export function stopWrites(client: QueryClient): boolean {
   holdWrites();
@@ -70,8 +95,10 @@ export function stopWrites(client: QueryClient): boolean {
     if (entry.phase === "waiting") dismissToast(entry.toastId);
   }
   const writing = client.isMutating({ mutationKey: taskMutationKey }) > 0;
+  const writes = client.getMutationCache();
+  for (const write of writes.getAll()) quiet(write);
   void client.cancelQueries();
-  client.getMutationCache().clear();
+  writes.clear();
   return waiting.length > 0 || writing;
 }
 

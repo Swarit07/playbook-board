@@ -31,7 +31,7 @@ export function SessionLeftCard({ reason, lost }: SessionLeftCardProps) {
           ? "This guest session was ended in another tab."
           : "This tab is no longer on the current guest session."}
       </p>
-      {lost && <p className="m-0">Changes still saving in this tab were not saved.</p>}
+      {lost && <p className="m-0">Changes still saving in this tab may not have been saved.</p>}
     </FullPageCard>
   );
 }

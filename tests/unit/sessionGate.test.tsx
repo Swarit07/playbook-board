@@ -10,10 +10,11 @@ import {
   QueryClientProvider,
   type QueryClient,
 } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showToast, useToasts } from "../../src/components/toast/toastStore";
 import { taskMutationKey } from "../../src/features/board/data/mutationSupport";
 import { releaseWrites } from "../../src/features/auth/endSession";
 import { ENDED_MARK, markSessionEnded } from "../../src/features/auth/sessionMark";
@@ -383,10 +384,47 @@ describe("SessionGate after a guest ends a session", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Changes still saving in this tab were not saved.",
+      "Changes still saving in this tab may not have been saved.",
     );
     expect(client.getMutationCache().getAll()).toEqual([]);
     expect(queued).toEqual([]);
+  });
+
+  it("lets a write already sending fail quietly once the tab has left", async () => {
+    await liveBoard();
+    const toasts = renderHook(() => useToasts()).result;
+    let fail!: (error: Error) => void;
+    new MutationObserver(client, {
+      mutationKey: [...taskMutationKey, "sending"],
+      mutationFn: () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      onError: () => {
+        client.setQueryData(queryKeys.tasks(), [{ id: "task", title: "old board" }]);
+        showToast({
+          tone: "error",
+          message: "Could not save the change.",
+          action: { label: "Retry", onAction: () => undefined },
+        });
+      },
+    })
+      .mutate()
+      .catch(() => undefined);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    otherTabMarks();
+    await act(async () => {
+      fail(new Error("refused"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Changes still saving in this tab may not have been saved.",
+    );
+    expect(toasts.current).toEqual([]);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(client.isMutating()).toBe(0);
   });
 
   it("names no other tab when the stored guest changed without an end", async () => {

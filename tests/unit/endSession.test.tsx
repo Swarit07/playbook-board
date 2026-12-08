@@ -32,7 +32,7 @@ vi.mock("../../src/lib/supabase", () => ({ supabase: { ok: true, client: fakeCli
 const { useDeleteTask } = await import("../../src/features/board/data/useDeleteTask");
 const { pendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
 const { failedDrafts } = await import("../../src/features/task/data/failedDrafts");
-const { endGuestSession, END_DROPPED_COPY, END_FAILED_COPY, releaseWrites } =
+const { endGuestSession, END_DROPPED_COPY, END_FAILED_COPY, releaseWrites, stopWrites } =
   await import("../../src/features/auth/endSession");
 const { ENDED_MARK, isSessionEnded } = await import("../../src/features/auth/sessionMark");
 const { sessionView } = await import("../../src/features/auth/sessionView");
@@ -303,5 +303,41 @@ describe("endGuestSession", () => {
     expect(sessionView(client).takeReturnFocus()).toBe(true);
     expect(shown.current.map((toast) => toast.message)).toEqual([END_FAILED_COPY]);
     expect(JSON.stringify(shown.current)).not.toContain("raw server message");
+  });
+});
+
+describe("stopWrites", () => {
+  it("lets a write still sending end quietly, even when its hook hands its steps over again", async () => {
+    let fail!: (error: Error) => void;
+    const steps = vi.fn();
+    const options = {
+      mutationKey: [...taskMutationKey, "sending"],
+      mutationFn: () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = reject;
+        }),
+      onSuccess: steps,
+      onError: () => {
+        steps();
+        client.setQueryData(queryKeys.tasks(), [{ id: TASK, title: CONTENT }]);
+        showToast({ tone: "error", message: "Could not save the change." });
+      },
+      onSettled: steps,
+    };
+    const observer = new MutationObserver(client, options);
+    observer.mutate(undefined).catch(() => undefined);
+    await flush();
+    const shown = toasts();
+
+    expect(stopWrites(client)).toBe(true);
+    // As the hook does after each render while its write is pending.
+    observer.setOptions({ ...options });
+    fail(new Error("refused"));
+    await flush();
+
+    expect(steps).not.toHaveBeenCalled();
+    expect(client.getQueryData(queryKeys.tasks())).toBeUndefined();
+    expect(shown.current).toEqual([]);
+    expect(client.isMutating()).toBe(0);
   });
 });

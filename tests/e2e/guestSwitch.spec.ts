@@ -289,3 +289,40 @@ test("the other tab leaves the old board, and never writes as the new guest", as
   expect((await session(other))?.user.id).toBe(newGuest);
   await expect(other.getByText(OTHER_TITLE)).toHaveCount(0);
 });
+
+test("a write the other tab was still sending fails quietly behind its card", async ({
+  page,
+  context,
+  tasks,
+}) => {
+  const dialogs: string[] = [];
+  await page.goto("/");
+  await expect(cardTitle(page, OLD_TITLE)).toBeVisible();
+  const other = await context.newPage();
+  other.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await other.goto("/");
+  await cardTitle(other, OLD_TITLE).click();
+  const hold = tasks.holdNextWrite();
+  const sent = other.waitForRequest((request) => request.method() === "PATCH");
+  await setPriority(other, "High");
+  await sent;
+
+  await startNewSession(page);
+  const card = other.getByRole("alert");
+  await expect(card).toContainText("Changes still saving in this tab may not have been saved.");
+  const answered = other.waitForResponse((response) => response.request().method() === "PATCH");
+  tasks.failNextWrite();
+  hold.release();
+  expect((await answered).status()).toBe(500);
+
+  await expect(card).toBeVisible();
+  await expect(other.locator("body")).not.toContainText("Could not save");
+  await expect(other.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await other.getByRole("button", { name: "Continue" }).click();
+  await expect(signInHeading(other)).toBeVisible();
+  expect(dialogs).toEqual([]);
+  expect(tasks.rows.find((row) => row.title === OLD_TITLE)?.priority).toBe("low");
+});
