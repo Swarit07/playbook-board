@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { checkName } from "../lib/names";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, FIELD_LABEL, TEXT_FIELD } from "./fields";
+import { FieldError } from "./FieldError";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_LABEL, TEXT_FIELD } from "./fields";
 
 interface InlineRenameProps {
   /** The name as saved. */
@@ -81,11 +82,7 @@ export function InlineRename({ name, max, onSave, onDone, validate }: InlineRena
           className={TEXT_FIELD}
         />
       </label>
-      {error && (
-        <p id={errorId} className={FIELD_ERROR}>
-          {error}
-        </p>
-      )}
+      <FieldError id={errorId} message={error} />
       <div className="flex gap-1.5">
         <button type="submit" className={BUTTON_PRIMARY}>
           Save

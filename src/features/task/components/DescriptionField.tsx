@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { FIELD_ERROR } from "../../../components/fields";
+import { FieldError } from "../../../components/FieldError";
 import { storable, UNSAVABLE_TEXT } from "../../../lib/storable";
 
 interface DescriptionFieldProps {
@@ -52,11 +52,7 @@ export function DescriptionField({ description, onCommit }: DescriptionFieldProp
           className="resize-none rounded-(--radius-field) border border-transparent min-h-(--description-min-height) bg-(--well-description) px-3 py-2.5 font-[inherit] text-body leading-(--leading-description) text-(--text-description) [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none"
         />
       </label>
-      {unsavable && (
-        <p id={errorId} className={FIELD_ERROR}>
-          {UNSAVABLE_TEXT}
-        </p>
-      )}
+      <FieldError id={errorId} message={unsavable ? UNSAVABLE_TEXT : null} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FIELD_ERROR } from "../../../components/fields";
+import { FieldError } from "../../../components/FieldError";
 import { PlusIcon } from "../../../components/icons";
 import { checkName } from "../../../lib/names";
 import { inOrder, positionAt } from "../subtaskOrder";
@@ -190,11 +190,7 @@ export function Subtasks({
             className="min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-control text-fg-1 outline-none placeholder:text-fg-3"
           />
         </label>
-        {error && (
-          <p id={errorId} className={FIELD_ERROR}>
-            {error}
-          </p>
-        )}
+        <FieldError id={errorId} message={error} />
       </form>
     </section>
   );

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { ColorChoice } from "../../../components/ColorChoice";
-import { BUTTON_PRIMARY, FIELD_ERROR, FIELD_LABEL, TEXT_FIELD } from "../../../components/fields";
+import { FieldError } from "../../../components/FieldError";
+import { BUTTON_PRIMARY, FIELD_LABEL, TEXT_FIELD } from "../../../components/fields";
 import type { LabelColor } from "../../../lib/colors";
 import { checkName, MEMBER_NAME_MAX } from "../../../lib/names";
 
@@ -52,11 +53,7 @@ export function AddMemberForm({ onAdd, nameRef }: AddMemberFormProps) {
           className={TEXT_FIELD}
         />
       </label>
-      {error && (
-        <p id={errorId} className={FIELD_ERROR}>
-          {error}
-        </p>
-      )}
+      <FieldError id={errorId} message={error} />
       <div className="flex flex-col gap-1">
         <span id={colorLabelId} className={FIELD_LABEL}>
           Color
