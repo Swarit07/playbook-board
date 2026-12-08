@@ -105,7 +105,7 @@ function judge(input: unknown, init: RequestInit | undefined, origin: string): R
 /**
  * What the server answers a data request with no user (the `anon` role has no access): 401 with
  * code 42501. A refusal answers the same, so the data layer treats it exactly as it would that
- * answer, and nothing retries it.
+ * answer: postgrest-js does not retry it, and a read's query retries it once, as any failed read.
  */
 function refusedResponse(): Response {
   return new Response(
