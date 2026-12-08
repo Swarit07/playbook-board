@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubCanvas, stubGlyphTokens, stubReducedMotion } from "./helpers/canvas";
+import { loadPages } from "./helpers/pages";
 
 const URL_VALUE = "https://config-check.example.co";
 const KEY_VALUE = "sb_publishable_config_value_do_not_render";
@@ -25,6 +26,8 @@ afterEach(() => {
 
 async function renderAppAt(path: string) {
   const { routes } = await import("../../src/app/routes");
+  // Each test imports the app afresh (resetModules), so its pages load again here.
+  await loadPages(routes);
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 }
 

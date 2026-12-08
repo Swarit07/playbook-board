@@ -297,14 +297,20 @@ describe("a task field's Retry reads the task first", () => {
         server.state.intercept = (call) =>
           call.table === "tasks" && call.op === "select" ? held.then(() => answer?.()) : undefined;
       });
+      // As the app does: the board's hooks go in the same render as the forgetting. Kept
+      // mounted, a sealed cache drops each query they make, and they refetch in a loop.
       act(() => {
         forgetInMemory(client);
+        view.unmount();
+      });
+      const left = renderHook(() => ({ toasts: useToasts(), saveError: useSaveError(TASK) }), {
+        wrapper,
       });
       release();
       await settled();
 
-      expect(view.result.current.toasts).toEqual([]);
-      expect(view.result.current.saveError).toBeNull();
+      expect(left.result.current.toasts).toEqual([]);
+      expect(left.result.current.saveError).toBeNull();
       expect(updates(server.calls, "tasks")).toEqual([]);
     },
   );
@@ -694,15 +700,14 @@ describe.each([
 
 describe("a Retry after a chain whose earlier edit saved", () => {
   /**
-   * Holds the first write to `table`, makes the second edit while it is out (so it starts from
-   * the first's unsaved value), lets the first save and fails the second, runs `elsewhere`
-   * (another tab), then presses the Retry and returns what it sent.
+   * Holds the first write to `table`, makes the other edits while it is out (so each starts from
+   * the one before's unsaved value), lets every edit but the last save and fails the last, runs
+   * `elsewhere` (another tab), then presses the Retry and returns what it sent.
    */
-  async function savedThenRetry(
+  async function chainedRetry(
     view: View,
     table: string,
-    first: () => void,
-    second: () => void,
+    edits: readonly (() => void)[],
     elsewhere: () => void,
   ) {
     let release!: () => void;
@@ -713,11 +718,13 @@ describe("a Retry after a chain whose earlier edit saved", () => {
     server.state.intercept = (call) => {
       if (!writeTo(table)(call)) return undefined;
       writes += 1;
-      return writes === 1 ? held.then(() => undefined) : failure(503);
+      if (writes === 1) return held.then(() => undefined);
+      return writes < edits.length ? undefined : failure(503);
     };
-    act(first);
+    const [first, ...rest] = edits;
+    if (first) act(first);
     await settled();
-    act(second);
+    for (const edit of rest) act(edit);
     release();
     await waitFor(() => {
       expect(errorToast(view.result.current.toasts)?.action?.label).toBe("Retry");
@@ -734,6 +741,75 @@ describe("a Retry after a chain whose earlier edit saved", () => {
     await settled();
     return [...server.calls];
   }
+
+  /** The first of two edits saves and the second fails (see chainedRetry). */
+  const savedThenRetry = (
+    view: View,
+    table: string,
+    first: () => void,
+    second: () => void,
+    elsewhere: () => void,
+  ) => chainedRetry(view, table, [first, second], elsewhere);
+
+  const priority = (view: View, value: "low" | "high" | "urgent") => () => {
+    view.result.current.update({ id: TASK, patch: { priority: value } });
+  };
+
+  it("sends a task's priority when nothing else changed it", async () => {
+    const view = await render();
+
+    const calls = await savedThenRetry(
+      view,
+      "tasks",
+      priority(view, "high"),
+      priority(view, "low"),
+      () => undefined,
+    );
+
+    expect(updates(calls, "tasks").map((call) => call.values)).toEqual([{ priority: "low" }]);
+    expect(taskRow().priority).toBe("low");
+    expect(errorToast(view.result.current.toasts)).toBeUndefined();
+  });
+
+  it("moves a subtask again when nothing else moved it", async () => {
+    const view = await render();
+
+    // C, last, goes between A and B (saved), then to the top (failed).
+    const calls = await savedThenRetry(
+      view,
+      "subtasks",
+      () => {
+        view.result.current.subtaskWrites.move(TASK, C, 1500);
+      },
+      () => {
+        view.result.current.subtaskWrites.move(TASK, C, 500);
+      },
+      () => undefined,
+    );
+
+    expect(updates(calls, "subtasks")).toHaveLength(1);
+    const placed = [...server.db.subtasks].sort((a, b) => a.position - b.position);
+    expect(placed.map((row) => row.id)).toEqual([C, A, B]);
+    expect(errorToast(view.result.current.toasts)).toBeUndefined();
+  });
+
+  it("counts only from the latest of two saved edits", async () => {
+    const view = await render();
+
+    // High and Low save, Urgent fails; another tab puts back High, which the first edit saved.
+    const calls = await chainedRetry(
+      view,
+      "tasks",
+      [priority(view, "high"), priority(view, "low"), priority(view, "urgent")],
+      () => {
+        taskRow().priority = "high";
+      },
+    );
+
+    expect(updates(calls, "tasks")).toEqual([]);
+    expect(taskRow().priority).toBe("high");
+    expectChangedNotice(view);
+  });
 
   it("keeps a task's priority put back elsewhere to the value before the saved edit", async () => {
     const view = await render();

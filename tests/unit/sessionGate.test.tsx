@@ -556,7 +556,8 @@ describe("SessionGate after a guest ends a session", () => {
       return reads === 1 ? Promise.resolve(ok(session)) : new Promise(() => undefined);
     });
     withClient(auth);
-    renderGate();
+    // Seen only once its effects ran, so the view's subscription is in place for the mark.
+    renderGate(<SettledBoard />);
     expect(await screen.findByText("Board ready")).toBeInTheDocument();
 
     otherTabMarks();
