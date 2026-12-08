@@ -17,6 +17,10 @@ const ALLOWED: { name: RegExp; why: string }[] = [
     why: "calendar days touch each other, so each takes its own 32 px cell and no more",
   },
   {
+    name: /^PB-\d+ /,
+    why: "Due ahead marks stack one --timeline-lane apart, so each takes its own lane's height",
+  },
+  {
     name: /^(Board|Insights)$/,
     why: "the sidebar's page links; their touch size comes with the sidebar's own changes",
   },

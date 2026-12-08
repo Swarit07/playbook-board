@@ -185,6 +185,7 @@
   --treemap-height: 260px;
   --timeline-lane: 24px; /* one row of marks on the Due ahead timeline */
   --timeline-axis: 18px; /* the date labels under it */
+  --timeline-fade: 14px; /* the fade at an edge of the lanes with more marks past it */
   --avatar-ring: 0 0 0 1.5px var(--card); /* separates overlapping avatars on a card */
   --sidebar-width: 216px;
   --sidebar-width-collapsed: 56px;
