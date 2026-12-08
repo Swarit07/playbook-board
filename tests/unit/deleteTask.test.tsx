@@ -52,6 +52,17 @@ const { useMoveTask } = await import("../../src/features/board/data/useMoveTask"
 const { useUpdateTask } = await import("../../src/features/board/data/useUpdateTask");
 const { useDeleteTask } = await import("../../src/features/board/data/useDeleteTask");
 const { usePendingDeletes } = await import("../../src/features/board/data/pendingDeletes");
+const { failedDrafts } = await import("../../src/features/task/data/failedDrafts");
+
+/** A comment that failed to send on `taskId`, kept as a draft. */
+const draft = (commentId: string, taskId: string) => ({
+  commentId,
+  taskId,
+  body: "Not sent",
+  toastId: null,
+  retry: () => undefined,
+});
+const draftTasks = () => [ID.a, ID.b].filter((id) => failedDrafts(client).first(id) !== null);
 
 const ID = {
   a: "00000000-0000-4000-8000-00000000000a",
@@ -140,6 +151,42 @@ afterEach(() => {
 });
 
 describe("useDeleteTask", () => {
+  it("lets the task's failed comment drafts go once its delete is sent, not while Undo can bring it back", async () => {
+    serve([task(ID.a, "todo", 1000), task(ID.b, "todo", 2000)]);
+    const { result } = renderHook(() => useBoard(), { wrapper });
+    act(() => {
+      failedDrafts(client).add(draft("c1", ID.a));
+      failedDrafts(client).add(draft("c2", ID.b));
+    });
+
+    act(() => {
+      result.current.remove(ID.a, vi.fn());
+    });
+    await screen.findByRole("button", { name: "Undo" });
+    expect(draftTasks()).toEqual([ID.a, ID.b]);
+
+    await toastExpires();
+    await waitFor(() => {
+      expect(handlers.remove).toHaveBeenCalledWith(ID.a);
+    });
+    expect(draftTasks()).toEqual([ID.b]);
+    expect(failedDrafts(client).count()).toBe(1);
+  });
+
+  it("keeps the drafts when the delete is undone", async () => {
+    serve([task(ID.a, "todo", 1000)]);
+    const { result } = renderHook(() => useBoard(), { wrapper });
+    act(() => {
+      failedDrafts(client).add(draft("c1", ID.a));
+    });
+    act(() => {
+      result.current.remove(ID.a, vi.fn());
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await toastExpires();
+    expect(draftTasks()).toEqual([ID.a]);
+  });
+
   it("hides the card at once and sends the delete only when its toast goes", async () => {
     serve([task(ID.a, "todo", 1000), task(ID.b, "todo", 2000)]);
     const { result } = renderHook(() => useBoard(), { wrapper });
