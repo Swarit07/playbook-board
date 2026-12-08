@@ -422,3 +422,49 @@ describe("stopWrites", () => {
     expect(client.getMutationCache().getAll()).toEqual([]);
   });
 });
+
+describe("the seal on a left board", () => {
+  /** A write with every step recorded, started now. */
+  function lateWrite(steps: () => void, sent: () => Promise<null>) {
+    new MutationObserver<null, Error, { body: string }>(client, {
+      mutationKey: [...taskMutationKey, "late"],
+      mutationFn: sent,
+      onMutate: steps,
+      onSuccess: steps,
+      onError: steps,
+    })
+      .mutate({ body: CONTENT })
+      .catch(() => undefined);
+  }
+
+  it("drops a write started after the board was left, before any of its steps run", async () => {
+    const steps = vi.fn();
+    const sent = vi.fn(() => Promise.resolve(null));
+    stopWrites(client);
+    forgetInMemory(client);
+
+    lateWrite(steps, sent);
+    await flush();
+
+    expect(steps).not.toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    expect(client.getMutationCache().getAll()).toEqual([]);
+  });
+
+  it("never seals a board whose end failed: reads and writes after it stay", async () => {
+    const auth = makeAuth(() =>
+      Promise.resolve({ error: new AuthRetryableFetchError("raw server message", 0) }),
+    );
+    await act(() => endGuestSession(client, auth, vi.fn()));
+    const steps = vi.fn();
+    const sent = vi.fn(() => Promise.resolve(null));
+
+    client.setQueryData(queryKeys.members(), []);
+    lateWrite(steps, sent);
+    await flush();
+
+    expect(client.getQueryData(queryKeys.members())).toEqual([]);
+    expect(steps).toHaveBeenCalledTimes(2);
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+});

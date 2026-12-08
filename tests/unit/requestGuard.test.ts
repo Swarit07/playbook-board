@@ -43,6 +43,10 @@ async function expectRefused(response: Response) {
   });
 }
 
+/** base64url of raw bytes, given as a binary string: for payloads that are not UTF-8. */
+const rawSegment = (binary: string) =>
+  btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+
 describe("bearerUser", () => {
   it("reads the user a token names, base64url and UTF-8 included", async () => {
     const { bearerUser } = await load();
@@ -72,6 +76,8 @@ describe("bearerUser", () => {
     ["an empty sub", bearer(tokenWith({ sub: "" }))],
     ["a sub that is not a string", bearer(tokenWith({ sub: 7 }))],
     ["a payload that is not UTF-8", bearer(`a.${btoa("ÿþ").replace(/=+$/, "")}.c`)],
+    // Decoded leniently, the byte 0xFF would read as U+FFFD and give a sub that looks valid.
+    ["a sub whose bytes are not UTF-8", bearer(`a.${rawSegment('{"sub":"\xff"}')}.c`)],
   ])("names no user for %s", async (_, header) => {
     const { bearerUser } = await load();
     expect(bearerUser(header)).toBeNull();
@@ -170,6 +176,21 @@ describe("guardRequests", () => {
 
     expect(network).not.toHaveBeenCalled();
     expect(refusals).toEqual(["no-guest"]);
+  });
+
+  it("stops telling a listener once it unsubscribes", async () => {
+    const { claimPageUser, onRefusal, send, refusals } = await load();
+    claimPageUser(GUEST);
+    const heard = vi.fn();
+    const stop = onRefusal(heard);
+
+    stop();
+    await expectRefused(
+      await send(REST, { headers: { Authorization: bearer(guestToken(OTHER)) } }),
+    );
+
+    expect(heard).not.toHaveBeenCalled();
+    expect(refusals).toEqual(["other-guest"]);
   });
 
   it("guards a relative or differently cased data path, and the bare /rest/v1", async () => {

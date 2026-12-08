@@ -11,7 +11,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { StrictMode, useEffect, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showToast, useToasts } from "../../src/components/toast/toastStore";
@@ -100,21 +100,14 @@ function useMissing(problems: SupabaseConfigProblem[]) {
 
 let client: QueryClient;
 
-function renderGate() {
+function renderGate(board: ReactNode = <p>Board ready</p>) {
   client = createQueryClient();
   return render(
     <StrictMode>
       <QueryClientProvider client={client}>
         <MemoryRouter>
           <Routes>
-            <Route
-              path="/"
-              element={
-                <SessionGate>
-                  <p>Board ready</p>
-                </SessionGate>
-              }
-            />
+            <Route path="/" element={<SessionGate>{board}</SessionGate>} />
             <Route path="/sign-in" element={<p>Sign in page</p>} />
           </Routes>
         </MemoryRouter>
@@ -619,6 +612,37 @@ describe("SessionGate when the request guard refuses", () => {
     expect(card).toHaveTextContent("Changes still saving in this tab may not have been saved.");
     expect(toasts.current).toEqual([]);
     expect(client.getQueryCache().getAll()).toEqual([]);
+  });
+
+  it("hears a refusal of a request the board sends as it mounts", async () => {
+    // A child's effects run before its parent's: the watch must listen before the board's first
+    // request, or that request's refusal would go unheard.
+    function BoardSendingAtMount() {
+      useEffect(() => {
+        void guardRequests(ORIGIN)(`${ORIGIN}/rest/v1/tasks`, {
+          headers: { Authorization: `Bearer ${guestToken("guest-2")}` },
+        });
+      }, []);
+      return <p>Board ready</p>;
+    }
+    const auth = makeAuth();
+    auth.getSession.mockResolvedValue(ok(session));
+    withClient(auth);
+
+    renderGate(<BoardSendingAtMount />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Guest session changed");
+  });
+
+  it("stops hearing refusals once the board is gone", async () => {
+    await liveBoard();
+    client.setQueryData(queryKeys.members(), []);
+    cleanup();
+
+    await request("guest-2");
+
+    expect(sessionView(client).get()).toEqual({ kind: "live" });
+    expect(client.getQueryData(queryKeys.members())).toEqual([]);
   });
 
   it("leaves as ended for a request with no guest once the mark is there", async () => {
