@@ -152,7 +152,7 @@ afterEach(() => {
 });
 
 describe("useDeleteTask", () => {
-  it("lets the task's failed comment drafts go once its delete is sent, not while Undo can bring it back", async () => {
+  it("lets the task's failed comment drafts go once its delete succeeds, not while Undo can bring it back", async () => {
     serve([task(ID.a, "todo", 1000), task(ID.b, "todo", 2000)]);
     const { result } = renderHook(() => useBoard(), { wrapper });
     act(() => {
@@ -170,8 +170,29 @@ describe("useDeleteTask", () => {
     await waitFor(() => {
       expect(handlers.remove).toHaveBeenCalledWith(ID.a);
     });
-    expect(draftTasks()).toEqual([ID.b]);
+    await waitFor(() => {
+      expect(draftTasks()).toEqual([ID.b]);
+    });
     expect(failedDrafts(client).count()).toBe(1);
+  });
+
+  it("keeps the drafts when the delete fails, with the card back", async () => {
+    serve([task(ID.a, "todo", 1000)]);
+    handlers.remove.mockResolvedValueOnce(failure(500));
+    const { result } = renderHook(() => useBoard(), { wrapper });
+    act(() => {
+      failedDrafts(client).add(draft("c1", ID.a));
+    });
+
+    act(() => {
+      result.current.remove(ID.a, vi.fn());
+    });
+    await screen.findByRole("button", { name: "Undo" });
+    await toastExpires();
+
+    await screen.findByRole("button", { name: "Retry" });
+    expect(visibleIds(result.current.tasks)).toEqual([ID.a]);
+    expect(draftTasks()).toEqual([ID.a]);
   });
 
   it("keeps the drafts when the delete is undone", async () => {
