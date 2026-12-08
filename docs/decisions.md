@@ -164,7 +164,7 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | The board is named "Take-home sprint" | "My board", one name kept in one place, in the top bar, the sidebar and over the Insights title | A guest's own board, not a sample project |
 | Insights has its own top bar with pill links | Insights uses the same sidebar and top bar as the board | One navigation model on every page, and the same drawer on phones |
 | The drawer's property labels are 80px wide | 64px | Leaves room for the four priority choices on one line |
-| Due ahead marks sit on one line; Next up's Due column is 64px | Marks stack in lanes when dates are close; the Due column is 80px | Close dates stay readable, and "Today" and "Overdue" fit without clipping |
+| Due ahead marks sit on one line; Next up's Due column is 64px | Marks stack in lanes when dates are close, as many lanes as the well has room for, then "and N more" in the legend; the Due column is 80px | Close dates stay readable, no mark is cut by the well's edge, and "Today" and "Overdue" fit without clipping |
 | Due next lists as many rows as fit | Five rows, then "and N more" | The widget keeps one height whatever the board holds |
 | Insights widgets are dragged freely with mixed widths | A fixed grid; widgets reorder by keyboard or pointer, with Reset layout | Every layout stays aligned on every screen size, and reordering works without a pointer |
 | "Plan my next 3 tasks" | "What should I do next?" | It lists the next tasks; it does not plan anything (D16) |

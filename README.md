@@ -7,11 +7,15 @@ Built with React, TypeScript, and Supabase. Every row is protected by Postgres R
 **Live demo:** [nextplaysde.vercel.app](https://nextplaysde.vercel.app)
 **Status:** Every feature in the table below is built and covered by the test suite. The live demo is deployed from `main`.
 
-<!-- FINALIZE: add 3 to 5 real screenshots from the deployed app to docs/screenshots/ and reference them here.
-     Suggested: board.png, task-drawer.png, dragging.png, insights.png, phone.png -->
-| Board | Task drawer |
+![The board with the sample tasks: summary panes for open work and due dates above four columns, To Do, In Progress, In Review and Done, with label tags, priorities, due dates and assignees on each card.](docs/screenshots/board.png)
+
+| Task drawer | Dragging a card |
 | --- | --- |
-| `docs/screenshots/board.png` | `docs/screenshots/task-drawer.png` |
+| ![A task open in the drawer: status, priority, due date, assignees and labels, then the description, subtasks with a progress bar, a comment and the activity history.](docs/screenshots/task-drawer.png) | ![A card lifted from To Do and held over the In Review column, which is outlined, with a faded copy of the card where it will land.](docs/screenshots/dragging.png) |
+
+| Insights | On a phone |
+| --- | --- |
+| ![The Insights page: tasks per column, completion, tasks by label, the next due dates and the priority mix, each in a widget that can be rearranged.](docs/screenshots/insights.png) | ![The board on a phone: quick filters above the To Do column, with the next column showing at the edge to scroll to.](docs/screenshots/phone.png) |
 
 ## Contents
 

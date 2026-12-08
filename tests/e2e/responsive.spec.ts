@@ -17,45 +17,58 @@ const dueToday = (count: number): SeedTask[] =>
   }));
 
 const duePane = (page: Page) => page.getByRole("region", { name: "Due ahead" });
-const lanes = (page: Page) => duePane(page).locator("[data-timeline-scroll]");
-const maskOf = (locator: Locator) =>
-  locator.evaluate((element) => getComputedStyle(element).maskImage);
+const lanes = (page: Page) => duePane(page).locator("[data-timeline-lanes]");
+const marks = (page: Page) =>
+  duePane(page).getByRole("list", { name: "Due in the next two weeks" }).getByRole("button");
+
+/** Fails unless every mark's box lies wholly inside the lanes' box and the well's. */
+async function expectMarksInside(page: Page, where: string) {
+  const outers = await Promise.all([
+    lanes(page).boundingBox(),
+    duePane(page).locator("[data-kpi-well]").boundingBox(),
+  ]);
+  const boxes = await Promise.all(
+    (await marks(page).all()).map((mark: Locator) => mark.boundingBox()),
+  );
+  expect(boxes.length, where).toBeGreaterThan(0);
+  for (const outer of outers) {
+    if (!outer) throw new Error("the lanes or the well have no box");
+    for (const box of boxes) {
+      if (!box) throw new Error("a mark has no box");
+      expect(box.y, `${where}: top`).toBeGreaterThanOrEqual(outer.y);
+      expect(box.y + box.height, `${where}: bottom`).toBeLessThanOrEqual(outer.y + outer.height);
+      expect(box.x, `${where}: left`).toBeGreaterThanOrEqual(outer.x);
+      expect(box.x + box.width, `${where}: right`).toBeLessThanOrEqual(outer.x + outer.width);
+    }
+  }
+}
 
 test.describe("the Due ahead lanes", () => {
-  test("fade only at an edge with more marks past it", async ({ page, tasks }) => {
-    tasks.seed(dueToday(7));
+  test("never cut a mark with the sample board", async ({ page }) => {
     await page.goto("/");
-    const scroller = lanes(page);
-    await scroller.scrollIntoViewIfNeeded();
-    await expect(duePane(page).getByRole("button", { name: /^PB-7 / })).toBeAttached();
-
-    // It opens at the axis: more lanes above, none below.
-    await expect(scroller).toHaveAttribute("data-more-above", "");
-    await expect(scroller).not.toHaveAttribute("data-more-below");
-    expect(await maskOf(scroller)).not.toBe("none");
-
-    await scroller.evaluate((element) => {
-      element.scrollTop = 0;
-    });
-    await expect(scroller).toHaveAttribute("data-more-below", "");
-    await expect(scroller).not.toHaveAttribute("data-more-above");
-    expect(await maskOf(scroller)).not.toBe("none");
-
-    await scroller.evaluate((element) => {
-      element.scrollTop = element.scrollHeight / 2 - element.clientHeight / 2;
-    });
-    await expect(scroller).toHaveAttribute("data-more-above", "");
-    await expect(scroller).toHaveAttribute("data-more-below", "");
+    await page.getByRole("button", { name: "Load sample board" }).click();
+    await expect(marks(page).first()).toBeVisible();
+    await expectMarksInside(page, "the sample board");
   });
 
-  test("do not fade when every mark fits", async ({ page, tasks }) => {
+  test("draw only the lanes that fit, and count the rest", async ({ page, tasks }) => {
+    tasks.seed(dueToday(7));
+    await page.goto("/");
+    await expect(duePane(page).getByText(/^and \d+ more/)).toBeVisible();
+    await expectMarksInside(page, "seven tasks due today");
+    const shown = await marks(page).count();
+    expect(shown).toBeLessThan(7);
+    await expect(duePane(page).getByText(/^and \d+ more/)).toHaveText(
+      new RegExp(`^and ${String(7 - shown)} more`),
+    );
+  });
+
+  test("draw every mark, and say nothing more, when every lane fits", async ({ page, tasks }) => {
     tasks.seed(dueToday(1));
     await page.goto("/");
-    const scroller = lanes(page);
-    await expect(duePane(page).getByRole("button", { name: /^PB-1 / })).toBeAttached();
-    await expect(scroller).not.toHaveAttribute("data-more-above");
-    await expect(scroller).not.toHaveAttribute("data-more-below");
-    expect(await maskOf(scroller)).toBe("none");
+    await expect(marks(page)).toHaveCount(1);
+    await expect(duePane(page).getByText(/^and \d+ more/)).toHaveCount(0);
+    await expectMarksInside(page, "one task due today");
   });
 
   test("sit below the legend however it wraps", async ({ page, tasks }) => {
