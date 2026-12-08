@@ -34,3 +34,34 @@ test("a title the database cannot store is kept, unsent, with the reason at the 
   await expect.poll(() => tasks.rows[0]?.title).toBe("Release notes");
   await expect(titleField(page)).not.toHaveAccessibleDescription(UNSAVABLE);
 });
+
+const sidebar = (page: Page) => page.getByRole("complementary", { name: "Sidebar" });
+
+test("a member name the database cannot store is kept, unsent, with the reason at the field", async ({
+  page,
+  tasks,
+}) => {
+  await page.goto("/");
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  }
+  const name = sidebar(page).getByRole("textbox", { name: "Name" });
+  const writes = tasks.writes.length;
+
+  // A lone surrogate, made in the page: a text field keeps it, and the database refuses it.
+  await name.evaluate((input: HTMLInputElement) => {
+    // The field's own setter, as typing does, so the page hears the change.
+    Reflect.set(HTMLInputElement.prototype, "value", `Ada ${String.fromCharCode(0xd800)}`, input);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await sidebar(page).getByRole("button", { name: "Add member" }).click();
+
+  await expect(name).toHaveAccessibleDescription(UNSAVABLE);
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  expect(await name.inputValue()).toBe(`Ada ${String.fromCharCode(0xd800)}`);
+  expect(tasks.writes.slice(writes)).toEqual([]);
+
+  await name.fill("Ada Lee");
+  await sidebar(page).getByRole("button", { name: "Add member" }).click();
+  await expect(sidebar(page).getByRole("list", { name: "Team members" })).toContainText("Ada Lee");
+});

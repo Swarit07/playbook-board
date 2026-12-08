@@ -69,7 +69,8 @@ describe("the Subtasks section's states", () => {
     renderSubtasks({ onAdd });
     // A lone surrogate: a text input drops U+0000 itself.
     add("Bad\uD800title");
-    expect(onAdd).toHaveBeenCalledTimes(1);
+    // Refused by the name check before the write is asked.
+    expect(onAdd).not.toHaveBeenCalled();
     expect(addField()).toHaveValue("Bad\uD800title");
     expect(addField()).toHaveAccessibleDescription(UNSAVABLE_TEXT);
   });
@@ -130,6 +131,16 @@ describe("the comment composer", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     type("Fine now");
     expect(screen.queryByText(UNSAVABLE_TEXT)).toBeNull();
+  });
+
+  it("never sends a comment the database cannot store, and says why at the field", () => {
+    const onSend = vi.fn(() => "sent" as const);
+    render(<CommentComposer onSend={onSend} platform="other" />);
+    type("Bad\u0000body");
+    sendNow();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("Bad\u0000body");
+    expect(field()).toHaveAccessibleDescription(new RegExp(UNSAVABLE_TEXT.slice(0, 20)));
   });
 
   it("keeps the text when the send is refused", () => {
