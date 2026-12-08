@@ -226,7 +226,10 @@ test.describe("the task drawer", () => {
 
     await dialog.getByRole("textbox", { name: "New subtask" }).fill("Check the copy");
     await page.keyboard.press("Enter");
-    const row = dialog.getByRole("listitem").filter({ hasText: "Check the copy" });
+    const row = dialog
+      .getByRole("region", { name: "Subtasks" })
+      .getByRole("listitem")
+      .filter({ hasText: "Check the copy" });
     await expect(row).toBeVisible();
     expect(await styleOf(row, "column-gap")).toBe("10px");
   });
