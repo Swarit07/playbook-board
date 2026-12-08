@@ -236,6 +236,7 @@
 
   --edge-light: rgba(160, 205, 255, 0.55);
   --edge-light-radius: 220px;
+  --edge-light-width: 1px; /* the border ring the light shows on */
   --duration-edge-light: 140ms;
 
   --skeleton-from: #16181b;

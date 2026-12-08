@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useMatches } from "react-router";
+import { useEdgeLight } from "../components/useEdgeLight";
 import { useMediaQuery } from "../components/useMediaQuery";
 import { CommandHost } from "./CommandHost";
 import { isPageHandle } from "./pages";
@@ -20,6 +21,7 @@ export function AppShell({
   commands?: boolean;
 }) {
   const isPhone = useMediaQuery(PHONE);
+  useEdgeLight();
   const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);

@@ -86,6 +86,8 @@ export function TaskCard({
     <article
       aria-labelledby={titleId}
       data-task-id={overlay ? undefined : task.id}
+      data-edge-light={overlay ? undefined : ""}
+      data-drag-source={appearance === "source" ? "" : undefined}
       inert={overlay}
       {...drag?.listeners}
       className={[

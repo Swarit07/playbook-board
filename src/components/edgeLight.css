@@ -1,0 +1,46 @@
+/*
+ * The cursor edge light (design system section 6): a radial highlight on the border of a pane or
+ * a card, centred on the pointer. useEdgeLight sets --edge-x and --edge-y, and data-edge-lit, on
+ * the one element under the pointer. Only opacity animates.
+ */
+@layer components {
+  .surface-pane,
+  [data-edge-light] {
+    position: relative;
+  }
+
+  .surface-pane::before,
+  [data-edge-light]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: var(--edge-light-width);
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      circle var(--edge-light-radius) at var(--edge-x, 50%) var(--edge-y, 50%),
+      var(--edge-light),
+      transparent
+    );
+    /* Only the border ring shows: the content box is cut out. A mask reads alpha only. */
+    mask:
+      linear-gradient(black 0 0) content-box exclude,
+      linear-gradient(black 0 0);
+    opacity: 0;
+    transition: opacity var(--duration-edge-light) var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    [data-edge-lit]::before {
+      opacity: 1;
+    }
+  }
+
+  /* Focus wins: no light on a focused pane or card, or one holding the focused control. */
+  .surface-pane:is(:focus-visible, :has(:focus-visible))::before,
+  [data-edge-light]:is(:focus-visible, :has(:focus-visible))::before,
+  /* No light anywhere while a card or widget is being dragged. */
+  :root:has([data-drag-source]) :is(.surface-pane, [data-edge-light])::before {
+    opacity: 0;
+  }
+}
