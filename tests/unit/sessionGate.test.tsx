@@ -11,7 +11,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { StrictMode, useEffect, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showToast, useToasts } from "../../src/components/toast/toastStore";
@@ -99,6 +99,20 @@ function useMissing(problems: SupabaseConfigProblem[]) {
 }
 
 let client: QueryClient;
+
+/**
+ * The board, shown only once its effects have run. React runs them in the same pass as the gate's
+ * own (the session view's subscription among them), so a test's event then finds every listener
+ * in place. A board shown at its first paint could be seen before that pass, with the view's
+ * subscription not yet made, and an event then would show nothing until the pass ran.
+ */
+function SettledBoard() {
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (text.current) text.current.textContent = "Board ready";
+  }, []);
+  return <p ref={text} />;
+}
 
 function renderGate(board: ReactNode = <p>Board ready</p>) {
   client = createQueryClient();
@@ -297,7 +311,7 @@ describe("SessionGate after a guest ends a session", () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValue(ok(session));
     withClient(auth);
-    renderGate();
+    renderGate(<SettledBoard />);
     expect(await screen.findByText("Board ready")).toBeInTheDocument();
     return auth;
   }
@@ -559,7 +573,7 @@ describe("SessionGate when the request guard refuses", () => {
     const auth = makeAuth();
     auth.getSession.mockResolvedValue(ok(session));
     withClient(auth);
-    renderGate();
+    renderGate(<SettledBoard />);
     expect(await screen.findByText("Board ready")).toBeInTheDocument();
     return auth;
   }
