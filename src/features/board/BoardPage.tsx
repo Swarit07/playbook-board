@@ -65,6 +65,7 @@ import { positionInFullColumn } from "./filteredDrop";
 import { useBoardFilters } from "./useBoardFilters";
 import { useOnline } from "./useOnline";
 import { useOpenTask } from "./useOpenTask";
+import { isRepeatClick } from "../../components/clicks";
 
 /** No assignees or labels: the quick filters do not look at them. */
 const NO_LINKS = { assigneeIds: [], labelIds: [] } as const;
@@ -300,10 +301,10 @@ export function BoardPage() {
         {showDemoTag && <DemoDataTag />}
         <button
           type="button"
-          onClick={() => {
-            onCreate("todo");
+          onClick={(event) => {
+            if (!isRepeatClick(event)) onCreate("todo");
           }}
-          className="touch-target inline-flex h-(--control-height) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-accent px-3 text-control font-(--weight-semibold) whitespace-nowrap text-accent-ink max-md:size-(--target-touch) max-md:justify-center max-md:px-0"
+          className="pressable touch-target inline-flex h-(--control-height) cursor-pointer items-center gap-1.5 rounded-control border-0 bg-accent px-3 text-control font-(--weight-semibold) whitespace-nowrap text-accent-ink max-md:size-(--target-touch) max-md:justify-center max-md:px-0"
         >
           <PlusIcon className="size-3.5" />
           {/* The name stays when a phone shows the icon alone. */}

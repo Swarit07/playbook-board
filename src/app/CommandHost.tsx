@@ -48,7 +48,10 @@ export function CommandHost({ open, onOpenChange, sidebar }: CommandHostProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
-      if (event.altKey || event.shiftKey || isTyping(event.target)) return;
+      if (event.altKey || event.shiftKey) return;
+      // In a field it types, except in the command menu's own search, where it closes the menu.
+      const inMenu = event.target instanceof Element && event.target.closest("[data-command-menu]");
+      if (isTyping(event.target) && !inMenu) return;
       event.preventDefault();
       onOpenChange(!open);
     };

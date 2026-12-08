@@ -8,6 +8,7 @@ import { SortableTaskCard } from "./SortableTaskCard";
 import { StatusSquare } from "./StatusSquare";
 import { columnDropId, type StatusInfo, type Task } from "./statuses";
 import type { MoveDirection } from "./TaskCard";
+import { isRepeatClick } from "../../../components/clicks";
 
 interface ColumnProps {
   status: StatusInfo;
@@ -60,7 +61,9 @@ export function Column({
         </span>
         <IconButton
           label={`Add task to ${status.name}`}
-          onClick={onCreate}
+          onClick={(event) => {
+            if (!isRepeatClick(event)) onCreate();
+          }}
           className="ml-auto size-6.5 bg-transparent text-fg-2 pointer-coarse:-my-2.5"
         >
           <PlusIcon />

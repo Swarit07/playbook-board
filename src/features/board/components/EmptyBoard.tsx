@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { isRepeatClick } from "../../../components/clicks";
 
 interface EmptyBoardProps {
   onAddFirstTask: () => void;
@@ -29,7 +30,9 @@ export function EmptyBoard({ onAddFirstTask, onLoadSample, isLoadingSample }: Em
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={onAddFirstTask}
+            onClick={(event) => {
+              if (!isRepeatClick(event)) onAddFirstTask();
+            }}
             disabled={isLoadingSample}
             className={`${button} bg-accent text-accent-ink hover:bg-accent hover:text-accent-ink`}
           >
@@ -37,7 +40,9 @@ export function EmptyBoard({ onAddFirstTask, onLoadSample, isLoadingSample }: Em
           </button>
           <button
             type="button"
-            onClick={onLoadSample}
+            onClick={(event) => {
+              if (!isRepeatClick(event)) onLoadSample();
+            }}
             disabled={isLoadingSample}
             className={`${button} bg-(--control-fill) text-fg-1`}
           >
