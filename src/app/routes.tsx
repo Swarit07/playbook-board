@@ -11,6 +11,9 @@ const signIn: PageHandle = { title: "Sign in" };
 export const routes: RouteObject[] = [
   {
     Component: RootLayout,
+    // While the first page's chunk loads the page stays blank, as before; giving the blank as the
+    // fallback tells the router it is meant (it warned that none was given).
+    hydrateFallbackElement: <></>,
     children: [
       {
         Component: ChromeLayout,
