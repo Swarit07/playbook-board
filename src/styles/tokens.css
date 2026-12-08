@@ -11,7 +11,13 @@
 
   --sidebar: rgba(9, 10, 12, 0.86);
   --sidebar-border: rgba(255, 255, 255, 0.05);
-  --divider: rgba(255, 255, 255, 0.06); /* between drawer sections */
+  --divider: rgba(255, 255, 255, 0.06);
+  --divider-float: rgba(
+    255,
+    255,
+    255,
+    0.07
+  ); /* rules inside the command menu */ /* between drawer sections */
   --tile-ring-active: 0 0 0 2px var(--text-1); /* an active treemap tile */
   --tile-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   --dim-opacity: 0.45; /* treemap tiles other than the active filter */
@@ -24,6 +30,7 @@
   --float: rgba(22, 25, 29, 0.66);
   --float-backdrop: blur(16px) saturate(160%);
   --float-fallback: #1c1f24;
+  --drawer-surface: rgba(20, 23, 27, 0.8); /* the task drawer: a denser glass than menus */
 
   --header: rgba(6, 7, 8, 0.5);
   --header-backdrop: blur(12px) saturate(140%);
@@ -32,6 +39,9 @@
 
   --well: rgba(4, 5, 6, 0.55);
   --well-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  /* A recessed well: its ring, and a shade under its top edge. */
+  --well-shadow: var(--well-ring), inset 0 1px 0 rgba(0, 0, 0, 0.4);
+  --field-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.08); /* an input drawn as an outline */
 
   --card: #181b1f;
   --card-hover: #22262c;
@@ -51,6 +61,8 @@
   --accent: #91c4ff;
   --accent-ink: #0b1520;
   --accent-tint: rgba(145, 196, 255, 0.12);
+  --nav-current: rgba(145, 196, 255, 0.1); /* the sidebar row of the page on screen */
+  --option-active: rgba(145, 196, 255, 0.15); /* the highlighted result in the command menu */
   --accent-tint-ring: rgba(145, 196, 255, 0.35);
   --accent-drop: rgba(145, 196, 255, 0.06);
   --accent-drop-ring: rgba(145, 196, 255, 0.45);
@@ -71,6 +83,15 @@
   --shadow-pane:
     0 40px 80px -40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.11),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  /* Floating glass (drawer, menus, popovers): closer to the page, with a brighter edge. */
+  --shadow-float:
+    0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  /* A pill button on Insights: a soft drop, a faint ring and a top light. */
+  --pill-fill: rgba(255, 255, 255, 0.04);
+  --shadow-pill:
+    0 1px 1px rgba(0, 0, 0, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
   /* 3. Labels: the six values stored in labels.color */
   --label-violet: #8b3dff;
@@ -123,6 +144,7 @@
   --text-kpi: 44px;
   --text-kpi-insights: 56px;
   --tracking-kpi: -0.04em;
+  --tracking-kpi-insights: -0.05em; /* the larger Insights number */
 
   --text-pane-title: 17px;
 

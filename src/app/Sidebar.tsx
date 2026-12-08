@@ -97,7 +97,7 @@ export function Sidebar({
                   }
                 : undefined
             }
-            className="control group flex h-(--control-height) items-center pointer-coarse:h-(--target-touch) gap-2.5 rounded-control px-2.25 text-fg-2 aria-[current=page]:bg-accent-tint aria-[current=page]:text-fg-1"
+            className="control group flex h-(--control-height) items-center pointer-coarse:h-(--target-touch) gap-2.5 rounded-control px-2.25 text-fg-2 aria-[current=page]:bg-(--nav-current) aria-[current=page]:text-fg-1"
           >
             <Icon className="flex-none group-aria-[current=page]:text-accent" />
             <span className={showLabels ? "whitespace-nowrap" : "sr-only"}>{label}</span>

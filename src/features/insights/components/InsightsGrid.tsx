@@ -202,7 +202,7 @@ export function InsightsGrid({
         <button
           type="button"
           onClick={reset}
-          className="control h-(--control-height) cursor-pointer rounded-full border-0 bg-(--control-fill) px-4 text-control font-(--weight-medium) text-fg-1"
+          className="control h-8.5 cursor-pointer rounded-full border-0 bg-(--pill-fill) px-4 text-control shadow-(--shadow-pill) font-(--weight-medium) text-fg-1"
         >
           Reset layout
         </button>

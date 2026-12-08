@@ -62,7 +62,7 @@ export function WidgetFrame({ id, title, sub, wide, index, motion, children }: W
           {...attributes}
           {...listeners}
           aria-label={`Move ${title} widget`}
-          className="control ml-auto grid size-(--control-height-sm) flex-none cursor-grab touch-manipulation place-items-center rounded-full border-0 bg-(--control-fill) text-fg-1"
+          className="control ml-auto grid size-(--control-height-sm) flex-none cursor-grab touch-manipulation place-items-center rounded-full border-0 bg-(--pill-fill) text-fg-1 shadow-(--shadow-pill)"
         >
           <GripIcon />
         </button>

@@ -172,7 +172,7 @@ export function Subtasks({
           setError(null);
         }}
       >
-        <label className="touch-target flex h-8.5 items-center gap-2 rounded-control px-2.5 shadow-(--well-ring) focus-within:shadow-(--today-ring)">
+        <label className="touch-target flex h-8.5 items-center gap-2 rounded-control px-2.5 shadow-(--field-ring) focus-within:shadow-(--today-ring)">
           <PlusIcon className="flex-none text-fg-3" />
           <span className="sr-only">New subtask</span>
           <input

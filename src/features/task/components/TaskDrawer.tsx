@@ -231,7 +231,7 @@ function DrawerPanel({
           return field;
         }}
         className={[
-          "surface-float fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
+          "surface-float [--float:var(--drawer-surface)] fixed top-(--drawer-top) right-(--drawer-inset) bottom-(--drawer-inset) z-40 flex w-[min(var(--drawer-width),calc(100%_-_2_*_var(--drawer-inset-phone)))] flex-col overflow-hidden rounded-float text-fg-1",
           "transition-[opacity,translate] duration-(--duration-drawer) ease-out",
           "data-ending-style:translate-x-(--slide-drawer) data-ending-style:opacity-0 data-starting-style:translate-x-(--slide-drawer) data-starting-style:opacity-0",
         ].join(" ")}
@@ -322,7 +322,7 @@ function DrawerPanel({
           </div>
           {/* The task's sections, in reading order: properties, description, then subtasks, comments and activity. */}
           <div data-slot="sections" className="flex flex-col gap-4.5">
-            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well pointer-coarse:gap-y-4 bg-well px-2.5 py-2 text-control shadow-(--well-ring)">
+            <div className="grid grid-cols-[var(--property-label-width)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-well pointer-coarse:gap-y-4 bg-well px-2.5 py-2 text-control shadow-(--well-shadow)">
               <span id={priorityLabelId} className="text-fg-2">
                 Priority
               </span>

@@ -5,7 +5,7 @@
 .surface-float {
   background: var(--float);
   backdrop-filter: var(--float-backdrop);
-  box-shadow: var(--shadow-pane);
+  box-shadow: var(--shadow-float);
 }
 
 @supports not (backdrop-filter: blur(1px)) {
