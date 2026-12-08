@@ -33,14 +33,50 @@ test("a new person typed in the picker is created and assigned, and shows on the
   await openTask(page);
   await openPicker(page, assignees(page), "Search assignees");
   await page.keyboard.type("Dee Ray");
-  // Creating closes the picker.
   await page.getByRole("option", { name: 'Create "Dee Ray"' }).click();
 
   await expect(assignees(page)).toHaveAccessibleName("Assignees: Dee Ray");
   await expect.poll(() => tasks.members.map((member) => member.name)).toEqual(["Dee Ray"]);
   await expect.poll(() => tasks.assignees.length).toBe(1);
+  await page.keyboard.press("Escape");
   await drawer(page).getByRole("button", { name: "Close task" }).click();
   await expect(card(page).getByRole("img", { name: "Dee Ray" })).toBeVisible();
+});
+
+test("a pick by click or by Enter keeps the picker open for more, and Escape closes it", async ({
+  page,
+  tasks,
+}) => {
+  tasks.seedMembers(["Ada Lee", "Bo Chen"]);
+  await openTask(page);
+  await openPicker(page, assignees(page), "Search assignees");
+  const search = page.getByRole("combobox", { name: "Search assignees" });
+
+  await page.getByRole("option", { name: /Ada Lee/ }).click();
+  await expect(assignees(page)).toHaveAccessibleName("Assignees: Ada Lee");
+  await expect(search).toBeVisible();
+
+  await page.keyboard.type("Cy");
+  await page.getByRole("option", { name: 'Create "Cy"' }).click();
+  await expect(assignees(page)).toHaveAccessibleName(/Cy/);
+  await expect(search).toBeVisible();
+
+  await search.focus();
+  await page.keyboard.type("Bo");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(assignees(page)).toHaveAccessibleName(/Bo Chen/);
+  await expect(search).toBeVisible();
+
+  await page.keyboard.type("Di");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(assignees(page)).toHaveAccessibleName(/Di/);
+  await expect(search).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(assignees(page)).toBeFocused();
 });
 
 test("a failed assignment rolls back in the drawer, and its Retry saves it", async ({
