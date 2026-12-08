@@ -1,6 +1,6 @@
 /** A single-line text field in the well style, with the error state from `aria-invalid`. */
 export const TEXT_FIELD =
-  "h-(--control-height) w-full min-w-0 rounded-control border border-transparent bg-well px-2.5 font-[inherit] text-control text-fg-1 placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none aria-invalid:border-danger";
+  "h-(--control-height) w-full min-w-0 rounded-control border border-transparent bg-well px-2.5 font-[inherit] text-control text-fg-1 shadow-(--field-ring) outline-offset-(--focus-ring-offset) placeholder:text-fg-3 hover:bg-(--control-fill) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid aria-invalid:border-danger";
 
 /** A visible field label. */
 export const FIELD_LABEL = "text-meta font-(--weight-semibold) text-fg-2";

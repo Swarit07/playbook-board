@@ -163,7 +163,9 @@ export function TaskCard({
           data-open
           onClick={onOpen}
           className={[
-            "cursor-pointer border-0 bg-transparent p-0 text-left font-[inherit] [overflow-wrap:anywhere]",
+            // The whole card is the target (its ::after); the button's own box is padded to the 24 px
+            // minimum too, with equal negative margins so the card's layout doesn't move.
+            "-my-0.75 cursor-pointer border-0 bg-transparent px-0 py-0.75 text-left font-[inherit] [overflow-wrap:anywhere]",
             "after:absolute after:inset-0 after:rounded-card after:content-['']",
             "focus-visible:outline-none focus-visible:after:outline-(length:--focus-ring-width) focus-visible:after:outline-offset-(length:--focus-ring-offset) focus-visible:after:outline-(--focus-ring-color) focus-visible:after:outline-solid",
             done ? "text-fg-2" : "text-fg-1",

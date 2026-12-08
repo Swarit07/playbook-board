@@ -179,7 +179,7 @@ Lightest backdrop: `#202224`, the canvas under "▒" (21% of its cell) lit to 0.
 | `--danger` | Urgent bars, overdue icon | 3 | 4.66 | `--control-selected` |
 | `--warning` | Due-soon icon | 3 | 7.33 | `--control-selected` |
 
-The keyboard path, the screen reader's view of create, move and comment, and contrast are checked in the end-to-end suite (`docs/architecture.md` section 8). axe and a pass with a real screen reader are still to come.
+The keyboard path, the screen reader's view of create, move and comment, and contrast are checked in the end-to-end suite (`docs/architecture.md` section 8). axe checks every screen and state for WCAG 2.2 A and AA on each screen size (`tests/e2e/axe.spec.ts`). A pass with a real screen reader is still to come.
 
 ## 10. Writing
 

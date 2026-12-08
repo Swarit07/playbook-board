@@ -228,8 +228,8 @@ describe("widgets", () => {
     renderGrid({ onOpenTask });
     const list = screen.getByRole("list", { name: "Open tasks by due date" });
     const rows = within(list).getAllByRole("button");
-    expect(rows[0]).toHaveAccessibleName(/^PB-\d+ Write the notes, due Dec 5, overdue, To Do$/);
-    expect(rows[1]).toHaveAccessibleName(/Ship it, due Dec 9, due soon, In Progress$/);
+    expect(rows[0]).toHaveAccessibleName(/^Dec 5, Write the notes, To Do, overdue, PB-\d+$/);
+    expect(rows[1]).toHaveAccessibleName(/^Dec 9, Ship it, In Progress, due soon, PB-\d+$/);
     fireEvent.click(rows[1] as HTMLElement);
     expect(onOpenTask).toHaveBeenCalledWith("b");
   });

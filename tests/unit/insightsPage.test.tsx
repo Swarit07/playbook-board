@@ -121,7 +121,7 @@ describe("InsightsPage", () => {
   it("opens a task on the board with ?task=<id>, as a new history entry", async () => {
     state.tasks = tasks();
     const router = renderPage();
-    const row = await screen.findByRole("button", { name: /Write the notes, due/ });
+    const row = await screen.findByRole("button", { name: /Write the notes, To Do/ });
     fireEvent.click(row);
     expect(await screen.findByTestId("where")).toHaveTextContent("/?task=a");
     await act(async () => {

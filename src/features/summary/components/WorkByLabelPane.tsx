@@ -17,7 +17,12 @@ interface WorkByLabelPaneProps {
   onToggleLabel: (labelId: string) => void;
 }
 
-const tasksWord = (count: number) => `${String(count)} ${count === 1 ? "task" : "tasks"}`;
+/**
+ * A tile's name. It starts with the words the tile shows, in order (name, count, share), so speech
+ * input can say them; the noun goes in brackets, which screen readers read and name matching skips.
+ */
+const tileName = (tile: LabelTile) =>
+  `${tile.name}, ${String(tile.count)} (${tile.count === 1 ? "task" : "tasks"}), ${String(tile.percent)}%`;
 
 /** A tile's insides: the name with its swatch dot, then the count and share. */
 function TileBody({ tile, active }: { tile: LabelTile; active: boolean }) {
@@ -33,11 +38,11 @@ function TileBody({ tile, active }: { tile: LabelTile; active: boolean }) {
           />
         )}
         <span className="truncate">{tile.name}</span>
-      </span>
+      </span>{" "}
       <span className="flex items-end justify-between gap-1.5">
         <span className="font-mono text-(length:--text-tile-count) leading-none font-(--weight-medium) tracking-(--tracking-kpi)">
           {tile.count}
-        </span>
+        </span>{" "}
         <span className="rounded-(--radius-control-sm) bg-canvas px-1.5 py-0.5 font-mono text-(length:--text-axis) font-(--weight-semibold) text-fg-1">
           {tile.percent}%
         </span>
@@ -116,7 +121,7 @@ export function WorkByLabelPane({
                 <button
                   type="button"
                   aria-pressed={active}
-                  aria-label={`${tile.name}, ${tasksWord(tile.count)}`}
+                  aria-label={tileName(tile)}
                   onClick={() => {
                     onToggleLabel(labelId);
                   }}

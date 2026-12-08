@@ -110,11 +110,11 @@ describe("WorkByLabelPane", () => {
     return onToggleLabel;
   }
 
-  it("makes each label tile a button named by label and count, toggling by keyboard", () => {
+  it("makes each label tile a button named by label, count and share, toggling by keyboard", () => {
     const onToggleLabel = renderPane();
-    const web2 = screen.getByRole("button", { name: "Web, 2 tasks" });
+    const web2 = screen.getByRole("button", { name: /^Web, 2 \(tasks\), \d+%$/ });
     expect(web2).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("button", { name: "Bug, 1 task" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Bug, 1 \(task\), \d+%$/ })).toBeInTheDocument();
     web2.focus();
     fireEvent.click(web2);
     expect(onToggleLabel).toHaveBeenCalledTimes(1);
@@ -123,10 +123,12 @@ describe("WorkByLabelPane", () => {
 
   it("marks the active tile pressed and with a check", () => {
     renderPane([bug.id]);
-    const active = screen.getByRole("button", { name: "Bug, 1 task" });
+    const active = screen.getByRole("button", { name: /^Bug, 1 \(task\), \d+%$/ });
     expect(active).toHaveAttribute("aria-pressed", "true");
     expect(active.querySelector("svg")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Web, 2 tasks" }).querySelector("svg")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^Web, 2 \(tasks\), \d+%$/ }).querySelector("svg"),
+    ).toBeNull();
   });
 
   it("gives unlabeled work a plain neutral tile and a table as the text alternative", () => {

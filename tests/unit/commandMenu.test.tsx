@@ -203,6 +203,8 @@ describe("CommandMenu", () => {
 
   it("has a close button for touch screen readers", async () => {
     const { dialog } = await openMenu();
-    expect(within(dialog).getByRole("button", { name: "Close command menu" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Esc, close command menu" }),
+    ).toBeInTheDocument();
   });
 });

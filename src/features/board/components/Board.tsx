@@ -151,7 +151,9 @@ export function Board({ tasks, isPending, onCreate, onMove, onOpen }: BoardProps
   return (
     <div
       ref={rootRef}
-      className="-mx-0.5 overflow-x-auto px-0.5 pb-0.5 max-md:snap-x max-md:snap-mandatory"
+      // While the skeleton shows there is nothing to focus, so it clips instead of scrolling: a
+      // scroll area with no stop in it can't be scrolled from the keyboard.
+      className={`-mx-0.5 px-0.5 pb-0.5 max-md:snap-x max-md:snap-mandatory ${isPending ? "overflow-x-hidden" : "overflow-x-auto"}`}
     >
       <div className="grid grid-cols-[repeat(4,minmax(var(--column-min-width),1fr))] items-start gap-2.5">
         {isPending ? (
