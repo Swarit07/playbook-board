@@ -1,9 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { FieldAnnouncer } from "../../../components/FieldError";
 import { CloseIcon, TrashIcon } from "../../../components/icons";
 import { IconButton } from "../../../components/IconButton";
 import { focusIsInAnotherDialog } from "../../../components/layerFocus";
 import type { LabelColor } from "../../../lib/colors";
+import { UNSAVABLE_TEXT } from "../../../lib/storable";
 import { STATUSES } from "../../board/components/statuses";
 import { TaskKey } from "../../board/components/TaskKey";
 import type { Task, TaskStatus } from "../../board/data/types";
@@ -274,6 +276,7 @@ function DrawerPanel({
                 rows={2}
                 maxLength={TITLE_MAX}
                 aria-describedby={title.message ? messageId : undefined}
+                aria-invalid={title.message === UNSAVABLE_TEXT ? true : undefined}
                 onChange={(event) => {
                   title.change(event.target.value);
                 }}
@@ -292,6 +295,7 @@ function DrawerPanel({
               <p id={messageId} className="m-0 text-fg-2">
                 {title.message}
               </p>
+              <FieldAnnouncer message={title.message || null} />
               <p
                 data-testid="drawer-save-status"
                 role="status"

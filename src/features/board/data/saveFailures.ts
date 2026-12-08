@@ -168,13 +168,20 @@ export interface FailureSpot {
 /**
  * Reports a failed write, the one way every write does: a toast with the failure's fixed copy
  * and, for a write made from a task's drawer (`spot`), the same in the drawer. One Retry serves
- * both and runs once; `retry` null offers none. Returns the toast's id and the Retry as shown.
+ * both and runs once; `retry` null offers none. `saidIn` names a task whose drawer says this
+ * failure in its own words, such as the comment composer's: while that drawer is open, the toast
+ * is shown without being announced. Returns the toast's id and the Retry as shown.
  */
 export function reportSaveFailure(
   client: QueryClient,
-  failure: { message: string; retry: (() => void) | null; spot?: FailureSpot },
+  failure: {
+    message: string;
+    retry: (() => void) | null;
+    spot?: FailureSpot;
+    saidIn?: string;
+  },
 ): { toastId: number; retry: (() => void) | null } {
-  const { message, retry, spot } = failure;
+  const { message, retry, spot, saidIn } = failure;
   if (silenced.has(client)) return { toastId: -1, retry: null };
   const recorded = saveFailures(client).add(
     spot?.taskId ?? null,
@@ -188,7 +195,9 @@ export function reportSaveFailure(
     tone: "error",
     message,
     ...(onAction ? { action: { label: "Retry", onAction } } : {}),
-    ...(recorded.announced ? { quiet: true } : {}),
+    ...(recorded.announced || (saidIn !== undefined && storeOf(client).watched.has(saidIn))
+      ? { quiet: true }
+      : {}),
   });
   recorded.setToast(toastId);
   return { toastId, retry: onAction };

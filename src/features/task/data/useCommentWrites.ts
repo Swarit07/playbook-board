@@ -91,12 +91,15 @@ export function useCommentWrites(): CommentWrites {
       };
       // The toast and the composer offer the same Retry. It sends once: the draft it removes
       // first is what it checks for. No drawer alert: the composer already shows the draft. The
-      // toast offers none where Retry cannot help, as every other write's does.
+      // toast offers none where Retry cannot help, as every other write's does. The composer shows
+      // the task's oldest failed comment, so when this one is it, the open drawer says it and the
+      // toast does not say it again.
       const toastId = isPendingDelete(client, taskId)
         ? null
         : reportSaveFailure(client, {
             message: describeWriteError(COMMENT_COPY, error),
             retry: isFinal(error) ? null : retry,
+            ...(drafts.first(taskId) ? {} : { saidIn: taskId }),
           }).toastId;
       drafts.add({ commentId: row.id, taskId, body: row.body, toastId, retry });
     },

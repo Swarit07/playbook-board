@@ -3,6 +3,9 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Task } from "../../src/features/board/data/types";
 import { TaskDrawer } from "../../src/features/task/components/TaskDrawer";
+import { EMPTY_TITLE_MESSAGE } from "../../src/features/task/components/useTitleDraft";
+import { UNSAVABLE_TEXT } from "../../src/lib/storable";
+import { expectSaidOnce, recordAnnouncements, timesSaid } from "./helpers/liveRegions";
 import { makeTask } from "./helpers/tasks";
 
 type Status = "idle" | "saving" | "saved";
@@ -124,7 +127,34 @@ describe("TaskDrawer", () => {
     fireEvent.blur(titleField());
     expect(onTitleCommit).not.toHaveBeenCalled();
     expect(titleField()).toHaveValue("Keep me");
-    expect(screen.getByText(/A task needs a title/)).toBeInTheDocument();
+    expect(titleField()).toHaveAccessibleDescription(/A task needs a title/);
+  });
+
+  it("says an unsavable title once, tied to the field, and keeps it unsent", async () => {
+    const onTitleCommit = vi.fn();
+    renderDrawer({ task: makeTask({ title: "Keep me" }), onTitleCommit });
+    await settled();
+    recordAnnouncements();
+    fireEvent.change(titleField(), { target: { value: "Bad\uD800title" } });
+    fireEvent.blur(titleField());
+    expect(onTitleCommit).not.toHaveBeenCalled();
+    expect(titleField()).toHaveAttribute("aria-invalid", "true");
+    expect(titleField()).toHaveAccessibleDescription(UNSAVABLE_TEXT);
+    await expectSaidOnce(UNSAVABLE_TEXT);
+    fireEvent.blur(titleField());
+    expect(await timesSaid(UNSAVABLE_TEXT)).toBe(1);
+    fireEvent.change(titleField(), { target: { value: "Fine" } });
+    expect(titleField()).not.toHaveAttribute("aria-invalid");
+    expect(await timesSaid(UNSAVABLE_TEXT)).toBe(1);
+  });
+
+  it("says once why an emptied title was put back", async () => {
+    renderDrawer({ task: makeTask({ title: "Keep me" }) });
+    await settled();
+    recordAnnouncements();
+    fireEvent.change(titleField(), { target: { value: "" } });
+    fireEvent.blur(titleField());
+    await expectSaidOnce(EMPTY_TITLE_MESSAGE);
   });
 
   it("caps the title at 200 characters and shows a count near the limit", async () => {

@@ -162,6 +162,24 @@ describe("saveFailures", () => {
       expect(toasts.result.current.map((toast) => toast.quiet)).toEqual([true, undefined]);
     });
 
+    it("is shown quietly when the open drawer says it in its own words", () => {
+      const client = new QueryClient();
+      const toasts = view(client, TASK);
+      act(() => {
+        reportSaveFailure(client, { message: FAILED, retry: vi.fn(), saidIn: TASK });
+      });
+      expect(toasts.result.current.map((toast) => toast.quiet)).toEqual([true]);
+    });
+
+    it("is announced by its toast when the task that would say it is not open", () => {
+      const client = new QueryClient();
+      const toasts = view(client, null);
+      act(() => {
+        reportSaveFailure(client, { message: FAILED, retry: vi.fn(), saidIn: TASK });
+      });
+      expect(toasts.result.current.map((toast) => toast.quiet)).toEqual([undefined]);
+    });
+
     it("is announced by its toast when the drawer keeps showing a failure with Retry", () => {
       const client = new QueryClient();
       const toasts = view(client, TASK);

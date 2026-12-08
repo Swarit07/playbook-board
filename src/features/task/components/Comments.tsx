@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR } from "../../../components/fields";
+import { FieldError } from "../../../components/FieldError";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "../../../components/fields";
 import { Timestamp } from "../../../components/Timestamp";
 import { useNow } from "../../../components/useNow";
 import { checkName } from "../../../lib/names";
@@ -179,14 +180,19 @@ export function CommentComposer({
             setUnsavable(false);
           }}
           onKeyDown={onKeyDown}
-          className="max-h-40 resize-none rounded-(--radius-field) border border-transparent bg-well px-3 py-2 font-[inherit] text-body leading-(--leading-description) text-fg-1 [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) focus:border-(--accent-tint-ring) focus:outline-none aria-invalid:border-danger"
+          className="max-h-40 resize-none rounded-(--radius-field) border border-transparent bg-well px-3 py-2 font-[inherit] text-body leading-(--leading-description) text-fg-1 [field-sizing:content] placeholder:text-fg-3 hover:bg-(--control-fill) outline-offset-(--focus-ring-offset) focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(--focus-ring-color) focus-visible:outline-solid aria-invalid:border-danger"
         />
       </label>
-      {invalid && (
-        <p id={errorId} className={FIELD_ERROR}>
-          {over ? `Use ${String(COMMENT_MAX)} characters or fewer.` : UNSAVABLE_TEXT}
-        </p>
-      )}
+      <FieldError
+        id={errorId}
+        message={
+          over
+            ? `Use ${String(COMMENT_MAX)} characters or fewer.`
+            : unsavable
+              ? UNSAVABLE_TEXT
+              : null
+        }
+      />
       <div className="flex items-center gap-2 text-meta text-fg-3">
         <span id={hintId}>
           {shownPlatform === "mac" ? "⌘ Enter to send" : "Ctrl Enter to send"}
