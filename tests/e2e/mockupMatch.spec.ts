@@ -180,3 +180,30 @@ test.describe("the board pane", () => {
     }
   });
 });
+
+test.describe("the task drawer", () => {
+  test("names the status in its header and keeps the menu in a Status row", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Draft release notes", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Draft release notes" });
+    const header = dialog.locator("header");
+    await expect(header).toContainText(/PB-\d+\s*· To Do/);
+    // The menu already says the status, so the header's copy is for the eye only.
+    await expect(header.locator("[aria-hidden=true]").getByText("· To Do")).toHaveCount(1);
+    await expect(header.getByRole("button", { name: /^Status:/ })).toHaveCount(0);
+    const key = header.getByText(/^PB-\d+$/);
+    expect(await styleOf(key, "font-size")).toBe("12px");
+    expect(await styleOf(key, "color")).toBe("rgb(167, 175, 186)");
+
+    // The Status row comes first in the property block, straight after the title.
+    const menu = dialog.getByRole("button", { name: "Status: To Do" });
+    await dialog.getByRole("textbox", { name: "Title" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(menu).toBeFocused();
+    expect(await styleOf(menu, "height")).toBe("30px");
+
+    await menu.click();
+    await page.getByRole("menuitemradio", { name: "In Progress" }).click();
+    await expect(header).toContainText(/PB-\d+\s*· In Progress/);
+  });
+});

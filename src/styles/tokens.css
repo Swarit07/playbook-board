@@ -200,6 +200,7 @@
   /* 5. Sizes */
   --control-height: 32px;
   --control-height-sm: 28px;
+  --control-height-status: 30px; /* the drawer's Status menu */
   --avatar-size: 20px;
   --spark-height: 90px; /* the Open tasks line */
   --kpi-well-height: 156px; /* the Open work and Due ahead wells: one height empty, loading or loaded, so the board below never moves */

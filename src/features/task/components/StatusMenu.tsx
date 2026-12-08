@@ -22,7 +22,7 @@ export function StatusMenu({ status, onChange }: StatusMenuProps) {
     <Menu.Root>
       <Menu.Trigger
         aria-label={`Status: ${current.name}`}
-        className="control flex h-(--control-height-sm) cursor-pointer items-center gap-2 rounded-control border-0 bg-(--control-fill) pr-2 pl-2.5 text-control text-fg-1"
+        className="control flex h-(--control-height-status) cursor-pointer items-center gap-2 rounded-control border-0 bg-(--control-fill) pr-2.5 pl-2 text-control text-fg-1"
       >
         <StatusSquare color={current.color} />
         {current.name}
