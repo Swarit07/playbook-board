@@ -25,8 +25,18 @@ test.beforeEach(async ({ page, tasks }) => {
   await page.clock.install({ time: new Date("2026-12-07T10:00:00") });
 });
 
-/** Waits until the page has every write answered, so a reload loses nothing. */
+/**
+ * Waits until the page has every write answered, so a reload loses nothing. The leave-page warning
+ * arms a task or two after the click that starts a write (the query cache tells React on a later
+ * task), so it is read only once a frame and a task have passed.
+ */
 async function settled(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+      }),
+  );
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -64,7 +74,7 @@ test("New task opens the drawer with the title selected, and a typed title saves
   ).toBeVisible();
 });
 
-test("each field saves and survives a reload", async ({ page }) => {
+test("each field saves and survives a reload", async ({ page, tasks }) => {
   await page.goto("/");
   await cardTitle(page, "Draft release notes").click();
   await expect(drawer(page)).toBeVisible();
@@ -84,6 +94,9 @@ test("each field saves and survives a reload", async ({ page }) => {
   await drawer(page).getByRole("button", { name: "Status: To Do" }).click();
   await page.getByRole("menuitemradio", { name: "In Review" }).click();
 
+  await expect
+    .poll(() => tasks.rows.find((row) => row.title === "Draft release notes")?.status)
+    .toBe("in_review");
   await settled(page);
   await page.reload();
 
