@@ -99,19 +99,34 @@ Under 768 px every pane stacks to full width and the four columns scroll sideway
 
 ## 6. Motion
 
+How motion is chosen, in order:
+
+1. **Should it move at all?** Something opened many times a day, or from the keyboard, does not animate: the command menu appears and closes at once, and a card, widget or subtask moved by keyboard lands on each step. Occasional layers (popovers, the drawer, toasts) animate. Decoration on a frequent surface is removed.
+2. **Which curve?** Anything entering or leaving, and every press, uses `--ease-out`, a strong ease-out that answers at once. Movement across the screen (sorting shifts, a drop, a progress fill) uses `--ease-in-out`. Colour-only hover changes may use the default. Nothing enters or leaves on an ease-in or the browser's default.
+3. **How long?** Presses 100 to 160 ms, small popovers 125 to 200, menus 150 to 250, the drawer up to 500. Everything else stays under 300 ms. Every duration is a token.
+4. **From where?** An anchored layer grows out of its trigger: it scales up from `--scale-popover` at the origin Base UI computes at the trigger, so it is right on every side and after a flip. A centred dialog stays centred. Nothing grows from zero.
+5. **What moves?** Only transform and opacity where possible. Nothing animates `width` or `height`, and no animated blur passes 20 px. `will-change` is not used.
+6. **Can it be interrupted?** Things that can be toggled quickly (toasts, the drawer, the phone sidebar, popovers) use transitions, which reverse from where they are. Keyframes are kept for one-off entrances, the skeleton and the rim sweep.
+7. **Does it press?** Every pressable scales to `--press-scale` while held, on any pointer. List rows and cards do not: a row's highlight is its feedback, and a card is a drag source. Hover fills apply only where the device hovers.
+8. **Does it shift?** Counts use the mono face, so digits keep their width. Fallback faces are sized to Geist, so text does not reflow when it arrives. The page keeps room for a scrollbar where scrollbars take space. Skeletons match the layout they stand in for.
+
 | Moment | Spec |
 | --- | --- |
-| Hover and press | 120 ms. Press scales to 0.97 |
-| Popovers and toasts | 180 ms `cubic-bezier(.2,.8,.2,1)`, fade plus 6 px rise |
-| Drawer | 240 ms, same curve, fade plus 16 px slide from the right |
-| Sidebar collapse | 200 ms width |
-| Card drop | The overlay settles into place in about 200 ms and neighbors slide, they do not jump |
-| Rim sweep | A 1 px light streak crosses the top edge of the command menu and menus once on open, 1 s |
+| Hover and press | 120 ms `--ease-out`. Press scales to 0.97 |
+| Popovers (status menu, date, pickers, label editor) | 180 ms `--ease-out`, fade plus a scale from 0.96, out of the trigger |
+| Toasts | Enter in 180 ms `--ease-out` with a 6 px rise; leave with a 150 ms fade, silent and out of reach |
+| Command menu | No motion: it appears and closes at once |
+| Drawer | 240 ms `--ease-out`, fade plus 16 px slide from the right |
+| Sidebar collapse | At once on desktop; the phone sidebar slides in 200 ms |
+| Card drop | By pointer or touch, the overlay settles in about 200 ms `--ease-in-out` and neighbours slide. By keyboard, each step and the drop land at once |
+| Rim sweep | A 1 px light streak crosses the top edge of the status menu and the Sign in card once on open, 1 s |
 | Cursor edge light | A 220 px radial highlight on the border of panes and cards follows the pointer, `#A0CDFF` at 55%, 140 ms fade in |
 | Skeleton | 1.2 s linear shimmer between `#16181B` and `#1F2226` |
-| Insights entrance | 500 ms `cubic-bezier(.22,1,.36,1)`, 8 px rise, 40 ms stagger. Bars grow over 900 ms |
+| Insights entrance | 300 ms `cubic-bezier(.22,1,.36,1)`, 8 px rise, 30 ms stagger. Bars grow over 600 ms |
 
-**Reduced motion.** With `prefers-reduced-motion: reduce`, every item above becomes a plain fade or is removed, and the glyph field draws one static frame of resting glyphs.
+Curves: `--ease-out` is `cubic-bezier(.23,1,.32,1)`, `--ease-in-out` is `cubic-bezier(.77,0,.175,1)`.
+
+**Reduced motion.** With `prefers-reduced-motion: reduce`, every item above becomes a plain fade or is removed: distances, the press and popover scales and the toast's exit collapse, and the glyph field draws one static frame of resting glyphs.
 
 ## 7. The glyph field
 
