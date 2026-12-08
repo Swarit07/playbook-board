@@ -49,7 +49,7 @@ export function LabelEditor({ labels, onRename, onRecolor, onDelete, status }: L
             ref={popupRef}
             aria-label="Edit labels"
             tabIndex={-1}
-            className="surface-float flex w-72 max-w-(--available-width) flex-col gap-1 rounded-card p-2 outline-none transition-[opacity,translate] duration-(--duration-popover) ease-out data-ending-style:translate-y-(--rise-popover) data-ending-style:opacity-0 data-starting-style:translate-y-(--rise-popover) data-starting-style:opacity-0"
+            className="surface-float flex w-72 max-w-(--available-width) flex-col gap-1 rounded-card p-2 outline-none origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-popover) ease-out data-ending-style:scale-(--scale-popover) data-ending-style:opacity-0 data-starting-style:scale-(--scale-popover) data-starting-style:opacity-0"
           >
             {labels.length === 0 ? (
               <p className="m-0 px-1 py-1.5 text-meta text-fg-2">

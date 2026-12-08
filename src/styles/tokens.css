@@ -140,8 +140,8 @@
   --due-done: var(--text-3);
 
   /* 4. Type */
-  --font-sans: "Geist", system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
 
   --weight-regular: 400;
   --weight-medium: 500;
@@ -259,14 +259,17 @@
   --breakpoint-phone: 768px; /* reference only: custom properties cannot be used in media queries */
 
   /* 6. Motion */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* anything entering or leaving, and a press */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* movement on screen: sorting shifts, a drop */
   --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
 
   --duration-press: 120ms;
   --press-scale: 0.97;
 
   --duration-popover: 180ms;
-  --rise-popover: 6px;
+  --rise-popover: 6px; /* the toast's rise as it enters */
+  --scale-popover: 0.96; /* an anchored layer grows from this, out of its trigger */
+  --duration-toast-exit: 150ms;
 
   --duration-drawer: 240ms;
   --slide-drawer: 16px;
@@ -287,10 +290,10 @@
   --skeleton-card-height: 96px; /* a one-line card with key and priority rows */
   --skeleton-card-height-short: 76px;
 
-  --duration-entrance: 500ms;
+  --duration-entrance: 300ms;
   --rise-entrance: 8px;
-  --stagger-entrance: 40ms;
-  --duration-bars: 900ms;
+  --stagger-entrance: 30ms;
+  --duration-bars: 600ms;
 
   --duration-toast: 4.5s;
   --duration-toast-undo: 10s; /* an Undo toast; mirrored by UNDO_TOAST_DURATION_MS */
@@ -332,6 +335,8 @@
   :root {
     --press-scale: 1;
     --rise-popover: 0px;
+    --scale-popover: 1;
+    --duration-toast-exit: 0ms;
     --slide-drawer: 0px;
     --rise-entrance: 0px;
     --stagger-entrance: 0ms;

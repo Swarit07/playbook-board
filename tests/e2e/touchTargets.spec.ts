@@ -143,6 +143,16 @@ async function tapAreas(page: Page) {
 }
 
 async function expectTouchSized(page: Page, where: string) {
+  // Read once a layer has finished growing in: mid-scale, its rows are smaller than they are.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== "running" ||
+          animation.effect?.getComputedTiming().endTime === Infinity,
+      ),
+  );
   expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "a touch screen").toBe(
     true,
   );

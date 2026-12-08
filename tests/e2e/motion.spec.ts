@@ -63,9 +63,12 @@ test.describe("with reduced motion", () => {
       "--duration-drop",
       "--duration-sidebar",
       "--duration-rim",
+      "--duration-toast-exit",
     ]) {
       expect(parseFloat(await token(root, name)), name).toBe(0);
     }
+    // Anchored layers appear without growing.
+    expect(parseFloat(await token(root, "--scale-popover"))).toBe(1);
 
     // A card moves by keyboard and lands at once: no neighbour slide, no settle.
     await cardTitle(page, TITLE).focus();
@@ -91,7 +94,7 @@ test.describe("with reduced motion", () => {
     const menu = page.getByRole("menu", { name: "Status" });
     await expect(menu).toBeVisible();
     expect(await styleOf(menu, "display", "::after")).toBe("none");
-    expect(["none", "0px"]).toContain(await styleOf(menu, "translate"));
+    expect(["none", "1"]).toContain(await styleOf(menu, "scale"));
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(drawer(page)).toHaveCount(0);
@@ -100,7 +103,9 @@ test.describe("with reduced motion", () => {
     await page.keyboard.press("ControlOrMeta+k");
     const commands = page.getByRole("dialog", { name: /command/i });
     await expect(commands).toBeVisible();
-    expect(await styleOf(commands, "display", "::after")).toBe("none");
+    // It never animates, reduced motion or not.
+    expect(await styleOf(commands, "transition-duration")).toBe("0s");
+    expect(await styleOf(commands, "animation-name", "::after")).toBe("none");
     await page.keyboard.press("Escape");
 
     // A toast still shows.
