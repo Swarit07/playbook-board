@@ -31,6 +31,7 @@ Built with React, TypeScript, and Supabase. Every row is protected by Postgres R
 - [Decisions and trade-offs](#decisions-and-trade-offs)
 - [Known limits and next steps](#known-limits-and-next-steps)
 - [How AI tools were used](#how-ai-tools-were-used)
+- [More documentation](#more-documentation)
 
 ## What it does
 
@@ -127,7 +128,7 @@ The longer explanation, including the options that were rejected, is in [`docs/a
 │   ├── unit/             Vitest
 │   └── e2e/              Playwright, with a mocked Supabase
 ├── scripts/              Build and lint checks: design tokens, publishable key, chunk size
-├── docs/                 Architecture, data model, design system, decisions, build plan
+├── docs/                 Walkthrough, architecture, data model, design system, decisions, build plan
 ├── design/               Original design mockup source
 ├── public/fonts/         Geist and Geist Mono
 ├── .github/workflows/    CI, and a daily keep-alive for the Supabase project
@@ -172,7 +173,7 @@ The schema is two files in [`supabase/migrations/`](supabase/migrations/): `0001
 - **A history that cannot be forged.** The activity log is written by database triggers. The client has read access only.
 - **Only the columns the app writes.** Subtasks and comments grant a guest exactly the columns the app sends, so a request cannot move one to another task or backdate it.
 - **No secrets in the project.** The frontend uses the project URL and the publishable key, both public by design. No secret or service-role key is used or stored anywhere. `.env.local` is git-ignored and `.env.example` holds placeholders.
-- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twenty-five things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows, and that the column grants, history triggers and description cap hold. It passes against Postgres 16. Its first twelve checks were run against the live Supabase project on December 8, 2026: all passed, and the run rolled back.
+- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twenty-five things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows, and that the column grants, history triggers and description cap hold. It passes against Postgres 16, and was run against the live Supabase project on December 8, 2026, after the second migration was applied: all twenty-five checks passed, and the run rolled back.
 
 ## Run it locally
 
@@ -241,10 +242,11 @@ The short version. Each is explained in [`docs/decisions.md`](docs/decisions.md)
 ## Known limits and next steps
 
 - **A board lives with its browser session.** Clearing site data or switching device starts a new, empty board. Supabase supports linking an email to an anonymous user, which would be the first thing to add.
-- **Some actions leave no history.** The activity timeline records creating a task, status changes, edits to the title, description, priority, and due date, assignees, labels (including a member or label deleted from the board), and adding, renaming, checking, and removing subtasks. It does not record reordering a subtask or a card within its column, comments (each shows in the timeline on its own), or renaming or recoloring a member or label.
+- **Some actions leave no history.** The activity timeline records creating a task, status changes, edits to the title, description, priority, and due date, assignees, labels (including a member or label deleted from the board), and adding, renaming, checking, and removing subtasks. It does not record reordering a subtask or a card within its column, comments (they have their own section in the drawer), or renaming or recoloring a member or label.
 - **No CAPTCHA on guest sign-in.** A first visit stays one step, and Supabase's rate limit is the only guard against scripted sign-ups.
 - **A rejected stored session starts over.** If Supabase no longer accepts the session stored in the browser, the app starts a new guest with an empty board without asking.
 - **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterwards, as the old guest, into that guest's own board.
+- **Re-spacing a column is not atomic.** After many drops into the same gap, a column is renumbered with one update per card, sent together. If some fail, the column can be out of order until Retry sends the set again; a single database function would make it one statement.
 - **Paged reads assume Supabase's default row limit.** Lists are read 1,000 rows a page. If the project's maximum rows setting were lowered below 1,000, a read could stop early until the next refresh.
 - **Accessibility is tested, not yet checked by a person.** The keyboard path, screen reader announcements, focus, contrast, and axe all run in the end-to-end suite in an emulated browser. A check on a real phone with a hardware keyboard, and a full screen reader pass by a person, are still to do.
 - **Phone performance scores 86, not 90.** On a phone, the board's first content waits for the guest sign-up and then the first reads. The next step is to show a brand-new guest's empty board without waiting for the reads, and to start the sign-up while the board's code is still loading.
@@ -261,11 +263,14 @@ This project was planned and built with Claude Code as a pair programmer. The de
 
 ## More documentation
 
-| Document | Covers |
+| Document | Read it when |
 | --- | --- |
-| [`docs/architecture.md`](docs/architecture.md) | How the app is put together, and what was considered and rejected |
-| [`docs/data-model.md`](docs/data-model.md) | Tables, constraints, triggers, policies, and how isolation is proven |
-| [`docs/design-system.md`](docs/design-system.md) | Tokens, components, motion, and accessibility |
-| [`docs/decisions.md`](docs/decisions.md) | The decisions behind the trade-offs above |
-| [`docs/build-plan.md`](docs/build-plan.md) | Milestones and the definition of done for each |
-| [`supabase/README.md`](supabase/README.md) | Applying the schema and running the isolation test |
+| [`docs/walkthrough.md`](docs/walkthrough.md) | Start here: the whole repository in plain language, with a flowchart for each flow, what was built and what is left |
+| [`docs/architecture.md`](docs/architecture.md) | You need the details of how the app is put together, and what was considered and rejected |
+| [`docs/data-model.md`](docs/data-model.md) | You are reading or changing tables, constraints, triggers or policies, or want to know how isolation is proven |
+| [`docs/design-system.md`](docs/design-system.md) | You are changing how something looks or moves: tokens, components, motion, accessibility |
+| [`docs/decisions.md`](docs/decisions.md) | You want the reason behind a trade-off, or where the app departs from the mockup |
+| [`docs/build-plan.md`](docs/build-plan.md) | You want the milestones and what counted as done for each |
+| [`supabase/README.md`](supabase/README.md) | You are applying the schema to a project or running the isolation test |
+| [`design/README.md`](design/README.md) | You need the original mockup files and what they are for |
+| [`CLAUDE.md`](CLAUDE.md) | You are about to change code: the rules every change follows and the commands to run |

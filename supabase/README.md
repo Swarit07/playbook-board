@@ -33,6 +33,8 @@ For a new project the Supabase CLI also works: `supabase link --project-ref <ref
 3. **Apply.** Paste `migrations/0002_tighten_grants_and_history.sql` into the SQL editor and run it once. It is one transaction, so a failure changes nothing, and running it again changes nothing more. If the editor shows notices, read the output for a `WARNING` naming `rls_auto_enable`.
 4. **Check.** Paste `tests/isolation.sql` and run it. It is required after applying 0002. A pass ends with one result row, `isolation: all 25 checks passed`; any failure stops the script with an error naming what failed. Check 21 names each function a client can still call: if it names `rls_auto_enable`, the revoke did not take; if it names another function, that is a separate problem to look at. Check 24 deletes the test's first guest from `auth.users`, inside the transaction that rolls back. If it fails with a permission error, the SQL editor's role may not delete from `auth.users`: that is a limit of the role running the test, not a gap in isolation, and the checks before it still hold. Run the test again after turning the project's automatic RLS setting off and on, which may create `rls_auto_enable` again with fresh grants.
 
+The live project was updated this way on December 8, 2026: the client was deployed, then 0002 applied, then `isolation.sql` passed all twenty-five checks.
+
 Do not use `supabase db push` for this. The project records 0001 under a timestamped name, not as `0001_initial_schema`, so the CLI would try to apply 0001 again and stop partway. To keep the CLI's history in step after applying 0002 by hand, `supabase migration repair --status applied 0002` records it without running it.
 
 ## Run the isolation test

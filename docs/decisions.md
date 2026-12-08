@@ -2,8 +2,6 @@
 
 Each entry gives the context, the decision, and what it costs. Add a new entry whenever a choice is made that a reviewer might question.
 
-<!-- FINALIZE: add entries for decisions made during the build, and correct any entry the build proved wrong. -->
-
 ## Architecture
 
 ### D1. The browser talks to Supabase directly
@@ -90,7 +88,7 @@ Each entry gives the context, the decision, and what it costs. Add a new entry w
 ### D26. What the activity timeline records
 
 **Context.** Every change to a task should show in its history, without noise.
-**Decision.** Recorded: changes to a task's fields, its assignees and labels (including a member or label deleted from the board, by name), and adding, renaming, checking and removing subtasks. Not recorded: reordering a card within its column or a subtask within its task, comments, which already show in the timeline, and adding, renaming or recoloring a member or label, which changes no task. A client shows a kind it does not know as "Updated the task", so the database can add a kind before the client that names it is deployed.
+**Decision.** Recorded: changes to a task's fields, its assignees and labels (including a member or label deleted from the board, by name), and adding, renaming, checking and removing subtasks. Not recorded: reordering a card within its column or a subtask within its task, comments, which have their own section in the drawer, and adding, renaming or recoloring a member or label, which changes no task. A client shows a kind it does not know as "Updated the task", so the database can add a kind before the client that names it is deployed.
 **Cost.** Reorders leave no trace in a task's history.
 
 ## Product
