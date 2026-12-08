@@ -165,5 +165,6 @@ The mockup in `design/` decides how the app looks. In these places the app inten
 | Due next lists as many rows as fit | Five rows, then "and N more" | The widget keeps one height whatever the board holds |
 | Insights widgets are dragged freely with mixed widths | A fixed grid; widgets reorder by keyboard or pointer, with Reset layout | Every layout stays aligned on every screen size, and reordering works without a pointer |
 | "Plan my next 3 tasks" | "What should I do next?" | It lists the next tasks; it does not plan anything (D16) |
+| Toasts fade and rise in and out (design system section 6) | Toasts fade and rise in, and leave at once | A closing toast would still show an Undo or Retry that no longer does anything |
 
 The sample board's task wording in the mockup is placeholder text. The shipped sample board uses neutral product-team tasks.
