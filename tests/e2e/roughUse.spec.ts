@@ -124,16 +124,24 @@ test.describe("open and close in a burst", () => {
     let step = "";
     const settleOn = (open: boolean) =>
       expect(status, step).toHaveAttribute("aria-expanded", open ? "true" : "false");
-    // Gaps from faster than any person (20 ms) to past the 180 ms transition; an odd number of
-    // presses leaves it open. Presses closer than one render apart are one press to the menu.
-    for (const gap of [20, 60, 120, 180]) {
+    const popup = page.getByRole("menu", { name: "Status", includeHidden: true });
+    const midTransition = async () =>
+      (await popup.count()) > 0 &&
+      (await popup.evaluate((element) => element.getAnimations().length > 0));
+    // Each press goes in as soon as the last one has shown, or 60 or 120 ms later: all inside the
+    // menu's 180 ms transition, however fast the machine renders. Two presses closer together
+    // than one render read the same state and act as one; no person presses that fast.
+    let pressedMidTransition = 0;
+    for (const gap of [0, 60, 120]) {
       for (const presses of [2, 3]) {
         step = `gap ${String(gap)}, ${String(presses)} presses`;
         for (let i = 0; i < presses; i += 1) {
+          if (i > 0 && (await midTransition())) pressedMidTransition += 1;
           await press();
+          await settleOn(i % 2 === 0);
           await page.waitForTimeout(gap);
         }
-        await settleOn(presses % 2 === 1);
+        // Nothing undoes the last press once its transition has run out.
         await page.waitForTimeout(250);
         await settleOn(presses % 2 === 1);
         if (presses % 2 === 1) {
@@ -143,17 +151,20 @@ test.describe("open and close in a burst", () => {
         }
       }
     }
-    // The keyboard: Enter opens it, Escape closes it, in quick turns.
-    for (const gap of [20, 60, 120]) {
+    expect(pressedMidTransition, "presses that landed while the menu was moving").toBeGreaterThan(
+      0,
+    );
+    // The keyboard: Enter opens it, Escape closes it, each as soon as the last has shown.
+    for (const gap of [0, 60, 120]) {
       step = `keyboard, gap ${String(gap)}`;
       for (let i = 0; i < 4; i += 1) {
         if (i % 2 === 0) {
           await status.focus();
           await page.keyboard.press("Enter");
         } else await page.keyboard.press("Escape");
+        await settleOn(i % 2 === 0);
         await page.waitForTimeout(gap);
       }
-      await settleOn(false);
       await page.waitForTimeout(250);
       await settleOn(false);
       await expect(drawer).toBeVisible();
