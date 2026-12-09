@@ -35,10 +35,10 @@ Built with React, TypeScript, and Supabase. Every row is protected by Postgres R
 
 ## What it does
 
-1. **You land on a board, not a form.** On first load the app signs you in as an anonymous guest through Supabase Auth and opens your board. The session is kept in the browser, so a refresh or a return visit shows the same board.
-2. **Work moves left to right.** Four fixed columns: To Do, In Progress, In Review, Done. Drag a card to another column to change its status, or within a column to reorder it. The move shows instantly and is saved in the background. If the save fails, the card returns to where it was and a message offers a retry.
-3. **Every task opens into a drawer.** Title, status, priority, due date, assignees, labels, description, subtasks, comments, and a timeline of every change.
-4. **The board explains itself.** Summary panes show open work and what is due, a label map and quick filters narrow the board, and a command menu (Cmd or Ctrl K) finds any task or action.
+1. **You start on the board.** On first load the app signs you in as an anonymous guest through Supabase Auth and opens your board. The session is kept in the browser, so a refresh or a return visit shows the same board.
+2. **Four columns.** To Do, In Progress, In Review, and Done, in a fixed order. Drag a card to another column to change its status, or within a column to reorder it. The move shows instantly and is saved in the background. If the save fails, the card returns to where it was and a message offers a retry.
+3. **Each task opens in a side panel.** The panel holds the title, status, priority, due date, assignees, labels, description, subtasks, comments, and a timeline of every change.
+4. **Summaries and search.** Summary panes show open work and what is due. A label map and quick filters narrow the board. A command menu (Cmd or Ctrl K) finds any task or action.
 
 ## Features
 
@@ -84,7 +84,7 @@ Supabase
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Language | TypeScript 6 (strict) | Types generated from the database schema catch a renamed column at build time |
-| UI | React 19 | |
+| UI | React 19 | The component libraries below are built for it |
 | Build | Vite 8 | The app is entirely client-side, so there is nothing for a server to render |
 | Styling | Tailwind CSS 4, with design tokens as CSS variables | One source for every color, radius, and duration |
 | Routing | React Router 8 (data mode) | Code-split pages, each with its own error boundary |
@@ -93,12 +93,17 @@ Supabase
 | Server state | TanStack Query 5 | Caching, loading and error states, and optimistic updates with rollback |
 | Validation | Zod 4 | Every response from Supabase is parsed before it reaches the cache |
 | Backend | Supabase (Postgres, Auth, RLS), supabase-js 2 | Access rules live in the database, in one place |
-| Tests | Vitest 5, Playwright 1.65 with axe, and a SQL isolation test | |
+| Tests | Vitest 5, Playwright 1.65 with axe, and a SQL isolation test | Logic, the app in a real browser, and the access rules are each tested where they live |
 | Hosting | Vercel | Static deploy from `main`, preview per pull request |
 
 The longer explanation, including the options that were rejected, is in [`docs/architecture.md`](docs/architecture.md).
 
-**The pattern that makes it feel instant.** Every change follows the same four steps: update the cached data immediately, send the change to Supabase, restore the previous cache and show a retry if it fails, and do nothing visible if it succeeds.
+**Saving changes.** Every change follows the same four steps:
+
+1. Update the cached data at once, so the change shows immediately.
+2. Send the change to Supabase.
+3. If it fails, restore the previous data and show a message with Retry.
+4. If it succeeds, do nothing visible.
 
 **Card order.** Each task has a numeric `position`. A dropped card takes the midpoint of its new neighbors, so a move writes one row no matter how long the column is.
 
@@ -168,12 +173,12 @@ The schema is two files in [`supabase/migrations/`](supabase/migrations/): `0001
 
 ## Security
 
-- **Row Level Security on every table.** A policy per operation (select, insert, update, delete; comments have only select and insert, as they are never edited), each checking `(select auth.uid()) = user_id` and limited to the `authenticated` role, which is the role Supabase gives anonymous guests. A request with no session gets no table access at all.
-- **Defense in depth.** Child tables reference `(task_id, user_id)` together, so the database refuses a row that links one guest's label, member, or comment to another guest's task even if a policy were wrong.
-- **A history that cannot be forged.** The activity log is written by database triggers. The client has read access only.
+- **Row Level Security on every table.** Each table has a policy per operation: select, insert, update, and delete. Comments have only select and insert, because they are never edited. Every policy checks `(select auth.uid()) = user_id` and applies only to the `authenticated` role, which is the role Supabase gives anonymous guests. A request with no session gets no table access at all.
+- **A second check on links.** Child tables reference `(task_id, user_id)` together. So the database refuses a row that links one guest's label, member, or comment to another guest's task, even if a policy were wrong.
+- **History the app cannot write.** The activity log is written by database triggers. The client has read access only.
 - **Only the columns the app writes.** Subtasks and comments grant a guest exactly the columns the app sends, so a request cannot move one to another task or backdate it.
 - **No secrets in the project.** The frontend uses the project URL and the publishable key, both public by design. No secret or service-role key is used or stored anywhere. `.env.local` is git-ignored and `.env.example` holds placeholders.
-- **Proven, not assumed.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twenty-five things, including that the second guest cannot read, update, delete, or attach anything to the first guest's rows, and that the column grants, history triggers and description cap hold. It passes against Postgres 16, and was run against the live Supabase project on December 8, 2026, after the second migration was applied: all twenty-five checks passed, and the run rolled back.
+- **Tested on the live database.** [`supabase/tests/isolation.sql`](supabase/tests/isolation.sql) signs in as two guests and checks twenty-five things. It checks that the second guest cannot read, update, delete, or attach anything to the first guest's rows. It also checks that the column grants, history triggers, and description cap hold. The test passes against Postgres 16. It was run against the live Supabase project on December 8, 2026, after the second migration was applied. All twenty-five checks passed, and the run rolled back.
 
 ## Run it locally
 
@@ -197,13 +202,26 @@ You need Node 22 or newer and a free Supabase project.
 
 | What | Command | Covers |
 | --- | --- | --- |
-| Types and lint | `npm run typecheck`, `npm run lint` | Strict TypeScript; ESLint, Prettier, and a check that every design token used exists |
-| Unit | `npm test` | 1,176 tests: ordering, dates, filters, quick answers, the data hooks with rollback and Retry, the guest session, the request guard, the toast, the build guards |
-| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 629 test runs across desktop, phone, and tablet (73 more are skipped where a test does not apply to that size): the board loop with persistence after reload, drag by pointer, touch, and keyboard, the drawer, team and labels, filters and the command menu, Insights, guest sessions across tabs, every state, touch-target sizes, reduced motion, interaction polish (computed easing, transform origins, press feedback), rough use (double clicks, bursts of opening and closing), and accessibility (a keyboard-only run, what a screen reader is told, measured contrast, and axe) |
+| Types and lint | `npm run typecheck`, `npm run lint` | Strict TypeScript, then ESLint, Prettier, and a check that every design token used exists |
+| Unit | `npm test` | 1,176 tests of ordering, dates, filters, quick answers, the data hooks with rollback and Retry, the guest session, the request guard, the toast, and the build guards |
+| End to end | `npx playwright install chromium` once, then `npm run test:e2e` | 629 test runs on desktop, phone, and tablet (73 more skipped where a test does not fit that size), covering drag by pointer, touch, and keyboard, every state, and accessibility |
 | Build | `npm run build` | Also fails if a secret key would be bundled, or a JavaScript chunk passes 500 kB |
 | Isolation | See [`supabase/README.md`](supabase/README.md) | Twenty-five checks that two guests cannot see or change each other's data, and that the grants, history triggers and description cap hold |
 
 The end-to-end suite needs no Supabase project and no network: Supabase is mocked. CI runs all of the above except Isolation.
+
+**What the end-to-end suite covers**
+
+- The board loop, with persistence after reload
+- Drag by pointer, touch, and keyboard
+- The drawer, team and labels, filters, and the command menu
+- Insights
+- Guest sessions across tabs
+- Every state
+- Touch-target sizes and reduced motion
+- Interaction polish: computed easing, transform origins, and press feedback
+- Rough use: double clicks, and bursts of opening and closing
+- Accessibility: a keyboard-only run, what a screen reader is told, measured contrast, and axe
 
 ### Lighthouse
 
@@ -218,7 +236,7 @@ Phone performance is under 90 because the board's first content paints only afte
 
 ## Design
 
-The interface follows an original mockup, kept in [`design/`](design/). A near-black canvas, smoked-glass panes, one ice-blue accent, Geist and Geist Mono type, and a quiet animated glyph field behind everything. Glass is used for panes and floating layers. Cards are solid so text stays crisp.
+The interface follows an original mockup, kept in [`design/`](design/). It has a near-black canvas, smoked-glass panes, one ice-blue accent, Geist and Geist Mono type, and a quiet animated glyph field behind everything. Glass is used for panes and floating layers. Cards are solid so text stays crisp.
 
 Every color, size, radius, and duration is written down in [`docs/design-system.md`](docs/design-system.md) and implemented as tokens in `src/styles/`.
 
@@ -226,7 +244,7 @@ Accessibility was treated as part of the design: every drag has a keyboard and a
 
 ## Decisions and trade-offs
 
-The short version. Each is explained in [`docs/decisions.md`](docs/decisions.md).
+Each decision below is explained in full in [`docs/decisions.md`](docs/decisions.md).
 
 | Decision | Trade-off accepted |
 | --- | --- |
@@ -241,19 +259,32 @@ The short version. Each is explained in [`docs/decisions.md`](docs/decisions.md)
 
 ## Known limits and next steps
 
+**Limits a user would notice**
+
 - **A board lives with its browser session.** Clearing site data or switching device starts a new, empty board. Supabase supports linking an email to an anonymous user, which would be the first thing to add.
-- **Some actions leave no history.** The activity timeline records creating a task, status changes, edits to the title, description, priority, and due date, assignees, labels (including a member or label deleted from the board), and adding, renaming, checking, and removing subtasks. It does not record reordering a subtask or a card within its column, comments (they have their own section in the drawer), or renaming or recoloring a member or label.
-- **No CAPTCHA on guest sign-in.** A first visit stays one step, and Supabase's rate limit is the only guard against scripted sign-ups.
+- **Some actions leave no history.** The timeline records new tasks, status changes, edits to the title, description, priority, and due date, assignees, labels, deleted members and labels, and adding, renaming, checking, and removing subtasks. It does not record reordering a card or subtask, comments (they have their own section), or renaming or recoloring a member or label.
 - **A rejected stored session starts over.** If Supabase no longer accepts the session stored in the browser, the app starts a new guest with an empty board without asking.
-- **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterwards, as the old guest, into that guest's own board.
-- **Re-spacing a column is not atomic.** After many drops into the same gap, a column is renumbered with one update per card, sent together. If some fail, the column can be out of order until Retry sends the set again; a single database function would make it one statement.
-- **Paged reads assume Supabase's default row limit.** Lists are read 1,000 rows a page. If the project's maximum rows setting were lowered below 1,000, a read could stop early until the next refresh.
-- **Accessibility is tested, not yet checked by a person.** The keyboard path, screen reader announcements, focus, contrast, and axe all run in the end-to-end suite in an emulated browser. A check on a real phone with a hardware keyboard, and a full screen reader pass by a person, are still to do.
-- **Phone performance scores 86, not 90.** On a phone, the board's first content waits for the guest sign-up and then the first reads. The next step is to show a brand-new guest's empty board without waiting for the reads, and to start the sign-up while the board's code is still loading.
+- **No screen reader pass by a person yet.** The keyboard path, screen reader announcements, focus, contrast, and axe run in the end-to-end suite in an emulated browser. A check on a real phone with a hardware keyboard, and a full screen reader pass by a person, are still to do.
+- **Phone performance is 86.** On a phone, the board's first content waits for the guest sign-up and then the first reads. The next step is to show a new guest's empty board without waiting for the reads, and to start the sign-up while the board's code is still loading.
 - **The due timeline draws only the lanes that fit.** When more tasks are due than its lanes can show, it says how many are not drawn.
 - **Team members are records, not accounts.** Real collaboration would need shared boards and membership-based policies.
-- **No per-guest quotas** on rows, and old guest accounts are cleaned up by hand with the query at the end of the migration.
-- **With more time:** email linking for guests, live sync between tabs through Supabase Realtime, shared boards, per-guest quotas, and history for the actions listed above.
+
+**Limits in the engineering**
+
+- **No CAPTCHA on guest sign-in.** A first visit stays one step, and Supabase's rate limit is the only guard against scripted sign-ups.
+- **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterward, into the old guest's own board.
+- **Re-spacing a column is not atomic.** After many drops into the same gap, a column is renumbered with one update per card, sent together. If some fail, the column can be out of order until Retry sends the set again.
+- **Paged reads assume Supabase's default row limit.** Lists are read 1,000 rows a page. If the project's maximum rows setting were lowered below 1,000, a read could stop early until the next refresh.
+- **No per-guest quotas on rows.** Old guest accounts are cleaned up by hand with the commented query at the end of `0001_initial_schema.sql`.
+
+**With more time**
+
+- Email linking for guests
+- Live sync between tabs through Supabase Realtime
+- Shared boards
+- Per-guest quotas
+- History for the actions listed above
+- Re-spacing a column in a single database function, so it is one statement
 
 ## How AI tools were used
 
