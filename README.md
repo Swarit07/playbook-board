@@ -288,9 +288,7 @@ Each decision below is explained in full in [`docs/decisions.md`](docs/decisions
 
 ## How AI tools were used
 
-<!-- FINALIZE: the author writes or confirms this section in their own words. Keep it factual. -->
-
-This project was planned and built with Claude Code as a pair programmer. The design mockup, product decisions, and review of every change are mine. The database schema, the isolation test, and the test suite exist so that the result can be verified rather than trusted.
+AI tools (Claude Code) were used throughout this project to help build it, and to validate and test the work.
 
 ## More documentation
 
