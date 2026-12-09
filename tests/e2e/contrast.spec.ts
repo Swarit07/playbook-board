@@ -126,8 +126,12 @@ test("every text and essential-icon colour clears its contrast bar", async ({ pa
 
       const size = parseFloat(root.getPropertyValue("--glyph-size"));
       const cell = parseFloat(root.getPropertyValue("--glyph-cell"));
-      const font = `500 ${String(size)}px ${root.getPropertyValue("--font-mono")}`;
-      await document.fonts.load(font, glyphs);
+      const stack = root.getPropertyValue("--font-mono").trim();
+      const font = `500 ${String(size)}px ${stack}`;
+      // Load only the web font the glyphs are drawn in. The stack's local() fallbacks are missing
+      // on some systems (no Courier New on Linux), and loading the whole stack rejects there.
+      const webFont = stack.split(",")[0] ?? stack;
+      await document.fonts.load(`500 ${String(size)}px ${webFont}`, glyphs);
       const canvas = document.createElement("canvas");
       canvas.width = cell;
       canvas.height = cell;

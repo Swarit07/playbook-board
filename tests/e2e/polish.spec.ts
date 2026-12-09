@@ -112,6 +112,9 @@ test("the status menu grows from its trigger, not by a fixed rise", async ({ pag
     .click();
   const menu = page.getByRole("menu", { name: "Status" });
   await expect(menu).toBeVisible();
+  // For its first frame the menu library sets `transition: none` inline, so the open state
+  // applies without a jump; the menu's own transition is read once that frame has passed.
+  await expect(menu).not.toHaveAttribute("data-starting-style");
   expect(await growsFromTrigger(menu)).toBe(true);
   const properties = await styleOf(menu, "transition-property");
   expect(properties).toContain("scale");

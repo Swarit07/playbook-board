@@ -13,16 +13,22 @@ import type { TasksBackend } from "./tasksBackend.ts";
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
 const FAILING = new Set(["serious", "critical"]);
 
-/** Waits until every animation that ends has ended, so nothing is read halfway through a fade. */
+/**
+ * Waits until every animation that ends has ended, so nothing is read halfway through a fade. A
+ * layer in its first frames has no transition yet (the menu library holds it at its starting
+ * style with `transition: none`), so that state is waited out too.
+ */
 const settled = (page: Page) =>
-  page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (animation) =>
-          animation.playState !== "running" ||
-          animation.effect?.getComputedTiming().endTime === Infinity,
-      ),
+  page.waitForFunction(
+    () =>
+      !document.querySelector("[data-starting-style], [data-ending-style]") &&
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState !== "running" ||
+            animation.effect?.getComputedTiming().endTime === Infinity,
+        ),
   );
 
 /** One rule set aside for one element, with the reason it is a false positive there. */
