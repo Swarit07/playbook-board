@@ -275,7 +275,7 @@ Each decision below is explained in full in [`docs/decisions.md`](docs/decisions
 - **The request guard checks who, not whether the session is still live.** Every request is checked against the tab's guest, so a write can never land on another guest's board. A request whose token was read just before another tab ended the session can still go out afterward, into the old guest's own board.
 - **Re-spacing a column is not atomic.** After many drops into the same gap, a column is renumbered with one update per card, sent together. If some fail, the column can be out of order until Retry sends the set again.
 - **Paged reads assume Supabase's default row limit.** Lists are read 1,000 rows a page. If the project's maximum rows setting were lowered below 1,000, a read could stop early until the next refresh.
-- **No per-guest quotas on rows.** Old guest accounts are cleaned up by hand with the query at the end of the migration.
+- **No per-guest quotas on rows.** Old guest accounts are cleaned up by hand with the commented query at the end of `0001_initial_schema.sql`.
 
 **With more time**
 
